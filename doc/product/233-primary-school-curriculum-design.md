@@ -62,4 +62,4 @@
 
 ## 本轮交付范围
 
-本轮归档课程设计、原创讲练草稿及试卷关联。教材精确版次的正式采用仍需现有书目绑定、课时映射审核与发布稿，内部草稿按此等待进入业务课程。本地证据记录本轮实际检查和正式课堂尚需验证的项目。 [本轮核查回执](../evidence/2026-11-30/primary-school-curriculum/receipt.json)
+设计阶段归档课程设计、原创讲练草稿及试卷关联。后续按本次授权将试点导入四年级数学档案，三门以资料课程呈现。教材同步采用仍需准确书目绑定、课时映射审核与发布稿。 [设计阶段回执](../evidence/2026-11-30/primary-school-curriculum/receipt.json) · [Web 导入核查](../evidence/2026-11-30/primary-school-curriculum/web-import.json)

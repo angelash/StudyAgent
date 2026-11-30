@@ -1,0 +1,43 @@
+{
+  "date": "2026-11-30",
+  "scope": "既有四年级学习档案的数学资料课程",
+  "sources": {
+    "teachingContentSha256": "960497458365d6f04e710a06893ce071677dba4cf792d0f2a3999a0e931b512f",
+    "paperLinksSha256": "2eb25621114e1a5b6bdcf1ba812bc6e4baff62fb5d466722334f4e9ead58d0bb",
+    "deployedSourceCourseServiceSha256": "926ef184f54c09812d8daf5ea9c55a3f3285700753df2d5ee87d076ba9e28724",
+    "webBuildId": "GkWPw2XRW1xbHNQrqKQHE"
+  },
+  "courses": [
+    {"title": "四上数学 · 大数的认识", "textbookParts": 9, "lessons": 6, "practiceQuestions": 12},
+    {"title": "四上数学 · 公顷和平方千米", "textbookParts": 3, "lessons": 3, "practiceQuestions": 6},
+    {"title": "四上数学 · 角的度量", "textbookParts": 5, "lessons": 5, "practiceQuestions": 10}
+  ],
+  "isolatedValidation": {
+    "firstReplay": "原稿在 Zod 解析后字段顺序改变，首轮用 JSON 哈希比较原始对象与解析结果时被拒绝。",
+    "replayAfterCorrection": "按相同内容契约解析后比较，同一请求返回原三门课，ID 与指纹相同。",
+    "productionSnapshotCourseIdsVerified": 3,
+    "lessonSourcesReadBack": 14,
+    "practiceQuestionsReadBack": 28,
+    "courseLinksOpened": 3,
+    "classroomsOpened": 3,
+    "browserPracticeAnswersChecked": 3,
+    "mobileListWidth": 390,
+    "browserErrors": 0,
+    "anonymousStatus": 401,
+    "unboundAccountStatus": 403
+  },
+  "productionReadback": {
+    "status": "active",
+    "schema": 38,
+    "backupVerified": true,
+    "previousDomainRecordsMatched": 89884,
+    "newCourses": 3,
+    "newSourceMaterials": 3,
+    "durableTaskTablesMatched": true,
+    "databaseIntegrity": "ok",
+    "localReadyHttp": 200,
+    "publicReadyHttp": 200,
+    "publicCourseListPageHttp": 200,
+    "publicAnonymousCourseDetailHttp": 401
+  }
+}
