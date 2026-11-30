@@ -1,0 +1,5224 @@
+{
+  "format": "primary-library-textbook-proof-v1",
+  "planSha256": {
+    "chinese": "e91fc437d99d3ee237289ccadc0b7b9d6ed30f13a2fcd1f8ad2812bf4f4af480",
+    "math": "c98d2188c449a3bd9c23085d661eae7697e9d5cf0cd12bdabd26e40ade5f2413",
+    "english": "71ea872f0aac8193a39a7e17b7661062f1b8741e72cf343b8a0b43ec11486310"
+  },
+  "books": [
+    {
+      "subject": "chinese",
+      "grade": 1,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:chinese:g1:upper",
+      "pdfSha256": "a692a990d41b6291b6c33078b6739c9c7d2c07ad70a949e39f031fd05c6ac8a5",
+      "pdfPages": 127,
+      "publisher": "人民教育出版社",
+      "series": "统编版",
+      "publication": null,
+      "directoryPdfPages": [
+        4,
+        6
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            5
+          ],
+          "pdfPages": [
+            7,
+            10
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "099600d1a2a65472f56d7a34f927beb61d04afdb068da7174606bd08208f8a51"
+        },
+        {
+          "printPages": [
+            6,
+            19
+          ],
+          "pdfPages": [
+            11,
+            24
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "95e5ad2012b87a6e9acdd47a7cd0c9677738ae8b44efe699b05e5babc8b4b2bb"
+        },
+        {
+          "printPages": [
+            20,
+            39
+          ],
+          "pdfPages": [
+            25,
+            44
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 9,
+          "firstPageTextSha256": "5d2b2493ac41d2d53bf79de572ba227d8a55fb6e2531bf38635569c480452988"
+        },
+        {
+          "printPages": [
+            40,
+            53
+          ],
+          "pdfPages": [
+            45,
+            58
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "21e032d596b68e8d20fff2da2fcc413fd6130d7935c86a02072331a2f779584b",
+          "examReference": {
+            "paperId": "2:I-5D0D21F4ACB54A278590",
+            "title": "2025-2026学年北京市一年级拼音11aoouiu",
+            "detailSha256": "a9a3546bb726c7202311a4e9cd3a9919db774381f306d60104ece5dbb9a18f8c",
+            "indexedQuestions": 7,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:17c0a30f031c45a483061ddf9e4865e6",
+            "questionSha256": "7c9be38a60321e2ac977d180b5a7cc5f394898809b205b7ff366dd50c0de24bb"
+          }
+        },
+        {
+          "printPages": [
+            54,
+            66
+          ],
+          "pdfPages": [
+            59,
+            71
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "6b52f42ac2f933f3ba574924f00141977dede00cae6ec2f168aa95cafb1a5f77"
+        },
+        {
+          "printPages": [
+            67,
+            79
+          ],
+          "pdfPages": [
+            72,
+            84
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "f9c1aa852f1f492326d24a54fbabea0311cef510af9a8fab48c7a0c6b9b33f26"
+        },
+        {
+          "printPages": [
+            80,
+            92
+          ],
+          "pdfPages": [
+            85,
+            97
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "0f68568b3fa9ebb7d4b2c15efcc6e35c0bcc182b7132cf00f551313306b75153"
+        },
+        {
+          "printPages": [
+            93,
+            103
+          ],
+          "pdfPages": [
+            98,
+            108
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 4,
+          "firstPageTextSha256": "c97037ec4cefc568c974d520718b9da0189b2b19e61583f9bf7e54efbab754fb"
+        },
+        {
+          "printPages": [
+            104,
+            114
+          ],
+          "pdfPages": [
+            109,
+            119
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "54f74c4123c23e5eae96d68507ce8c0aa7f3f01f65523c92c15aef0756d3675d"
+        }
+      ]
+    },
+    {
+      "subject": "chinese",
+      "grade": 1,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:chinese:g1:lower",
+      "pdfSha256": "f258850beea340544d96c3f01c5ef023ec79fd516d5fec79736ea09565fca52e",
+      "pdfPages": 131,
+      "publisher": "人民教育出版社",
+      "series": "统编版",
+      "publication": "2016年11月第1版",
+      "directoryPdfPages": [
+        4,
+        6
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            16
+          ],
+          "pdfPages": [
+            7,
+            21
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 7,
+          "firstPageTextSha256": "e4a727c5fb1d8591ad8c9a307f26a94e4a28965887cf14e827517157bd4f90b0"
+        },
+        {
+          "printPages": [
+            17,
+            28
+          ],
+          "pdfPages": [
+            22,
+            33
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "9114651aadfc5c44cf94a97ef834e168daf41cfe757f580e4312d5ec476648ca"
+        },
+        {
+          "printPages": [
+            29,
+            42
+          ],
+          "pdfPages": [
+            34,
+            47
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "e1995e51c0367c4841a19876b9c2b49b9562aaa2ba153141b76e7272695eb79a"
+        },
+        {
+          "printPages": [
+            43,
+            53
+          ],
+          "pdfPages": [
+            48,
+            58
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "b72f53234a09ccc05f8de069febd4557a4f14ee90a540c959464da56b4f8a634"
+        },
+        {
+          "printPages": [
+            54,
+            66
+          ],
+          "pdfPages": [
+            59,
+            71
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "e8c44060a88f92a7947c76314ea7fc3a005ff781756f4780ea54a60e01398262"
+        },
+        {
+          "printPages": [
+            67,
+            81
+          ],
+          "pdfPages": [
+            72,
+            86
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "00c9696e8448a20cb0bb4aeb430f740aee57c026f23b373291cc867d3d944ae5"
+        },
+        {
+          "printPages": [
+            82,
+            101
+          ],
+          "pdfPages": [
+            87,
+            106
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "41bd515f40d1d22e419e71327af54a75a246cf9dfd2a2d06238a7edbe4ba1807"
+        },
+        {
+          "printPages": [
+            102,
+            117
+          ],
+          "pdfPages": [
+            107,
+            122
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 4,
+          "firstPageTextSha256": "635ea4f2d8cc6d19b2976e3c10ec4dbb3dcb53540463db2f76bd8c62c8773c30"
+        }
+      ]
+    },
+    {
+      "subject": "chinese",
+      "grade": 2,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:chinese:g2:upper",
+      "pdfSha256": "3b5a3fd64d4600563bca2dedc7e5b2c9e5eda7503ffb67d4e9da9461f9e86c71",
+      "pdfPages": 127,
+      "publisher": "人民教育出版社",
+      "series": "统编版",
+      "publication": null,
+      "directoryPdfPages": [
+        4,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            1,
+            15
+          ],
+          "pdfPages": [
+            6,
+            20
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "50ab03aa0f04f7ae37391baaafd28ec2f062b90655f6600648edcd031a19d256"
+        },
+        {
+          "printPages": [
+            16,
+            27
+          ],
+          "pdfPages": [
+            21,
+            32
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "02c6ee9333a004a944c221a9b32c098b9e86335cff5494e15ea6b57c0cf32ead"
+        },
+        {
+          "printPages": [
+            28,
+            42
+          ],
+          "pdfPages": [
+            33,
+            47
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "e925d7fe2860bbe0c2c716b08d3fa87c9eab362bf4b7a2ca74735a45b27a9392"
+        },
+        {
+          "printPages": [
+            43,
+            57
+          ],
+          "pdfPages": [
+            48,
+            62
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "cb634645c587f8688daf7a77fd57fa99dd6e3f62015bc5c7b03b4794b345f0b2",
+          "examReference": {
+            "paperId": "2:I-DC802778032245F682F8",
+            "title": "2025-2026学年南通市二年级8.黄山奇石",
+            "detailSha256": "49298c3590b3dd71281f25560b1b47ba95efdabb91e45dc2c5f4d601fef3fbbd",
+            "indexedQuestions": 4,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:4fc8cab0b6ac4944ac1cd79d82563dbf",
+            "questionSha256": "f98ad674954b4e400256a0ffbd1396e75154b93235505bee5db66d2bddf1e4bc"
+          }
+        },
+        {
+          "printPages": [
+            58,
+            70
+          ],
+          "pdfPages": [
+            63,
+            75
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "80aefdf4de7c1449c343fbe0007f056adddd6db18a2cab604929f6062583c451"
+        },
+        {
+          "printPages": [
+            71,
+            84
+          ],
+          "pdfPages": [
+            76,
+            89
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "f2ee724b2eae47330262452ceba21bff3777d0cdaa3dd2a13efd445c53561811",
+          "examReference": {
+            "paperId": "2:I-889A725B66624FD2AD4D",
+            "title": "2025-2026学年徐州市二年级上《14.八角楼上》课时练习",
+            "detailSha256": "5497eca54a72911c9b7bc23e0f91b0ca3de2cb67dce4c94367c980d238894ebe",
+            "indexedQuestions": 9,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:03584a5e35ba4a67ba44762771277e79",
+            "questionSha256": "1f79176e32cc35e323325e1bee30cf32407cf860de963e4ceb3239b512dd10dc"
+          }
+        },
+        {
+          "printPages": [
+            85,
+            98
+          ],
+          "pdfPages": [
+            90,
+            103
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "0e6441fdc6fd65b6a432cb82cc00b979bdfc3c82db4730a4f120dc0bd3bf5899"
+        },
+        {
+          "printPages": [
+            99,
+            110
+          ],
+          "pdfPages": [
+            104,
+            115
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 4,
+          "firstPageTextSha256": "0b95f3e34dd3c489a0ef7bcd50451460d6f7d77469eeec9733f94de178e1fd8c"
+        }
+      ]
+    },
+    {
+      "subject": "chinese",
+      "grade": 2,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:chinese:g2:lower",
+      "pdfSha256": "db1ca598a2dea9072a8cb3f09977e77aa6e0d79545083f98c6c8a1c34c118019",
+      "pdfPages": 131,
+      "publisher": "人民教育出版社",
+      "series": "统编版",
+      "publication": "2017年12月第1版",
+      "directoryPdfPages": [
+        4,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            1,
+            15
+          ],
+          "pdfPages": [
+            6,
+            20
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "cfb2003cede84c1fcef0e7320817aa04a1957abadf6ac2f17b8f1059df80cc7d",
+          "examReference": {
+            "paperId": "2:I-40B636637D9C468A96F6",
+            "title": "2025-2026学年江门市二年级下4、邓小平爷爷植树",
+            "detailSha256": "a02d8cc27d8b1950f6c557f4513756741c885d6eb01292a3af8cf61ff6a00200",
+            "indexedQuestions": 9,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:6374e6b297174589a6da7f5b00e2276b",
+            "questionSha256": "f94fdb388260d47d3a7d5116d276abe67f426a490d5b231d7764019d94f57571"
+          }
+        },
+        {
+          "printPages": [
+            16,
+            28
+          ],
+          "pdfPages": [
+            21,
+            33
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 4,
+          "firstPageTextSha256": "5409ca90a359dd01447b6ce1fcb6a6f6523e4e45e360b3ed0bb956b942c7aeaf"
+        },
+        {
+          "printPages": [
+            29,
+            41
+          ],
+          "pdfPages": [
+            34,
+            46
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "469f710c3a03c1601429714b1fb764c2cc68de4cdd4ff5883f16257c48ea9d8f"
+        },
+        {
+          "printPages": [
+            42,
+            56
+          ],
+          "pdfPages": [
+            47,
+            61
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "ea19a7552a0b99276bc9aa074ff0bf8627e36f19650aa4fcf6671c1f8b1e5ddc"
+        },
+        {
+          "printPages": [
+            57,
+            70
+          ],
+          "pdfPages": [
+            62,
+            75
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "4552ac743412113b1da8e6e4660d5d6f11acdde38d29adb422174496a1ded1ef"
+        },
+        {
+          "printPages": [
+            71,
+            85
+          ],
+          "pdfPages": [
+            76,
+            90
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "c8659e511c1cf678e80d42656560eb030279ef5ae5b0205100f9bdca97ae484e"
+        },
+        {
+          "printPages": [
+            86,
+            101
+          ],
+          "pdfPages": [
+            91,
+            106
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "403a7c1a29832b0e90195965c4e979fb9f303d6b1374d3bf81e9f8f95c3f32f6"
+        },
+        {
+          "printPages": [
+            102,
+            114
+          ],
+          "pdfPages": [
+            107,
+            119
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "2cf231ad44d42a4fa269bae14c4cc67cbb49246b98813b488d55db3faa91b610"
+        }
+      ]
+    },
+    {
+      "subject": "chinese",
+      "grade": 3,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:chinese:g3:upper",
+      "pdfSha256": "02915a7db6517258434d370430bbf464a1dac6e17df97b90d707dc4ecf5cfedf",
+      "pdfPages": 130,
+      "publisher": "人民教育出版社",
+      "series": "统编版",
+      "publication": null,
+      "directoryPdfPages": [
+        4,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            1,
+            12
+          ],
+          "pdfPages": [
+            6,
+            17
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "eee8b487611778a80f3833d484fead102befa93f1ebe8937764c2068e51039fb",
+          "examReference": {
+            "paperId": "2:I-6AF907A8B3F04BF08A15",
+            "title": "2025-2026学年深圳市三年级1 大青树下的小学 · 课时练",
+            "detailSha256": "58c41e32e0c4de7a9a33bb0be535df4e2adfd49df18c32f4284376493d3444bd",
+            "indexedQuestions": 11,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:5fcd4b9b88e043a2a2600facdbfcef16",
+            "questionSha256": "c4d4cef7237d1c1a8fc18f2cf1a846a71a562e1b8d025ae7a69345d27834b27f"
+          }
+        },
+        {
+          "printPages": [
+            13,
+            26
+          ],
+          "pdfPages": [
+            18,
+            31
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "245d19efbb18f28fbdb7b105f453ea3bea40a6b2bf17da41b6d41dbba4792a46"
+        },
+        {
+          "printPages": [
+            27,
+            44
+          ],
+          "pdfPages": [
+            32,
+            49
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 7,
+          "firstPageTextSha256": "450cd8f4e28ee6f3c99130e731cdf07e13f714d0fb73ab8bbd4267c997660201"
+        },
+        {
+          "printPages": [
+            45,
+            62
+          ],
+          "pdfPages": [
+            50,
+            67
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "7dc12c8894f3dd07216a74c5be8cf86cff292858b2b970e26663a1f23c0c807a"
+        },
+        {
+          "printPages": [
+            63,
+            72
+          ],
+          "pdfPages": [
+            68,
+            77
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "43bb12ddbc9e3ebb0a41815377a3dd414561b01c008536043fc60e78c35da3c8"
+        },
+        {
+          "printPages": [
+            73,
+            86
+          ],
+          "pdfPages": [
+            78,
+            91
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "a0aaf4d1ef84aaa8cec63b0505e08e705c26b6dea24f1ccbe2962091b8695040"
+        },
+        {
+          "printPages": [
+            87,
+            100
+          ],
+          "pdfPages": [
+            92,
+            105
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "5a8d18e90fcfacf7b5990745549d51bac277e3db4cfc30d225d5f939b715eff2"
+        },
+        {
+          "printPages": [
+            101,
+            113
+          ],
+          "pdfPages": [
+            106,
+            118
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 7,
+          "firstPageTextSha256": "56c409f728c46da02b0861059c469a64a146c96db99e1b063d0b93265986ed87"
+        }
+      ]
+    },
+    {
+      "subject": "chinese",
+      "grade": 3,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:chinese:g3:lower",
+      "pdfSha256": "9878324d564f7cad317a052ef9a2178bba2f7cfe33c7abfba3f006a3cd7e4b35",
+      "pdfPages": 130,
+      "publisher": "人民教育出版社",
+      "series": "统编版",
+      "publication": "2018年12月第1版",
+      "directoryPdfPages": [
+        4,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            1,
+            14
+          ],
+          "pdfPages": [
+            6,
+            19
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 9,
+          "firstPageTextSha256": "2a3c42df8d3bfa8b14f9314a197f8d05eea2993c4e2736038967f05c8e35f250"
+        },
+        {
+          "printPages": [
+            15,
+            32
+          ],
+          "pdfPages": [
+            20,
+            37
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "81041d83135ea2dcfd5354e32cc27308607315d72444b8188d9d2d6be171bc50"
+        },
+        {
+          "printPages": [
+            33,
+            46
+          ],
+          "pdfPages": [
+            38,
+            51
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "5954d8c2f5e3af04a9aed3f376256ebaae7e47a993df84aa691a79df9a7adb2b"
+        },
+        {
+          "printPages": [
+            47,
+            58
+          ],
+          "pdfPages": [
+            52,
+            63
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "13690a4f08e64608916b6119b8d95c8ca3184242047943c4fd4ca5dff16d7ac7"
+        },
+        {
+          "printPages": [
+            59,
+            70
+          ],
+          "pdfPages": [
+            64,
+            75
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "cbb4f438e77a85fc228743822e23de46e9910289801ef2eefcf8a8a25c3640bf"
+        },
+        {
+          "printPages": [
+            71,
+            84
+          ],
+          "pdfPages": [
+            76,
+            89
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "cb2692f423cbe97be0d4ef6d3320429b8399e07e4ec435171ceabf25dacbd0cf"
+        },
+        {
+          "printPages": [
+            85,
+            96
+          ],
+          "pdfPages": [
+            90,
+            101
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "c5f747166eeb264ef72f204030fffb239329b62ce8c8b99ee9a648605d27eb1c"
+        },
+        {
+          "printPages": [
+            97,
+            115
+          ],
+          "pdfPages": [
+            102,
+            120
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 7,
+          "firstPageTextSha256": "8b389adb6395c888df2dd4f31582e1415384e87901829c6f77b11890f416a6a5"
+        }
+      ]
+    },
+    {
+      "subject": "chinese",
+      "grade": 4,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:chinese:g4:upper",
+      "pdfSha256": "0836b8e6449b2467ef13e1a54e61c2f163667de6f5d143107277213a4795dc33",
+      "pdfPages": 138,
+      "publisher": "人民教育出版社",
+      "series": "统编版",
+      "publication": null,
+      "directoryPdfPages": [
+        4,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            1,
+            14
+          ],
+          "pdfPages": [
+            6,
+            19
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "3d348e6efbc506dfc56776a15330f56c2cbf1b6be42eeda06efe4e7aeda84799"
+        },
+        {
+          "printPages": [
+            15,
+            32
+          ],
+          "pdfPages": [
+            20,
+            37
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "5b53b6459d505d63cff4f5ea9f6577dadd9d2e909317f8256054481e9bdb4012",
+          "examReference": {
+            "paperId": "2:I-44421D601F2B4C8FA9D6",
+            "title": "2025-2026学年南京市四年级上.夜间飞行的秘密",
+            "detailSha256": "41e5e6d6eead7b0fbdce53133b837f080e8e89f94fcf97b104da6f13081a69ad",
+            "indexedQuestions": 8,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:d8af15b2bd6a43adbb2067183ae55f81",
+            "questionSha256": "4423e9de967f2b97971a03ddb6931f0c921bceffcac6fc63f558ffa269ce1dd3"
+          }
+        },
+        {
+          "printPages": [
+            33,
+            46
+          ],
+          "pdfPages": [
+            38,
+            51
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "c445aaee5e9c6423c28fdd25a226c9dff52542f0f52bdaf5d2269a131e3a4098"
+        },
+        {
+          "printPages": [
+            47,
+            60
+          ],
+          "pdfPages": [
+            52,
+            65
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 7,
+          "firstPageTextSha256": "1470ddb6b0ac7f79e54f2cf2a142fac0471895fb3b42e0ae1dce9d3ad24ee73d"
+        },
+        {
+          "printPages": [
+            61,
+            72
+          ],
+          "pdfPages": [
+            66,
+            77
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "8e5e577c1c6a9ddf1a5ca5211de150884067b065cba620c8c19d7b29ba32d922"
+        },
+        {
+          "printPages": [
+            73,
+            92
+          ],
+          "pdfPages": [
+            78,
+            97
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "06c6a0b3b071046834e8f7691597ef09cfb51923f2bbc3ccedda7a77fe45c124"
+        },
+        {
+          "printPages": [
+            93,
+            108
+          ],
+          "pdfPages": [
+            98,
+            113
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "0e98eb2af9156b1254eb377632c3220e1d8be3722b33fecbe3fb60f640e4cdf2"
+        },
+        {
+          "printPages": [
+            109,
+            122
+          ],
+          "pdfPages": [
+            114,
+            127
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 7,
+          "firstPageTextSha256": "e9aae0ba2a25378dcdc01a7434562257334910a3a23147c8dad3da77aa3363a7"
+        }
+      ]
+    },
+    {
+      "subject": "chinese",
+      "grade": 4,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:chinese:g4:lower",
+      "pdfSha256": "91dba9d3159295266c958f6ab3e4470781738627f212f2d9d484a8b9ef4bea1c",
+      "pdfPages": 151,
+      "publisher": "人民教育出版社",
+      "series": "统编版",
+      "publication": "2019年12月第1版",
+      "directoryPdfPages": [
+        4,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            1,
+            14
+          ],
+          "pdfPages": [
+            6,
+            19
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 9,
+          "firstPageTextSha256": "47f62f80aba89f89db7b4473afde0e12711c87d43af698778861b6b87096edd7"
+        },
+        {
+          "printPages": [
+            15,
+            34
+          ],
+          "pdfPages": [
+            20,
+            39
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "9fa354c5b0c0de5881496fb7fa9da7e49ca377f6abfa87dd6d110f02a82db7a6"
+        },
+        {
+          "printPages": [
+            35,
+            46
+          ],
+          "pdfPages": [
+            40,
+            51
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "b237e6d89bebc02c20fa0786cd68d1ba4e421e72b397bca44bf50917759e4cc8"
+        },
+        {
+          "printPages": [
+            47,
+            62
+          ],
+          "pdfPages": [
+            52,
+            67
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "ebe432e1dc5450c33f49adaf88b83362a7405b3c41bb83009085ddca5774279a"
+        },
+        {
+          "printPages": [
+            63,
+            74
+          ],
+          "pdfPages": [
+            68,
+            79
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "49fccaa1e3dd59ce1f538bf02d6e495ad3b1f93c3d663c5426cbed93e1643128"
+        },
+        {
+          "printPages": [
+            75,
+            100
+          ],
+          "pdfPages": [
+            80,
+            105
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "cc025a6a14459f6d0dec32e65d0674f648a1e3f2973ddb469c418a8960172188"
+        },
+        {
+          "printPages": [
+            101,
+            120
+          ],
+          "pdfPages": [
+            106,
+            125
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 9,
+          "firstPageTextSha256": "eb05601b2caac3503cbbcd243e42e8d4dbe610927c2632fbdfbc7fa7ca4b705a"
+        },
+        {
+          "printPages": [
+            121,
+            136
+          ],
+          "pdfPages": [
+            126,
+            141
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "d01df0778a09b701d908e0c47f430ace4c5c00c42bf268639dbdd038d68977e6"
+        }
+      ]
+    },
+    {
+      "subject": "chinese",
+      "grade": 5,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:chinese:g5:upper",
+      "pdfSha256": "a63e3a6636e0b4cd77a1e6434d85229ee40f13230fc841cd5f0f056853db7a3d",
+      "pdfPages": 133,
+      "publisher": "人民教育出版社",
+      "series": "统编版",
+      "publication": null,
+      "directoryPdfPages": [
+        4,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            1,
+            14
+          ],
+          "pdfPages": [
+            6,
+            19
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 7,
+          "firstPageTextSha256": "e459c1283479eed8a5f5e6499bd04db73efaf5b6f9795936ccec5e2e574d26bb"
+        },
+        {
+          "printPages": [
+            15,
+            30
+          ],
+          "pdfPages": [
+            20,
+            35
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "e2e9439451d58ace8e4422adb00f3c4c433353c07344c286cc5af36c785c3e9a"
+        },
+        {
+          "printPages": [
+            31,
+            48
+          ],
+          "pdfPages": [
+            36,
+            53
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 7,
+          "firstPageTextSha256": "95451eadaec0e6a074c508f7675833646aac29d81a8c9c093a9698f9af3e6c6d"
+        },
+        {
+          "printPages": [
+            49,
+            64
+          ],
+          "pdfPages": [
+            54,
+            69
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "0e3c0e17d9953acd58443c53261b4f04de09e282ba0f0120b30091df98e61c47"
+        },
+        {
+          "printPages": [
+            65,
+            74
+          ],
+          "pdfPages": [
+            70,
+            79
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "9480e1919de4531a523d8922254ffaf68110ed9e1b9994eba634b5e593b4a609"
+        },
+        {
+          "printPages": [
+            75,
+            90
+          ],
+          "pdfPages": [
+            80,
+            95
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "dfa15c67a20e46177e2572ec6ad133859b8d2cfe5d3c7ccc878b05eee5fe3d66"
+        },
+        {
+          "printPages": [
+            91,
+            104
+          ],
+          "pdfPages": [
+            96,
+            109
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "2b1051bbaee5382e1b8dab6e4cc7063cf0f5c4d0d498e0c4941e4239452aabe4"
+        },
+        {
+          "printPages": [
+            105,
+            118
+          ],
+          "pdfPages": [
+            110,
+            123
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "0d46d21e44a4bf260c698f379c793c0647f49af678947c58096e32f7bb1febc6"
+        }
+      ]
+    },
+    {
+      "subject": "chinese",
+      "grade": 5,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:chinese:g5:lower",
+      "pdfSha256": "3da72ca8f3e26934434a7283b45c5af22bcafaed2d4c91773435ce2266760e0b",
+      "pdfPages": 131,
+      "publisher": "人民教育出版社",
+      "series": "统编版",
+      "publication": "2019年12月第1版",
+      "directoryPdfPages": [
+        4,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            1,
+            16
+          ],
+          "pdfPages": [
+            6,
+            21
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 9,
+          "firstPageTextSha256": "ae0028699fa465b8f0283013300e99538a5fc6eb340494427625af0c54bb94ec",
+          "examReference": {
+            "paperId": "2:I-6896330BFA19430BAF3F",
+            "title": "2025-2026学年厦门市五年级下祖父的园子",
+            "detailSha256": "0a7693f6aa2bf8790defc733c79bdd470e4186123da68d7cd47b073bb65b861b",
+            "indexedQuestions": 8,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:236aa88032b74c2d9a5b289751f3d3ad",
+            "questionSha256": "da94e17f56d8249a9197c315af723eb6c7764dd835114f5ab99ac9ba078f9ccb"
+          }
+        },
+        {
+          "printPages": [
+            17,
+            40
+          ],
+          "pdfPages": [
+            22,
+            45
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "15f1008eb17fa3d65f18344f663a0f25800d0f89ee02463a80398239cdf46a18"
+        },
+        {
+          "printPages": [
+            41,
+            52
+          ],
+          "pdfPages": [
+            46,
+            57
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 2,
+          "firstPageTextSha256": "321ceb4b5234cb009c76e3e70cc6401bbb020876f22bbf4dca645a160bff08ef"
+        },
+        {
+          "printPages": [
+            53,
+            68
+          ],
+          "pdfPages": [
+            58,
+            73
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "8899227f189841148a16d47e5687324439d4204dae3280818b766e89377b282a"
+        },
+        {
+          "printPages": [
+            69,
+            82
+          ],
+          "pdfPages": [
+            74,
+            87
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 7,
+          "firstPageTextSha256": "c53f9635b0bf51b7660d4874039f4a479367c9d4989100507b338c7f380dcd7e"
+        },
+        {
+          "printPages": [
+            83,
+            92
+          ],
+          "pdfPages": [
+            88,
+            97
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "6033012ba4bb61c477c9ab56ff29697d605cf39ddd6351818db4128dce21de02"
+        },
+        {
+          "printPages": [
+            93,
+            106
+          ],
+          "pdfPages": [
+            98,
+            111
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 7,
+          "firstPageTextSha256": "cac20c8d6ec825436aac499efeff598c7d8a6157a9f9729cf9e33d7098efe7f2"
+        },
+        {
+          "printPages": [
+            107,
+            118
+          ],
+          "pdfPages": [
+            112,
+            123
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "c75312b79bcc95429bbb69f15cc581bb31c2371fcf833260a2630b0c4356675b"
+        }
+      ]
+    },
+    {
+      "subject": "chinese",
+      "grade": 6,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:chinese:g6:upper",
+      "pdfSha256": "9916db7cc39a5f13df599a8e221399e6a92b7e28668b185ddb56673e94ea1192",
+      "pdfPages": 142,
+      "publisher": "人民教育出版社",
+      "series": "统编版",
+      "publication": null,
+      "directoryPdfPages": [
+        4,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            1,
+            14
+          ],
+          "pdfPages": [
+            6,
+            19
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "e9cb42102135dd946b0e22cde10dff432b7aa318cd12f117a85aa499ee42cfa8"
+        },
+        {
+          "printPages": [
+            15,
+            34
+          ],
+          "pdfPages": [
+            20,
+            39
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "326db29cafe5f855fa519ea607aaadb83310ed04ac1539404669824492f3f68c",
+          "examReference": {
+            "paperId": "2:I-098A532C71F9490EBA61",
+            "title": "2025-2026学年广州市六年级上第6课《狼牙山五壮士》15道选择题",
+            "detailSha256": "36514c3e5dfe1e19ff701b95a14af303b88f190593d5bb8ae9e7a71f94ef3108",
+            "indexedQuestions": 14,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:c3a6b454a1e64849abf446a1a153c491",
+            "questionSha256": "bfa367611d496e5a04b16994f2b6f5043c4aff5d7f56a3e2a8d923d24db738c5"
+          }
+        },
+        {
+          "printPages": [
+            35,
+            52
+          ],
+          "pdfPages": [
+            40,
+            57
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "96d2236a4190e2212f50fcc2fac3c3e5961ec317792cce0c062af6502bd5d1b0",
+          "examReference": {
+            "paperId": "2:I-1B94471AA8DF4BA7A1F4",
+            "title": "2025-2026学年泰安市六年级课后练习 9 宇宙生命之谜",
+            "detailSha256": "aaee8753ae45db2bc344efaff939a16b6ec0bb8dc372d9b6d2e72d7c82aa32d8",
+            "indexedQuestions": 10,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:48e4750e4f5d478ca9ceca14eb8a593e",
+            "questionSha256": "54e2f336d26c47f7b34712ff1034bff8bb6408042703cbbcae4d43c96f49584d"
+          }
+        },
+        {
+          "printPages": [
+            53,
+            72
+          ],
+          "pdfPages": [
+            58,
+            77
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 7,
+          "firstPageTextSha256": "40205b8c40c8a621ad68195e4dca7dc39c7799e1a7c79944c70a6da16a555558"
+        },
+        {
+          "printPages": [
+            73,
+            84
+          ],
+          "pdfPages": [
+            78,
+            89
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "e2fbbae7c1e289cf039ce7229a22becfb37aca0f79ce2794e59f26aef4e22a07"
+        },
+        {
+          "printPages": [
+            85,
+            100
+          ],
+          "pdfPages": [
+            90,
+            105
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 9,
+          "firstPageTextSha256": "9383879a40f599df3f16fad8e3115d9511845c4473f7cfa34e813cc7c026eaa1"
+        },
+        {
+          "printPages": [
+            101,
+            112
+          ],
+          "pdfPages": [
+            106,
+            117
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 7,
+          "firstPageTextSha256": "713b8bc7d78aacda5929dc5a959f2247c2f875ec4d60302627c24c988cea188a"
+        },
+        {
+          "printPages": [
+            113,
+            129
+          ],
+          "pdfPages": [
+            118,
+            134
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 6,
+          "firstPageTextSha256": "a11cd584accde7e21b596b835d5c2c99c00958b8d166c1587f886b552ae6715a"
+        }
+      ]
+    },
+    {
+      "subject": "chinese",
+      "grade": 6,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:chinese:g6:lower",
+      "pdfSha256": "5600e1bb3397c18313c77fef9be5cb6504bad45865d62a4520f3c0c6fd71f368",
+      "pdfPages": 130,
+      "publisher": "人民教育出版社",
+      "series": "统编版",
+      "publication": "2019年12月第1版",
+      "directoryPdfPages": [
+        4,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            1,
+            18
+          ],
+          "pdfPages": [
+            6,
+            23
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 9,
+          "firstPageTextSha256": "f8ad5f84293a5fd5d0c19530ad4c9116eb371b0661fa8b099f7e3e0193415ce7"
+        },
+        {
+          "printPages": [
+            19,
+            42
+          ],
+          "pdfPages": [
+            24,
+            47
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 7,
+          "firstPageTextSha256": "fb090dedaa23d8f2c3f9d8366bf8d9f78d18239ce8a7d711af7a1704b13828ff"
+        },
+        {
+          "printPages": [
+            43,
+            56
+          ],
+          "pdfPages": [
+            48,
+            61
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 5,
+          "firstPageTextSha256": "d8ad64093481772e07a87fb20d6953724db50b88fcc67dae2257f760b428d2c0"
+        },
+        {
+          "printPages": [
+            57,
+            78
+          ],
+          "pdfPages": [
+            62,
+            83
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "293024cbe1c3bbdf2684756f5a3ba10b564f2400e066c19b3637961b6323ca42"
+        },
+        {
+          "printPages": [
+            79,
+            96
+          ],
+          "pdfPages": [
+            84,
+            101
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 8,
+          "firstPageTextSha256": "163a5422dff00e732ebcb8df5df04b808dcea1691f4cb2253419cb5e0fb05c24"
+        },
+        {
+          "printPages": [
+            97,
+            110
+          ],
+          "pdfPages": [
+            102,
+            115
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 2,
+          "firstPageTextSha256": "87237ddd01ed7d92484d65dbf9b7d514ee2ba1ee1a639b895ea4caa564e601b9"
+        },
+        {
+          "printPages": [
+            111,
+            120
+          ],
+          "pdfPages": [
+            116,
+            125
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 10,
+          "firstPageTextSha256": "f290282160fe1ec0eca67b9d958ee66553243d8c0fef8fd30fa32be8eb25abee"
+        }
+      ]
+    },
+    {
+      "subject": "math",
+      "grade": 1,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:primary:math:9b65cbd0382c7175945b",
+      "pdfSha256": "a8e880217c456db68bb363cadba9e235263197d375243a5d0850d4f9131562d4",
+      "pdfPages": 118,
+      "publisher": "人民教育出版社",
+      "series": "人教版",
+      "publication": "2022年8月第2版",
+      "directoryPdfPages": [
+        5,
+        6
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            8
+          ],
+          "pdfPages": [
+            7,
+            13
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "3399979151eb105987f4e49942deeb9ef44cf38975381cb6d095cca44d7ede2b"
+        },
+        {
+          "printPages": [
+            9,
+            13
+          ],
+          "pdfPages": [
+            14,
+            18
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "ed977731df96942ce6aeb5a6998d2403ba83694352dec9b546a592d8029fd0f9"
+        },
+        {
+          "printPages": [
+            14,
+            33
+          ],
+          "pdfPages": [
+            19,
+            38
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "9d142afea23ce75b28cf3851f0f25a78d3c269925cdce51e2d251ca48fd87b1d"
+        },
+        {
+          "printPages": [
+            34,
+            38
+          ],
+          "pdfPages": [
+            39,
+            43
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "29274bbfd60d5da4322486bd0a9f7b3d3ee003b0868e7d3e2dc5672111b3e89c"
+        },
+        {
+          "printPages": [
+            39,
+            72
+          ],
+          "pdfPages": [
+            44,
+            77
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "392aa9265724f5db603721e09e936bd266f3f438d914a23a843d33388bb3d003",
+          "examReference": {
+            "paperId": "2:I-A4951B0E18A548029F23",
+            "title": "2025-2026学年济南市一年级上数学单元练习（三）6～10的认识和加减法",
+            "detailSha256": "e112a81a187aeefe79beeb92b877110cdede61da6413cb14f99b36775a17987b",
+            "indexedQuestions": 33,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:8625192204794cde9caac2d2d872fff0",
+            "questionSha256": "1c34483b5669b9651a6594684b45dbb6ebb6804b8fe78c80ebc243dbaa02e5d5"
+          }
+        },
+        {
+          "printPages": [
+            73,
+            81
+          ],
+          "pdfPages": [
+            78,
+            86
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "4ce818c79dce67bb5b498ca497a9c090de592f7e63ee14c60b06833a160244bb"
+        },
+        {
+          "printPages": [
+            82,
+            83
+          ],
+          "pdfPages": [
+            87,
+            88
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "34dcc4a5790d249b2f6e13f1f882aa56bc3aa902f1d6c59333ae8a9de34a6e48"
+        },
+        {
+          "printPages": [
+            84,
+            87
+          ],
+          "pdfPages": [
+            89,
+            92
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "f08bf51b1026ff5861b922dc4696127b5515227d40ed9031eff470d04318c0b0"
+        },
+        {
+          "printPages": [
+            88,
+            103
+          ],
+          "pdfPages": [
+            93,
+            108
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "ba31702ef50026e5e79d670518ba071487a2c2796080e6fbd470452a086146b3"
+        },
+        {
+          "printPages": [
+            104,
+            111
+          ],
+          "pdfPages": [
+            109,
+            116
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "5244f1eda182d206e322acb50063eac5131305969be7c94bb24b927c45b134d6"
+        }
+      ]
+    },
+    {
+      "subject": "math",
+      "grade": 1,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:primary:math:34c01da88098a83ffed3",
+      "pdfSha256": "00e450e1c867e901e17aa41231b88ca3d99540747524ed5a7777ed5a0e7fe960",
+      "pdfPages": 110,
+      "publisher": "人民教育出版社",
+      "series": "人教版",
+      "publication": null,
+      "directoryPdfPages": [
+        5,
+        6
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            7
+          ],
+          "pdfPages": [
+            7,
+            12
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "fa53818e9759811112054753a07728198bde56fa95d4a00830f90c06521c92c0",
+          "examReference": {
+            "paperId": "2:I-65187C8535AD449A97F2",
+            "title": "2025-2026学年台州市一年级第一单元《认识图形（二）》",
+            "detailSha256": "bc9638d4eec2b3db997ad927cfb0a243f7c096793bea871a2d87813544e85fe6",
+            "indexedQuestions": 23,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:dc95676afe94485c9e4520d3ad9aa7cd",
+            "questionSha256": "6f07dbf6fae6d7675c28abac40c180e1648b38817c173a5dcb3347617a38900a"
+          }
+        },
+        {
+          "printPages": [
+            8,
+            26
+          ],
+          "pdfPages": [
+            13,
+            31
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "306bde74b1c13af558d55bab8d771f92074fac6b18396c252a530c45b67e4ae6"
+        },
+        {
+          "printPages": [
+            27,
+            32
+          ],
+          "pdfPages": [
+            32,
+            37
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "adf9bfb42e8c3e4d7e8b34a7667f3f1e096f6c7a1e74a056b3243f92a54cb8ba"
+        },
+        {
+          "printPages": [
+            33,
+            50
+          ],
+          "pdfPages": [
+            38,
+            55
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "8fdb8d7f05a59462b1b761546b5f962062031b75d0689568382afc14bf505d3f"
+        },
+        {
+          "printPages": [
+            51,
+            51
+          ],
+          "pdfPages": [
+            56,
+            56
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "54e3707f95be08aa5349427738b27eb9791c207201aa1d58008369ec212382a7"
+        },
+        {
+          "printPages": [
+            52,
+            60
+          ],
+          "pdfPages": [
+            57,
+            65
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "5c3175bd9fc42b6c62fc9d264b3b1fd9441c1921269afaef36f4e56b4ad13feb"
+        },
+        {
+          "printPages": [
+            61,
+            82
+          ],
+          "pdfPages": [
+            66,
+            87
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "f0f454bc9d068cbf6bc33b625461baf0ebd34601f5ea0a1b45019b5d54b6b4dd"
+        },
+        {
+          "printPages": [
+            83,
+            89
+          ],
+          "pdfPages": [
+            88,
+            94
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "23e8e3ce3b234c837b69d76393904223203dcde8ebdd476266ad0ad99d7dd30a",
+          "examReference": {
+            "paperId": "2:I-64FF21C997C54339A309",
+            "title": "2025学年济南市一年级第1讲找规律",
+            "detailSha256": "bd976c5b8a8770270fca76aa7de6d6ecc800fd2384229864dce4f4deeb251e43",
+            "indexedQuestions": 10,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:cae7fa3f875541c399a13724031359a4",
+            "questionSha256": "8021805d33f01f26cca6d0ddb397c3d2f48638fcbd308efe52473d4075817948"
+          }
+        },
+        {
+          "printPages": [
+            90,
+            98
+          ],
+          "pdfPages": [
+            95,
+            103
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "1897700f8eff3e5fec8f5000ae462a5c543a7370ecda53a7d733e32fd42b0056"
+        }
+      ]
+    },
+    {
+      "subject": "math",
+      "grade": 2,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:primary:math:373580fc01309af68a40",
+      "pdfSha256": "a1ee1d8358d960cf72f0eb26930c3b85fc583a9bef3915438bc046ba48187b80",
+      "pdfPages": 115,
+      "publisher": "人民教育出版社",
+      "series": "人教版",
+      "publication": "2022年8月第2版",
+      "directoryPdfPages": [
+        5,
+        6
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            10
+          ],
+          "pdfPages": [
+            7,
+            15
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "21a59a5f40aca3b0d9e3c99fa2c2b382764c16835f467be944dd98d1b9de971c"
+        },
+        {
+          "printPages": [
+            11,
+            37
+          ],
+          "pdfPages": [
+            16,
+            42
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "1465776257a906b8f742a21e72afd6534c5238af66587439e16fea188b3c9c0f"
+        },
+        {
+          "printPages": [
+            38,
+            45
+          ],
+          "pdfPages": [
+            43,
+            50
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "9549d6d390a1fa0b1c0daec3787d5f55b11558c5409e5868857ea29ccd174c31",
+          "examReference": {
+            "paperId": "2:I-A20DA27C302A4F729871",
+            "title": "2024学年广州市二年级上(人教版)数学第三次综合练习题 (第三单元 角的初步认识)",
+            "detailSha256": "950c61c22e2029de515120c14af1b27e9ecb0afb447c12a4bb744aab920ca161",
+            "indexedQuestions": 20,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:f89b61aec9724de89bccb29423e27b9f",
+            "questionSha256": "0a0b7b85a0a212e74e2f209ce936487ae53cb39e0701c5326ccbde062a0cefbd"
+          }
+        },
+        {
+          "printPages": [
+            46,
+            67
+          ],
+          "pdfPages": [
+            51,
+            72
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "6fe08f70ff53087770dec07bbdc8735622bc7e5d9c70d635426b6b7132e82089"
+        },
+        {
+          "printPages": [
+            68,
+            71
+          ],
+          "pdfPages": [
+            73,
+            76
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "18043f1af874e2ea28a2528414fbdaadb8e74ab58f6cb15538b7d1f91ef82438"
+        },
+        {
+          "printPages": [
+            72,
+            87
+          ],
+          "pdfPages": [
+            77,
+            92
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "efbc9fef931cd324bebd9dd9a10d341ea3c3131f4e9a79fc8bc694e83c96495f"
+        },
+        {
+          "printPages": [
+            88,
+            89
+          ],
+          "pdfPages": [
+            93,
+            94
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "094809b2febd107986b2563c86d844c2a711c39b9b61c61a746edaf86e167969"
+        },
+        {
+          "printPages": [
+            90,
+            96
+          ],
+          "pdfPages": [
+            95,
+            101
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "d4a37961f2e21f546002d70b28ff74b9c3959bbf5191e07cc58bc23a48258705"
+        },
+        {
+          "printPages": [
+            97,
+            99
+          ],
+          "pdfPages": [
+            102,
+            104
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "e55f7eaefbf22fd3c1138513d4cda01248c6d23791b12221dbb4dc90ebf1fc25"
+        },
+        {
+          "printPages": [
+            100,
+            106
+          ],
+          "pdfPages": [
+            105,
+            111
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "069636bf0e648a25ad135f612425713600f539fcaaca9785d1775699bd0e5178"
+        }
+      ]
+    },
+    {
+      "subject": "math",
+      "grade": 2,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:primary:math:7bf0bf59a9cf3daecc00",
+      "pdfSha256": "f8f224ad2c44ffcd50d00c46ae444024cb1772b8c5b1ec2ced08fbb5680113e9",
+      "pdfPages": 130,
+      "publisher": "人民教育出版社",
+      "series": "人教版",
+      "publication": null,
+      "directoryPdfPages": [
+        5,
+        6
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            6
+          ],
+          "pdfPages": [
+            7,
+            11
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "b5d45cebeafdcbb67976d1ebe83ab14cb0e084077c4b980a41c4982af4701b3d"
+        },
+        {
+          "printPages": [
+            7,
+            27
+          ],
+          "pdfPages": [
+            12,
+            32
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "77e74288348cd0d880b0e3f6c0ad15d8a932cf3684765f0df9782aa3c28efebf"
+        },
+        {
+          "printPages": [
+            28,
+            35
+          ],
+          "pdfPages": [
+            33,
+            40
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "d89e3758144921daf750775c2f6ea02845c83284a1627171bd04dc0e54ab1965"
+        },
+        {
+          "printPages": [
+            36,
+            45
+          ],
+          "pdfPages": [
+            41,
+            50
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "d98918d4fa8b9e9e0f5b4f6d8d9b07294cfb42f611e8620ec980f7cd8d7e3da5"
+        },
+        {
+          "printPages": [
+            46,
+            56
+          ],
+          "pdfPages": [
+            51,
+            61
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "ce85ec86e9daa406b049644a93cceab02f71910cc0d1cb0b4e06b7f8c9da046b",
+          "examReference": {
+            "paperId": "2:I-D6782F2ACA6846BE8440",
+            "title": "2025学年武汉市二年级下二数下混合运算解决问题练习一：一般题型",
+            "detailSha256": "e3491fc736f0a346d37e2d65c5ff58ae63b66ae9e63a1255a3dcf42e73f8d109",
+            "indexedQuestions": 59,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:ed162af3da634d2ea319a69d091ed842",
+            "questionSha256": "4f00c2ad56a3e152029fafa2ee3da0e6f36ba509aecf1bda1ee15b07c5e1634c"
+          }
+        },
+        {
+          "printPages": [
+            57,
+            69
+          ],
+          "pdfPages": [
+            62,
+            74
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "352d4908b515866fd1478ab3bf11cfb23bb2644b5dc470c3593fd64f2b4ddbc4",
+          "examReference": {
+            "paperId": "2:I-AD479D6D57DB4744B5C3",
+            "title": "2025-2026学年苏州市二年级数学第6单元有余数的除法家庭作业",
+            "detailSha256": "f825c32bd83d5235e5cc2626a885b48a4458b128069b74219d0e7988129a3e20",
+            "indexedQuestions": 16,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:a3865159b82c49238af2328a6948b965",
+            "questionSha256": "a3bc7e81065e5de8037fc8e8349c309670d82639c691a10d22f260566319fa29"
+          }
+        },
+        {
+          "printPages": [
+            70,
+            71
+          ],
+          "pdfPages": [
+            75,
+            76
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "709ff9ad2ea2743871187e9bcc054ab883415f1414ea7d10386224135f863ccf"
+        },
+        {
+          "printPages": [
+            72,
+            97
+          ],
+          "pdfPages": [
+            77,
+            102
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "4362e930d07e66447b974bdcf566e8db2fe9bbcd21ac6696a9fe96a8da544e66",
+          "examReference": {
+            "paperId": "2:I-16814EE54C5D4DFABB8C",
+            "title": "2025学年重庆市二年级下—期小学数学单元练习题（第七单元：万以内数的认识）",
+            "detailSha256": "ab61021e705d52f25521f6f64530e083a8dc07b6e9d05e3dbd2a5059b6400224",
+            "indexedQuestions": 29,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:29132118c453449c8adce394df9c2012",
+            "questionSha256": "68b18d654cfb430daba3afcd8aa62d7ac334f571227113ba117e3fb719e2921e"
+          }
+        },
+        {
+          "printPages": [
+            98,
+            105
+          ],
+          "pdfPages": [
+            103,
+            110
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "320cd269adc7ad8be6a1d78e46683b7f6abb035e55bceb383158ceba54be8da2"
+        },
+        {
+          "printPages": [
+            106,
+            109
+          ],
+          "pdfPages": [
+            111,
+            114
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "0d5ec52502e8cf3ba1fcec81258e7777c4279bd74f6717be8bdeb411dab32815"
+        },
+        {
+          "printPages": [
+            110,
+            117
+          ],
+          "pdfPages": [
+            115,
+            122
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "44072e2d9e28536e6d21be256775f25730a16015fd94225ebaf8da3f2fd33812"
+        }
+      ]
+    },
+    {
+      "subject": "math",
+      "grade": 3,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:primary:math:d81f9a6530b748d323d3",
+      "pdfSha256": "117c0e0545218aadab20001250e937ce60b959681dda7006396f7db6eaf368b6",
+      "pdfPages": 122,
+      "publisher": "人民教育出版社",
+      "series": "人教版",
+      "publication": "2022年8月第2版",
+      "directoryPdfPages": [
+        5,
+        6
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            8
+          ],
+          "pdfPages": [
+            7,
+            13
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "ebd2bb80a42331cabbf6f7dbd416d2c51a6b0b1c2a1ad1e211c509cb34bfe8d7"
+        },
+        {
+          "printPages": [
+            9,
+            20
+          ],
+          "pdfPages": [
+            14,
+            25
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "3efe74d3292404f4b3bfd2d38409803eb171b959d22055da6d76e3497eb17714"
+        },
+        {
+          "printPages": [
+            21,
+            35
+          ],
+          "pdfPages": [
+            26,
+            40
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "2815c48e454880556e1667996783b87001da0fd0d03c1b506a0a1f5d555fafe7",
+          "examReference": {
+            "paperId": "2:I-282FAD18583747048F56",
+            "title": "2025-2026学年广州市三年级上测量中的趣题-作业",
+            "detailSha256": "0b7d4a87c41ea3feec9738df7b8e285f1cf30095e6dabc9786a094214e6d433c",
+            "indexedQuestions": 8,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:01ee2532fa1a474fb86622b2f9fc2edb",
+            "questionSha256": "a32f41281846c85c27b9674c199107aed35795f63e345fdf4d720c30df696edd"
+          }
+        },
+        {
+          "printPages": [
+            36,
+            49
+          ],
+          "pdfPages": [
+            41,
+            54
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "aef3c780adfbfbf6c9f976484c0793cf7404a258de3c0feace24278330178d03"
+        },
+        {
+          "printPages": [
+            50,
+            55
+          ],
+          "pdfPages": [
+            55,
+            60
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "bd6ffc8ead5147ab77250dff96652fcd6f1de82002b0fae801e3a5ec3ffedb24",
+          "examReference": {
+            "paperId": "2:I-B5A7E46411B54B1AA278",
+            "title": "2025-2026学年无锡市三年级上数学分层作业倍的认识",
+            "detailSha256": "c0def968fc14dfa12f3b8e3f9c0927ce61b654e01673a75bfd7ddea5fb342fa0",
+            "indexedQuestions": 9,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:997ae16a89594d26adb0a6c7268b9e78",
+            "questionSha256": "be6d639dfba7bd85c5b5bcdfea5b62297d8496df9fdb12db57db3da89f8b7507"
+          }
+        },
+        {
+          "printPages": [
+            56,
+            76
+          ],
+          "pdfPages": [
+            61,
+            81
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "c323a68bdb2fa0a1e3f521a5cac381cc61d5e070196e3b56dbe14abadc584f4f",
+          "examReference": {
+            "paperId": "2:I-2BE063E511694C66BD14",
+            "title": "2025学年南京市三年级上《多位数乘一位数》单元检测卷",
+            "detailSha256": "7c2d9123ed9d68d5cdb6f35d26ef9cc665b6444769a3e509c53438fdebeee0f4",
+            "indexedQuestions": 35,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:bb261a3919cc40ee85c2da2a3fc875a4",
+            "questionSha256": "63a2a31998833516bc57e01d8701f9cf69716813e187c73676f305608952a40a"
+          }
+        },
+        {
+          "printPages": [
+            77,
+            78
+          ],
+          "pdfPages": [
+            82,
+            83
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "898ae69c2bd60f3a34473635150538a836207529824670ea8a3d6ada18dfceb2"
+        },
+        {
+          "printPages": [
+            79,
+            88
+          ],
+          "pdfPages": [
+            84,
+            93
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "90fe7416248936046f0200b40785cf02ddd04702dbed7666ff0845117fb425d9",
+          "examReference": {
+            "paperId": "2:I-2EFAB6E688CA49E2BA6B",
+            "title": "2025-2026学年厦门市三年级第五单元平行四边形和梯形 5.4画长方形和正方形",
+            "detailSha256": "1189937c6c660a242910e32cb19906c87b399430970cc0a1d3b2f2ee6ec2a1b7",
+            "indexedQuestions": 5,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:6142194653604183870a9e458886e106",
+            "questionSha256": "706c1af0b78c4e11c2c8fc8a5ab19a8941cac873d4ef8c77be78325a48fbe1c4"
+          }
+        },
+        {
+          "printPages": [
+            89,
+            103
+          ],
+          "pdfPages": [
+            94,
+            108
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "a8ab1663876ac8f72b48571fc77d8a11689784718e391d29a6bbf5af97618700"
+        },
+        {
+          "printPages": [
+            104,
+            107
+          ],
+          "pdfPages": [
+            109,
+            112
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "12d9507278cd6ae69798897fe27359e91ed3b5db0d0532018271b22a6dc2e121"
+        },
+        {
+          "printPages": [
+            108,
+            115
+          ],
+          "pdfPages": [
+            113,
+            120
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "780705d9c65daf7e054e61569a1f23e46b44e0b2737835ca3cef3ec981c7b866"
+        }
+      ]
+    },
+    {
+      "subject": "math",
+      "grade": 3,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:primary:math:778ef72457722b239e70",
+      "pdfSha256": "bc517f7e1d1d5a15705d5bc4bf33b00e9f687b1d2e2a8b1d6917df30eb461be3",
+      "pdfPages": 118,
+      "publisher": "人民教育出版社",
+      "series": "人教版",
+      "publication": null,
+      "directoryPdfPages": [
+        5,
+        6
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            10
+          ],
+          "pdfPages": [
+            7,
+            15
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "564c0024d4f45c17890ec2d0a49076af402ed552af1a23f232f84ce1dfb9b892",
+          "examReference": {
+            "paperId": "2:I-04295954E168417A8A94",
+            "title": "2025学年福州市三年级三数下位置与方向（一）必考点练习（60道题）",
+            "detailSha256": "3a20779c658bc0979db548c8f299b0a9323339b251b78357f181ea5160953bbf",
+            "indexedQuestions": 60,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:19ff339cd31f4e8f99b753e309c2ae17",
+            "questionSha256": "ed631d310b30d53355e326e8e434fef3b09f83b05bf1e9d0c59a6dd4c4c85d66"
+          }
+        },
+        {
+          "printPages": [
+            11,
+            33
+          ],
+          "pdfPages": [
+            16,
+            38
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "e894c1c67039eb142e452645a72bf5442369a5e7167fd3288f68a2a8eb1829f1"
+        },
+        {
+          "printPages": [
+            34,
+            37
+          ],
+          "pdfPages": [
+            39,
+            42
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "354add42415ecd84654baefae6f833c52455b620a91cbb61f6782d7417279513"
+        },
+        {
+          "printPages": [
+            38,
+            53
+          ],
+          "pdfPages": [
+            43,
+            58
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "334330e699c53fe58b1b3d5d0e26736816e0ef17520eca7207c21724338b98f8",
+          "examReference": {
+            "paperId": "2:I-5E8AFF482B24487FAE4F",
+            "title": "2025学年长沙市三年级下第四单元两位数乘两位数综合测试卷",
+            "detailSha256": "d67da7ae8cf50591d1a542bc8641149dd6eb983eac1e4cbd2c33934f9f7a7962",
+            "indexedQuestions": 25,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:61415e3d93234819a01a660d5ff27d9d",
+            "questionSha256": "f98b8530c27450616143319f64d209cbd57b3f0ecda76435ef92d1f027e5c7ac"
+          }
+        },
+        {
+          "printPages": [
+            54,
+            69
+          ],
+          "pdfPages": [
+            59,
+            74
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "3216735217eade774129abcac89eacd941ea3af3c00317e311df82d70c609bde",
+          "examReference": {
+            "paperId": "2:I-9C356B765B714A7781E4",
+            "title": "2025学年武汉市三年级下数学学科素养形成练习第四单元：千克、克、吨第五单元：面积",
+            "detailSha256": "60a4238460562bb7951e1d563e85f8b9e94dd492cedb11491ef72d30a4e43d73",
+            "indexedQuestions": 31,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:72b57a2696d543c1badb3676aa319bec",
+            "questionSha256": "39b587cdcb297b657dd1d621aa5becf04f810220f3d1eb0a2f7f54db1fc6b494"
+          }
+        },
+        {
+          "printPages": [
+            70,
+            82
+          ],
+          "pdfPages": [
+            75,
+            87
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "af7f682e8d916f9aa35e5c83490af8ec82f472fa3893ef62c3b874ecbad37b4d",
+          "examReference": {
+            "paperId": "2:I-E1D9BF61E3FF4BD6BC79",
+            "title": "2025学年青岛市三年级下数学版第六单元（年月日）综合评估卷",
+            "detailSha256": "445a8843c1b9b743331eece67b4f23ef810ae4161d976e2d8510084086d1a8c7",
+            "indexedQuestions": 39,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:70ec1d9c309246c59b4459ec9bb309e1",
+            "questionSha256": "5a8c6f41ae00d064ec59639e227876f5586290bbeaf106e316831684909eccda"
+          }
+        },
+        {
+          "printPages": [
+            83,
+            83
+          ],
+          "pdfPages": [
+            88,
+            88
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "fea90e9d39c930267e1961e659c5f9b9440bfabec7fdd3a10f73fc1f9e9bc220"
+        },
+        {
+          "printPages": [
+            84,
+            93
+          ],
+          "pdfPages": [
+            89,
+            98
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "204d2a13e883fc162f0f1391efa49b8df22b845a487014e0476949925c869848",
+          "examReference": {
+            "paperId": "2:I-40F76E9BE94C4B679286",
+            "title": "2025学年福州市三年级下数学期末总复习专项练习数的认识——小数的初步认识",
+            "detailSha256": "3f7563a846519d2de54578cd75364f69603a8f1510321bb97ba367e9cb9c461b",
+            "indexedQuestions": 25,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:16ebf446a97f4e54a6ce04cc8e05e71a",
+            "questionSha256": "f5a97475f8a5d76feb32c5d4cf338b8b644f093e5f29ab11c5c0beb652bad2a6"
+          }
+        },
+        {
+          "printPages": [
+            94,
+            98
+          ],
+          "pdfPages": [
+            99,
+            103
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "3784d71189ce5eafe5f9b56594eba24f7d6f1ee7fec91bbc49df605dab0b7d78"
+        },
+        {
+          "printPages": [
+            99,
+            100
+          ],
+          "pdfPages": [
+            104,
+            105
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "6b6a13ab360f2dbd27add572350d07ebdf7bda455592b2101f2ced48cd50b6f5"
+        },
+        {
+          "printPages": [
+            101,
+            108
+          ],
+          "pdfPages": [
+            106,
+            113
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "80d0adbc520f3559f0430a84da819e3f7076b441d7a016268327c5cd17cd3b5a"
+        }
+      ]
+    },
+    {
+      "subject": "math",
+      "grade": 4,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:primary:math:afb3c40cc1b5951d46a7",
+      "pdfSha256": "ff30d348d60e2c11f456ec9dd70d5cc7f7da20f4f73192cde729b3b4bb94670d",
+      "pdfPages": 126,
+      "publisher": "人民教育出版社",
+      "series": "人教版",
+      "publication": "2022年8月第2版",
+      "directoryPdfPages": [
+        5,
+        6
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            32
+          ],
+          "pdfPages": [
+            7,
+            37
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "24d779ec513fa3ae123bcdc998a067e6ddc63ba409035809952b5b5ae1278481",
+          "examReference": {
+            "paperId": "2:I-57634ACFC888444A8236",
+            "title": "2025-2026学年苏州市四年级上第一单元大数的认识考点",
+            "detailSha256": "235fdb038e03644459a552b8c47982d0274c73ec31faf62731d14facad250396",
+            "indexedQuestions": 30,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:21e6fba59b3947be983fd827a4d07ce5",
+            "questionSha256": "78e206648803396ac6c01256216034fde97693629251a8e3d80ee91f74e22b84"
+          }
+        },
+        {
+          "printPages": [
+            33,
+            33
+          ],
+          "pdfPages": [
+            38,
+            38
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "745c3b9d28b8c4a2d6f921fc7781f9a180c8c45b89ef756300cbedd1c43a2e2b"
+        },
+        {
+          "printPages": [
+            34,
+            37
+          ],
+          "pdfPages": [
+            39,
+            42
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "f27e280a90eb99748551ee86664c7f429e821227c42f924b4fe3ac70495af977",
+          "examReference": {
+            "paperId": "2:I-B8335D470DB54F3D970F",
+            "title": "2025-2026学年合肥市四年级上U2 公顷和平方千米（配教材 ）",
+            "detailSha256": "0665400b31f7336ef3001ed5a16337e7c099ff88c8cdf6ca2b51157732d78755",
+            "indexedQuestions": 9,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:e0cec6c89835442d9e2d4d209ca8907e",
+            "questionSha256": "2ca06a8832319179f887eedf9546d88e85cf7f67db37d5349a533443a7fb22c3"
+          }
+        },
+        {
+          "printPages": [
+            38,
+            46
+          ],
+          "pdfPages": [
+            43,
+            51
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "95d95fdfa7ae85a27e7ae734ecbfb706d33c0604477737bdf7b8c3b63017f0f9",
+          "examReference": {
+            "paperId": "2:I-2387FD63513D4A83B586",
+            "title": "2025-2026学年济南市四年级上数学《角的度量》经典必练题",
+            "detailSha256": "a5ed0dd2429a5bddda6c023dcec6ede46ae88d6b9e0dfde7a4a9a8a76f99f02a",
+            "indexedQuestions": 21,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:c006e5a10bea4a73ade78099cdd66ef9",
+            "questionSha256": "8007b7ecf7047afeba034d5ea6c62f3dd0b3d4872c7ba6e2e6d51e7bb4be637d"
+          }
+        },
+        {
+          "printPages": [
+            47,
+            55
+          ],
+          "pdfPages": [
+            52,
+            60
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "8790f4442fedf07f26b63397db7b45d8d00cafff743502d4439a6d9c5416b37b"
+        },
+        {
+          "printPages": [
+            56,
+            70
+          ],
+          "pdfPages": [
+            61,
+            75
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "453ff2fbb73d82b03f9d76215c1c1f43b3f4745d87841220528b7e30a4c59baa"
+        },
+        {
+          "printPages": [
+            71,
+            93
+          ],
+          "pdfPages": [
+            76,
+            98
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "44a9e974d88f1feb3cb3a69b33c8673c5ab2b4267ed89e43af38b03f43598c04",
+          "examReference": {
+            "paperId": "2:I-797AEF6085464DABB995",
+            "title": "2025-2026学年湛江市四年级除数是两位数的除法",
+            "detailSha256": "59295a21ea5e768f4ad892375de2e217bf650cacc25d9e9e49fd54a843f60019",
+            "indexedQuestions": 22,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:2b5799a992d24b5baa25bff591ac1205",
+            "questionSha256": "3b71015bd1740242a70cdc272012681caeb53612bb9175d66b0bcdcb0952f097"
+          }
+        },
+        {
+          "printPages": [
+            94,
+            103
+          ],
+          "pdfPages": [
+            99,
+            108
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "0cd98f1ef99bc57fd2322005bb8a6032e55b3b607d09cbcf445c9162a599aeaa",
+          "examReference": {
+            "paperId": "2:I-79DBD97FB6194507BBDA",
+            "title": "2025学年江阴市四年级上数学第四单元《统计表和条形统计图（一）》高频易错思考卷",
+            "detailSha256": "f4e41c5741fd6913782a04564ae0a28503826eb815c4b2ac79fde4966c9f8687",
+            "indexedQuestions": 28,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:16a5cc0d85e94558ac51f0401af10976",
+            "questionSha256": "d669339ac50b3d980a039b86ae03586e298e0416c9b2c958e166ac0777e48fcb"
+          }
+        },
+        {
+          "printPages": [
+            104,
+            108
+          ],
+          "pdfPages": [
+            109,
+            113
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "b4259a88174ba6a96307d08617266237f384f3b97378c2084b471601a2ffcce3"
+        },
+        {
+          "printPages": [
+            109,
+            116
+          ],
+          "pdfPages": [
+            114,
+            121
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "baa407889ca4b58c363fa4ef6ba612e8b0a7dadab5488fb69515970cbd55ba02"
+        }
+      ]
+    },
+    {
+      "subject": "math",
+      "grade": 4,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:primary:math:c1559cc6338ec55e467e",
+      "pdfSha256": "6f8fc1dc5a5105c91dcd65221232041f9a89de232fb26009bfee42b35f6ebe02",
+      "pdfPages": 123,
+      "publisher": "人民教育出版社",
+      "series": "人教版",
+      "publication": null,
+      "directoryPdfPages": [
+        5,
+        6
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            12
+          ],
+          "pdfPages": [
+            7,
+            17
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "122ca9c58826b0d359bf0e4a7da1362abb1397d72765782381d3814d76a2d767",
+          "examReference": {
+            "paperId": "2:I-AF7CADD24562434E88C1",
+            "title": "2026-2027学年上海市四年级下第一单元补充作业——四则运算",
+            "detailSha256": "69ae75363282cfb5a5abb766d3c860984d61432a6d8d045a25fe1b12f7cd51e8",
+            "indexedQuestions": 7,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:81a09b42ec2b4f81915a8f9fb7698323",
+            "questionSha256": "85de25577e8eb5dd313a1b97cc029bebbc033d4fc0f6edea8f3a96e8de015791"
+          }
+        },
+        {
+          "printPages": [
+            13,
+            16
+          ],
+          "pdfPages": [
+            18,
+            21
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "bda605247713e3db4f554da95dda17c527e27ea06b291fd78ad689cba81c51f5"
+        },
+        {
+          "printPages": [
+            17,
+            31
+          ],
+          "pdfPages": [
+            22,
+            36
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "a77fd4c24d5cbe1f345b74e12be10b71be9082154abb34e7c8591222910d0c5d",
+          "examReference": {
+            "paperId": "2:I-46BF9CC55D27428C8388",
+            "title": "2025学年长沙市四年级第十四周分层作业（1）整数加法运算律推广到小数",
+            "detailSha256": "8935ea3ceb4c547e6ca7463e244979334323bace231b0f9d184183c3bdeba259",
+            "indexedQuestions": 10,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:194eacaa36bc49758b8c2f691a120477",
+            "questionSha256": "1f907004c618ad71038b487db6f903908365c4c698e25c84f20ced6bdafa5c40"
+          }
+        },
+        {
+          "printPages": [
+            32,
+            56
+          ],
+          "pdfPages": [
+            37,
+            61
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "b092f7ee4563b3fb10f611e6f6c4349b157558a89d63d1d4609215d84e23097e",
+          "examReference": {
+            "paperId": "2:I-5A19CFCBD23A4C7B9E3E",
+            "title": "2025-2026学年佛山市四年级下数学第四单元常考易错重难点【小数的意义和性质复习题】",
+            "detailSha256": "977e0a23571a4c26ea79bcc02ee0ba0a288e24e77e7557849a529937b59cc32c",
+            "indexedQuestions": 34,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:352d09244d294e638bd163beb1f471cf",
+            "questionSha256": "021dcf94b603e82032c8a35dd98d599958605503c5f439a055b0217ec57abac8"
+          }
+        },
+        {
+          "printPages": [
+            57,
+            68
+          ],
+          "pdfPages": [
+            62,
+            73
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "bda9509e02053c515d454c8bc19adc24fbffaa1603d252ef0ec6504dcc02088f",
+          "examReference": {
+            "paperId": "2:I-10495182FD42416583AE",
+            "title": "2025学年哈尔滨市四年级下数学三角形内角和专项练习",
+            "detailSha256": "4652ab2fac624e066a4d372ff496c2735bafa693dcedd37b628d9f1ce74450fa",
+            "indexedQuestions": 18,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:949c5ac2381449b09b32da310279cd46",
+            "questionSha256": "7572b13e6e833912503e1e1fa52d20502bf9a9fabb1bf8f127d8a43928a9f127"
+          }
+        },
+        {
+          "printPages": [
+            69,
+            78
+          ],
+          "pdfPages": [
+            74,
+            83
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "15421594e0886789eea7f4eb14c11c906b5cbae473efb088004ceb4ec88adb6a"
+        },
+        {
+          "printPages": [
+            79,
+            86
+          ],
+          "pdfPages": [
+            84,
+            91
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "e48bae2b6ffb7546c89f27aab1655cc026b37c3a93150160055bd1d3e33beaeb"
+        },
+        {
+          "printPages": [
+            87,
+            96
+          ],
+          "pdfPages": [
+            92,
+            101
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "9c183a22a11244c4a27c1871db3d78323bc901af464734181678d01fab0712ae"
+        },
+        {
+          "printPages": [
+            97,
+            98
+          ],
+          "pdfPages": [
+            102,
+            103
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "5b935ed8f6b82fc44fde94af7c33bbfe09945cf52d93a5b1c2b08afc56ca27f0"
+        },
+        {
+          "printPages": [
+            99,
+            102
+          ],
+          "pdfPages": [
+            104,
+            107
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "c0a24ce393aa2dbb2f3308f89bd7f7725e3c158fdd64ae51dd7d3e821b165be2",
+          "examReference": {
+            "paperId": "2:I-33016E0921834A4897A1",
+            "title": "2025-2026学年台州市四年级下鸡兔同笼基础",
+            "detailSha256": "6e672257dded947e4235163acc27f57bb22e2d2aa1ea94af4f7204a74a7e5f32",
+            "indexedQuestions": 14,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:46cba77f043f4f11b9911657a7d6d802",
+            "questionSha256": "cac2870753ac43af66a75d8679df209814fbbcf5570f176d6829f9b86c44dcbd"
+          }
+        },
+        {
+          "printPages": [
+            103,
+            111
+          ],
+          "pdfPages": [
+            108,
+            116
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "6d0e2f7e15851658859cc810a764674efab8be5347e0fd86277a06081d2952c2"
+        }
+      ]
+    },
+    {
+      "subject": "math",
+      "grade": 5,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:primary:math:05a6008cdb4ea85efcbb",
+      "pdfSha256": "1d5af3b39e4e7bec4ef7e59faa9535c1e5b06bc7349977dc6d40a2f6c6200bcb",
+      "pdfPages": 124,
+      "publisher": "人民教育出版社",
+      "series": "人教版",
+      "publication": "2022年8月第2版",
+      "directoryPdfPages": [
+        5,
+        6
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            18
+          ],
+          "pdfPages": [
+            7,
+            23
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "fd494912edfb95f53c38e989f45a45b83fc5117da65cc6c2ec203fb8db10a325",
+          "examReference": {
+            "paperId": "2:I-0148371B45644BBEA800",
+            "title": "2025-2026学年福州市五年级上第一单元 小数乘法 第1课时 小数乘整数",
+            "detailSha256": "659f9b838716205b7085d1b7523378ca70c3567da3c5f63ba0dac16774701789",
+            "indexedQuestions": 14,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:0dd2b61663fe474999610f0b85e5c94b",
+            "questionSha256": "969530ca74747702fd61863e7f51df32b7d4158e0476df659d136046414c2421"
+          }
+        },
+        {
+          "printPages": [
+            19,
+            23
+          ],
+          "pdfPages": [
+            24,
+            28
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "297ca98ab735d6681395ea5fb5ed07716f5921cc4882b45004c99c3f13f6b301"
+        },
+        {
+          "printPages": [
+            24,
+            43
+          ],
+          "pdfPages": [
+            29,
+            48
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "2f2787297cbe510b9899a3ad0d6723d81a51b59c80c6f024e2342144d4affd63",
+          "examReference": {
+            "paperId": "2:I-4D00C9A41CDF436092DD",
+            "title": "2025-2026学年武汉市五年级上学科素养形成练习 数学 第一单元：小数除法",
+            "detailSha256": "a92b375dfc5220cc070029be8ca053bfaa6aa11c095375d03ec15062a29e509d",
+            "indexedQuestions": 34,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:d2253f6c4bc642ca83a5e00e604e2fb2",
+            "questionSha256": "a72e576860c8cf8c2b6a22f1e1d1a630ebaf2c7582acd37ce3078d1a9aa01a26"
+          }
+        },
+        {
+          "printPages": [
+            44,
+            49
+          ],
+          "pdfPages": [
+            49,
+            54
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "093ec732fef769f9b4343080a1f5da000de8d81cef18cc84cad9c6f862200c12"
+        },
+        {
+          "printPages": [
+            50,
+            51
+          ],
+          "pdfPages": [
+            55,
+            56
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "79f06677f112e38a97d8ab0eee9e8442b2e100b7f1b456df1ff847279b0d06a8"
+        },
+        {
+          "printPages": [
+            52,
+            83
+          ],
+          "pdfPages": [
+            57,
+            88
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "1b83f0e2b4ba54b7bb64d20f0851961f837029455d758b00602faac51b7cc841",
+          "examReference": {
+            "paperId": "2:I-8D73178D65C24DB2BB89",
+            "title": "2025-2026学年海口市五年级上数学简易方程专项训练",
+            "detailSha256": "fac319dfea42474bf83a61f11b6230518d909d07abdd90636b9273474b64cf0d",
+            "indexedQuestions": 40,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:3b1ad181469f4ee78fda4c58b5c563a9",
+            "questionSha256": "8d78fd182cb754ca9aceafd0036ca9a28b34d79765498f88aa692ee43ae5e9e4"
+          }
+        },
+        {
+          "printPages": [
+            84,
+            103
+          ],
+          "pdfPages": [
+            89,
+            108
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "2123eb595fab3e04ae9ce18a994bb74f1a0ddb1cd4ce8d302c67eff967cb1dc0",
+          "examReference": {
+            "paperId": "2:I-8F09E69E560541CB8D20",
+            "title": "2025-2026学年东莞市五年级上课堂素养巩固练习 第四单元：多边形的面积 第五单元：分数的意义",
+            "detailSha256": "05c9d36c76c25991454d96c4ce1fe86aded9ae320188b55dd696f6b54bbf38d6",
+            "indexedQuestions": 35,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:12974020df81485cac13cc9ffc7739f4",
+            "questionSha256": "b45855c1bceb4880b0bca2b21196e3bb4e5ea673b646eba3b275a3f2a4c82e07"
+          }
+        },
+        {
+          "printPages": [
+            104,
+            108
+          ],
+          "pdfPages": [
+            109,
+            113
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "0d176084cd3d344036bf4b591b49bf7cdf5096e68016f70e550123e999e9e876"
+        },
+        {
+          "printPages": [
+            109,
+            116
+          ],
+          "pdfPages": [
+            114,
+            121
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "64df22aef8c7d9b2af0d46ced3f35fe341d9f456f627e26c73a264d25f9f0e1a"
+        }
+      ]
+    },
+    {
+      "subject": "math",
+      "grade": 5,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:primary:math:68d8f88538e04db6af7b",
+      "pdfSha256": "657e1547074668dbb50f2bf37f13c20f292127be64c26c5334190aa34d06de83",
+      "pdfPages": 131,
+      "publisher": "人民教育出版社",
+      "series": "人教版",
+      "publication": null,
+      "directoryPdfPages": [
+        5,
+        6
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            4
+          ],
+          "pdfPages": [
+            7,
+            9
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "e3a141ef0baada34496e5511c5091427606b106ee6aee3c8a6cbf45a55b096b3"
+        },
+        {
+          "printPages": [
+            5,
+            17
+          ],
+          "pdfPages": [
+            10,
+            22
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "6d9c42d4ae12348145c2820c52f87dea59b36e11eeadfd07985a5d8cbcdad3f2",
+          "examReference": {
+            "paperId": "2:I-4AA031448E374ED187E5",
+            "title": "2025学年福州市五年级下鼓二小教育集团数学周练习01观察物体因数和倍数",
+            "detailSha256": "1beb14163ca740ef2e968edcd6506851f0ea4b02379539ee3f6dde08a6b505e8",
+            "indexedQuestions": 13,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:702caa3c8b4345b0a1da0ebcab2b3786",
+            "questionSha256": "bbd37757fabd93759e01b3fcefa517390e25de765e2115c6cb1789a4c8b97e8f"
+          }
+        },
+        {
+          "printPages": [
+            18,
+            43
+          ],
+          "pdfPages": [
+            23,
+            48
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "1403a3a60d1f676308a128c975b31d273f3002284d68635777e852adcaf20022",
+          "examReference": {
+            "paperId": "2:I-0A3886CDC2D34008B8D8",
+            "title": "2025-2026学年宁波市五年级第五章长方体和正方体（练习习题）",
+            "detailSha256": "1949ffbf55092cef8fe1a920fb47039279d7119b564fc7acf650b362ca08cc6a",
+            "indexedQuestions": 32,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:c90503a418b04b02819edf9c22d3b347",
+            "questionSha256": "d504e21503baa7f863b7b450bef4f57f237d857ab86b93f73c03d3ef13be75ec"
+          }
+        },
+        {
+          "printPages": [
+            44,
+            44
+          ],
+          "pdfPages": [
+            49,
+            49
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "79a8bf01f54ba7ae08838474038dd825ad98bf5250d16b9b01d3e36d6f410977"
+        },
+        {
+          "printPages": [
+            45,
+            82
+          ],
+          "pdfPages": [
+            50,
+            87
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "cf5e44c7b21becbfcd94c3b641c5cb8b1a415084fdc11202b6d156b07073e1ce",
+          "examReference": {
+            "paperId": "2:I-CEBC85DF7156466BA14F",
+            "title": "2025学年福州市五年级下数学期末复习专项练习数的认识——分数的意义和性质",
+            "detailSha256": "304b4f31d4881c0ef1b15f076f05f2e72f70b8e94b865704829a63871448bf5a",
+            "indexedQuestions": 29,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:f0e05a50cd2f4ac39c39e58475c6d416",
+            "questionSha256": "7b6d06537efa902e88637afbfcc953c9a3e8d4ea86893f45ac1dfbaa334949cb"
+          }
+        },
+        {
+          "printPages": [
+            83,
+            88
+          ],
+          "pdfPages": [
+            88,
+            93
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "26775c3c539e0e5101120eeb1bb4cfc710da8ce07e823fa6827dc050a82e9f48"
+        },
+        {
+          "printPages": [
+            89,
+            101
+          ],
+          "pdfPages": [
+            94,
+            106
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "f85adfe610b69a45b6d5360c43d3ce4cf23f9588983fe34b1228e2c1070818ef"
+        },
+        {
+          "printPages": [
+            102,
+            103
+          ],
+          "pdfPages": [
+            107,
+            108
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "b34650e2e499371e8d8ce3baa5db090409a1f52e6a328016685c91b9c3773697"
+        },
+        {
+          "printPages": [
+            104,
+            111
+          ],
+          "pdfPages": [
+            109,
+            116
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "1930eb6756b215f6b45714aed2adb0dc61e74a33acb7f2ab6aa71d7cedeeccdf"
+        },
+        {
+          "printPages": [
+            112,
+            114
+          ],
+          "pdfPages": [
+            117,
+            119
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "8dc3ec2684244a1278c52a45dc7bd0202a2fd4f21139c39e4aa239ed1ab7e615"
+        },
+        {
+          "printPages": [
+            115,
+            122
+          ],
+          "pdfPages": [
+            120,
+            127
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "2c9e368509d6683f6ee089f2348bfc506e977302399e786c534099288a55f4fe"
+        }
+      ]
+    },
+    {
+      "subject": "math",
+      "grade": 6,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:primary:math:3d9c54e4ee94de35fcdb",
+      "pdfSha256": "645d45193df5f51f378be9b9f7849442f49a666db388f21136fe718b3b1b3345",
+      "pdfPages": 126,
+      "publisher": "人民教育出版社",
+      "series": "人教版",
+      "publication": "2022年8月第2版",
+      "directoryPdfPages": [
+        5,
+        6
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            17
+          ],
+          "pdfPages": [
+            7,
+            22
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "3d93cd3a89b7d54f49412ce97fb13f0bf01e9cbfc343150198c6e6dcdfbb24b9",
+          "examReference": {
+            "paperId": "2:I-5382209572D249B7BA9A",
+            "title": "2025-2026学年福州市六年级上数学易错题分数乘法看图列式",
+            "detailSha256": "579d9b8686fad7c8af1024bebb11df33380799d44da3a17824daca945092beb6",
+            "indexedQuestions": 40,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:0570e062c5724a13b70df475217182c5",
+            "questionSha256": "b7966d9c6bb409cf706ab3aee9efca0cb9691495099942696293f62cbdec2ce1"
+          }
+        },
+        {
+          "printPages": [
+            18,
+            26
+          ],
+          "pdfPages": [
+            23,
+            31
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "f53e4d40db8114419ded41b8f7471e373b8c2adc201cb1f64b059f7bf7e4f037"
+        },
+        {
+          "printPages": [
+            27,
+            45
+          ],
+          "pdfPages": [
+            32,
+            50
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "7a9bae029cd12791d1901f6b4fac2e3d1d95dc5acd8f9f6f79f4fb71d48cb551",
+          "examReference": {
+            "paperId": "2:I-6CEE396524984B4F9537",
+            "title": "2025学年南京市六年级上数学周末练习07（分数除法（一））",
+            "detailSha256": "08f7e7d4343ac3125605fae21321030f3f18f1cfef82ada739c8e6cc17800602",
+            "indexedQuestions": 33,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:31bf922ac83f42308cc9ad5285bbe378",
+            "questionSha256": "d9364f3553f77eacca1447f5a6fed1c95b7953dac083e4cc67d52c3d0d4bb661"
+          }
+        },
+        {
+          "printPages": [
+            46,
+            54
+          ],
+          "pdfPages": [
+            51,
+            59
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "46209360c617a1dd2eac6061bddaf4777210e9a5dc0bf477462ea38199146898"
+        },
+        {
+          "printPages": [
+            55,
+            77
+          ],
+          "pdfPages": [
+            60,
+            82
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "aaa8f1457e223e6d10608e7b23f848ba57ad7e8986a9cd6a5d9314590070d33e"
+        },
+        {
+          "printPages": [
+            78,
+            79
+          ],
+          "pdfPages": [
+            83,
+            84
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "6a45222945169cf136972c247f4441f01ce66913f855befad9f521059e5edc57"
+        },
+        {
+          "printPages": [
+            80,
+            93
+          ],
+          "pdfPages": [
+            85,
+            98
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "0dce278a93102e55ee8c1229dc2a6b5272a303fa1aa1c19f12a546150b9fdd8b",
+          "examReference": {
+            "paperId": "2:I-33EE893791D74A299E2F",
+            "title": "2025-2026学年福州市六年级六、百分数（一） 9.整理与复习",
+            "detailSha256": "c09bf0afb2eb1dfa11880717e1ef9208fe83acecec272daeaf04cd08e0dbf4a3",
+            "indexedQuestions": 14,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:e991b97ae36b4f2fb149a96cc48cbabb",
+            "questionSha256": "77da33c2134329bc5fe74b821b8c45df3b83571f7f2a048bb5208a4fbc2cf0cf"
+          }
+        },
+        {
+          "printPages": [
+            94,
+            102
+          ],
+          "pdfPages": [
+            99,
+            107
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "4bcc0d0fccd0c0a6bb08004274a9e44a4a25b944e149124a8d1e88a4ab1470af"
+        },
+        {
+          "printPages": [
+            103,
+            104
+          ],
+          "pdfPages": [
+            108,
+            109
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "db3ca4e9072177df8e579b28d360d74bbcb62f0818f2c6b41b73137c533b8476"
+        },
+        {
+          "printPages": [
+            105,
+            109
+          ],
+          "pdfPages": [
+            110,
+            114
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "2142bbb3e954d321526d2dbe062a95de544f385000868f6276ed1e30b67b36f7",
+          "examReference": {
+            "paperId": "2:I-5860EB1E94214B88B57E",
+            "title": "2025学年福州市六年级上《数与形》重点必考题",
+            "detailSha256": "6b75b538bfbd6c1336996be019d910050ff6cabf2f87a9f0acdd97ebd21b02ee",
+            "indexedQuestions": 33,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:ae1e1da4def64e8c91fe745ab6add3ca",
+            "questionSha256": "74377b00ace82b9f1ef21cdd6d3ffcec1bc4a41f421d7c7e6c297f80c49955ed"
+          }
+        },
+        {
+          "printPages": [
+            110,
+            116
+          ],
+          "pdfPages": [
+            115,
+            121
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "5d6cb418031a45d5c47c657a97fb3076ffb7487a243846008aac78345730c1c8"
+        }
+      ]
+    },
+    {
+      "subject": "math",
+      "grade": 6,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:primary:math:ba7d1a816911d0145b4b",
+      "pdfSha256": "7e0e76e739c7ac65013c7eb9bfad0f7ef632b2d05cc8d5a1d0970c4b93aab18b",
+      "pdfPages": 122,
+      "publisher": "人民教育出版社",
+      "series": "人教版",
+      "publication": null,
+      "directoryPdfPages": [
+        5,
+        6
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            7
+          ],
+          "pdfPages": [
+            7,
+            12
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "127045778b6038ea6d444e85d12f8e109234a3090b5bc80290cddfaddff5dbf6",
+          "examReference": {
+            "paperId": "2:I-9EAC23E9D55D47F7855E",
+            "title": "2025-2026学年台州市六年级下小学数学第一单元素养大比拼负数",
+            "detailSha256": "a925596e42592caf0dea4214e6003b09526876a1653334978e732dcb5bb6954e",
+            "indexedQuestions": 28,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:8333ea7c29b244b5b8b0b2f4a42fe167",
+            "questionSha256": "a98aa6dcf3ad2f581cdd19f2811df145a4bb332207225d688a304ad228fae388"
+          }
+        },
+        {
+          "printPages": [
+            8,
+            14
+          ],
+          "pdfPages": [
+            13,
+            19
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "653ad582321a555e37e870213906752f39a06965425e069ed29f0af163c0dd4d",
+          "examReference": {
+            "paperId": "2:I-D7C90AF14E664365BA41",
+            "title": "2025学年天津市六年级下百分数（二）随堂练习",
+            "detailSha256": "160f285d633881d0beacab09c76b02a2e6badc78808061d25b48d57b104e16d5",
+            "indexedQuestions": 22,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:945eb86bffb34b2cb081c44b1fe6fd6a",
+            "questionSha256": "14ee7a60751af3630e4c57b27694971aa2bbde3459574b487e02892c65cfd6de"
+          }
+        },
+        {
+          "printPages": [
+            15,
+            15
+          ],
+          "pdfPages": [
+            20,
+            20
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "c244b517073146ff231b9258da267689160f4073db7f812bf87f58f1674331ad"
+        },
+        {
+          "printPages": [
+            16,
+            37
+          ],
+          "pdfPages": [
+            21,
+            42
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "ec31af393ef315cabe8583b5754623cdfe38be9eb64d76b387f5c440768f23f2",
+          "examReference": {
+            "paperId": "2:I-4C0B2A6F6DF94B808AA3",
+            "title": "2025学年南京市六年级S6-211圆柱与圆锥（1）回家作业",
+            "detailSha256": "aad2588933748d99956267c9d55979c24f4a98343b202daaebfd742379ab81c9",
+            "indexedQuestions": 27,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:b0eb12ebb24e4c7c96528607896741b0",
+            "questionSha256": "c7f1e6388b3112d7b36bc0a88434fc99e9fa28f38445777ff252de6b6eece78a"
+          }
+        },
+        {
+          "printPages": [
+            38,
+            64
+          ],
+          "pdfPages": [
+            43,
+            69
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "165fa7250b12e4706cb1c3f8f1f33b368aea802e7a47cbe17db9df8f80d82b3b",
+          "examReference": {
+            "paperId": "2:I-E633CBDA0FA64A7E8642",
+            "title": "2026-2027学年上海市六年级下预初下3：比和比例",
+            "detailSha256": "6b9f6f89e4f1b366a13d2ead6dfed7f17cd45a634da4f6ade07bc2f428154812",
+            "indexedQuestions": 38,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:98fc37d277b341b5a83ac485be95e965",
+            "questionSha256": "33f687e04b0862b636534fa328e3d5ae0193df86ed7a258fb1b54617f2196a82"
+          }
+        },
+        {
+          "printPages": [
+            65,
+            66
+          ],
+          "pdfPages": [
+            70,
+            71
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "8d5ba5e97fd3b518d6008ee98ea42abb43783c385ce36b516f15c5178bde25c0"
+        },
+        {
+          "printPages": [
+            67,
+            70
+          ],
+          "pdfPages": [
+            72,
+            75
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "73b8d14ab35bb621e7c4bbe3721c3f23a8aacb97ca6173e3e1dd33980be152a2"
+        },
+        {
+          "printPages": [
+            71,
+            110
+          ],
+          "pdfPages": [
+            76,
+            115
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "be010125c2a3ae9581c14e837b92500de2acb8e534a4bde883fbf8cc95485542"
+        }
+      ]
+    },
+    {
+      "subject": "english",
+      "grade": 1,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:primary:english:1ca982809022e8d72db4",
+      "pdfSha256": "8a6237013cb04fd402d63c7285bfc63513c1c6537150edf0b17340f187d63bbf",
+      "pdfPages": 78,
+      "publisher": "人民教育出版社",
+      "series": "人教版（一年级起点）（主编：吴欣）",
+      "publication": null,
+      "directoryPdfPages": [
+        6,
+        6
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            3
+          ],
+          "pdfPages": [
+            7,
+            8
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "8154d043ae5d99f594fb95edbc90404892b59219f574b16519015db7073e94cd"
+        },
+        {
+          "printPages": [
+            4,
+            11
+          ],
+          "pdfPages": [
+            9,
+            16
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "b985d9d22f22bbfde0fc79773abf13602793a70d4940b73a44cde2bcdc6ec536"
+        },
+        {
+          "printPages": [
+            12,
+            19
+          ],
+          "pdfPages": [
+            17,
+            24
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "c38c71c0130d411e785dd47f1cd1c9f56e58959d8355084b486ba9e83ebf9840"
+        },
+        {
+          "printPages": [
+            20,
+            27
+          ],
+          "pdfPages": [
+            25,
+            32
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "c09af76ef5c635e74bef86021bb8fa87859f082b1c2d7b62544f139f8dab8283"
+        },
+        {
+          "printPages": [
+            28,
+            29
+          ],
+          "pdfPages": [
+            33,
+            34
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "9597c1b77ba08d1e3e3d987b8837641a310471301b558523f03315d266a3949c"
+        },
+        {
+          "printPages": [
+            30,
+            37
+          ],
+          "pdfPages": [
+            35,
+            42
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "222e39f4441ed502ba9969ec5e2b51aa9c095728635579b3b29318954baa7736"
+        },
+        {
+          "printPages": [
+            38,
+            45
+          ],
+          "pdfPages": [
+            43,
+            50
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "e17edf26886ad6b26ab6e92ef55a8cc7e9d0a298b0d162e314d89f0250dcd3ea"
+        },
+        {
+          "printPages": [
+            46,
+            53
+          ],
+          "pdfPages": [
+            51,
+            58
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "fa041b9508625b95bc0d91f369d63b96e7c39f93711f6615b9658f9d015a2af9"
+        },
+        {
+          "printPages": [
+            54,
+            55
+          ],
+          "pdfPages": [
+            59,
+            60
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "12364f937f9f891bd057d52a15702c6d49ea4e80636d4c24029da5b883d9ffa7"
+        }
+      ]
+    },
+    {
+      "subject": "english",
+      "grade": 1,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:primary:english:bf5341be0a0678626e0e",
+      "pdfSha256": "b0b00d5a868d717e334e5a560ad5fed37dc12e4b9c5f65942521825396d88b34",
+      "pdfPages": 71,
+      "publisher": "人民教育出版社",
+      "series": "人教版（一年级起点）（主编：吴欣）",
+      "publication": null,
+      "directoryPdfPages": [
+        5,
+        5
+      ],
+      "scannedDirectory": true,
+      "units": [
+        {
+          "printPages": [
+            2,
+            9
+          ],
+          "pdfPages": [
+            6,
+            13
+          ],
+          "directoryProof": "visual",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": null
+        },
+        {
+          "printPages": [
+            10,
+            17
+          ],
+          "pdfPages": [
+            14,
+            21
+          ],
+          "directoryProof": "visual",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": null
+        },
+        {
+          "printPages": [
+            18,
+            25
+          ],
+          "pdfPages": [
+            22,
+            29
+          ],
+          "directoryProof": "visual",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": null
+        },
+        {
+          "printPages": [
+            26,
+            27
+          ],
+          "pdfPages": [
+            30,
+            31
+          ],
+          "directoryProof": "visual",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": null
+        },
+        {
+          "printPages": [
+            28,
+            35
+          ],
+          "pdfPages": [
+            32,
+            39
+          ],
+          "directoryProof": "visual",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": null
+        },
+        {
+          "printPages": [
+            36,
+            43
+          ],
+          "pdfPages": [
+            40,
+            47
+          ],
+          "directoryProof": "visual",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": null
+        },
+        {
+          "printPages": [
+            44,
+            51
+          ],
+          "pdfPages": [
+            48,
+            55
+          ],
+          "directoryProof": "visual",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": null
+        },
+        {
+          "printPages": [
+            52,
+            53
+          ],
+          "pdfPages": [
+            56,
+            57
+          ],
+          "directoryProof": "visual",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": null
+        }
+      ]
+    },
+    {
+      "subject": "english",
+      "grade": 2,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:primary:english:159e82f049e466c0929c",
+      "pdfSha256": "408b749d3b4b182e25bf1a246a6d7601213e02130a6f669ae2e8f1af21fdcfe4",
+      "pdfPages": 71,
+      "publisher": "人民教育出版社",
+      "series": "人教版（一年级起点）（主编：吴欣）",
+      "publication": null,
+      "directoryPdfPages": [
+        6,
+        6
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            9
+          ],
+          "pdfPages": [
+            7,
+            14
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "21917a68f1235d28d298bcdf2f55a776a30e5d4e4ecdf6a0a4525849dae4fe1b"
+        },
+        {
+          "printPages": [
+            10,
+            17
+          ],
+          "pdfPages": [
+            15,
+            22
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "172321ecc950598d15ca4ea78fd8f861c91379560c5a8a93e1171d4f9f3ced07"
+        },
+        {
+          "printPages": [
+            18,
+            25
+          ],
+          "pdfPages": [
+            23,
+            30
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "4651c763018d2b767200ebef6d7ea969161a867ed6d2f4f6691f9dd453e0e1ad"
+        },
+        {
+          "printPages": [
+            26,
+            27
+          ],
+          "pdfPages": [
+            31,
+            32
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "802806c81d20885d6e43cc8fcb85977ba0942483e428beaff92f879e32f76af0"
+        },
+        {
+          "printPages": [
+            28,
+            35
+          ],
+          "pdfPages": [
+            33,
+            40
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "dad94e94378ed9e6a1b08701832d086cc625ae65cc9b7a2c78216e22271e5667"
+        },
+        {
+          "printPages": [
+            36,
+            43
+          ],
+          "pdfPages": [
+            41,
+            48
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "35e3cba73a406ff365909d85869939893b881a9a3244f7811cfa6d2bdcdb2366"
+        },
+        {
+          "printPages": [
+            44,
+            51
+          ],
+          "pdfPages": [
+            49,
+            56
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "09b010240fffb0f1c22d62255d0228d3c7491bf078caf33f5f627b25908e2c17"
+        },
+        {
+          "printPages": [
+            52,
+            53
+          ],
+          "pdfPages": [
+            57,
+            58
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "003d0ef22bff2b289de401ac75dffcfc0ded2d7a8ef692353f167bbb19b1a8aa"
+        }
+      ]
+    },
+    {
+      "subject": "english",
+      "grade": 2,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:primary:english:5c54ec79c6a4737b8d17",
+      "pdfSha256": "1d5c94e7579d84e99114875f7e7c87225f065e1716300e4978ef178a8577c3ce",
+      "pdfPages": 72,
+      "publisher": "人民教育出版社",
+      "series": "人教版（一年级起点）（主编：吴欣）",
+      "publication": null,
+      "directoryPdfPages": [
+        5,
+        5
+      ],
+      "scannedDirectory": true,
+      "units": [
+        {
+          "printPages": [
+            2,
+            9
+          ],
+          "pdfPages": [
+            6,
+            13
+          ],
+          "directoryProof": "visual",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": null
+        },
+        {
+          "printPages": [
+            10,
+            17
+          ],
+          "pdfPages": [
+            14,
+            21
+          ],
+          "directoryProof": "visual",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": null
+        },
+        {
+          "printPages": [
+            18,
+            25
+          ],
+          "pdfPages": [
+            22,
+            29
+          ],
+          "directoryProof": "visual",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": null
+        },
+        {
+          "printPages": [
+            26,
+            27
+          ],
+          "pdfPages": [
+            30,
+            31
+          ],
+          "directoryProof": "visual",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": null
+        },
+        {
+          "printPages": [
+            28,
+            35
+          ],
+          "pdfPages": [
+            32,
+            39
+          ],
+          "directoryProof": "visual",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": null
+        },
+        {
+          "printPages": [
+            36,
+            43
+          ],
+          "pdfPages": [
+            40,
+            47
+          ],
+          "directoryProof": "visual",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": null
+        },
+        {
+          "printPages": [
+            44,
+            51
+          ],
+          "pdfPages": [
+            48,
+            55
+          ],
+          "directoryProof": "visual",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": null
+        },
+        {
+          "printPages": [
+            52,
+            53
+          ],
+          "pdfPages": [
+            56,
+            57
+          ],
+          "directoryProof": "visual",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": null
+        }
+      ]
+    },
+    {
+      "subject": "english",
+      "grade": 3,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:primary:english:45c80f5d333cb887ec3f",
+      "pdfSha256": "349949e1df2ad88b9f6a8cbb6d96951f1113770d59ee1d9db4cfaaab1d9b685d",
+      "pdfPages": 82,
+      "publisher": "人民教育出版社",
+      "series": "人教版（PEP）（三年级起点）（主编：吴欣）",
+      "publication": null,
+      "directoryPdfPages": [
+        5,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            11
+          ],
+          "pdfPages": [
+            7,
+            16
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "af52d17283bdc4c66667d5860a0e739644be19cc046be1d6ccf4bd758ed2d00f"
+        },
+        {
+          "printPages": [
+            12,
+            21
+          ],
+          "pdfPages": [
+            17,
+            26
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "1933b301f5e274b0096a9c061b8753c70bfeb8cdbfa7c976c33540a389aa1ef5"
+        },
+        {
+          "printPages": [
+            22,
+            31
+          ],
+          "pdfPages": [
+            27,
+            36
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "9a5a015d39056951083e0bdd4811290b78f99ede633c5c4a33581840faf52567"
+        },
+        {
+          "printPages": [
+            32,
+            35
+          ],
+          "pdfPages": [
+            37,
+            40
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "f45ccf9984af68aa539c0be07a29489a2b56be15e19161fa7731742021d5cc17"
+        },
+        {
+          "printPages": [
+            36,
+            45
+          ],
+          "pdfPages": [
+            41,
+            50
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "9e5cf45dfe546ef40e54624d0d022aeed0c798db769b915b8d8d7dd23a800d3b"
+        },
+        {
+          "printPages": [
+            46,
+            55
+          ],
+          "pdfPages": [
+            51,
+            60
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "78566613f425b34b3387f9a4ab376a0b8aca4b5b853339ca3e0f7f91bce3a267"
+        },
+        {
+          "printPages": [
+            56,
+            65
+          ],
+          "pdfPages": [
+            61,
+            70
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "9b70b295aab97fbe47158bddfea29233ede13db915df2fb90e79eb7675386153"
+        },
+        {
+          "printPages": [
+            66,
+            69
+          ],
+          "pdfPages": [
+            71,
+            74
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "58aec761419822d344aeefd251d5fe5b7a04095601c5e61abfb9cde40abe088c"
+        }
+      ]
+    },
+    {
+      "subject": "english",
+      "grade": 3,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:primary:english:92691592f76eed879ab1",
+      "pdfSha256": "866ddd21a9ec5e8787ce315729916a4f8e17e888440ec606d658844209014919",
+      "pdfPages": 82,
+      "publisher": "人民教育出版社",
+      "series": "人教版（PEP）（三年级起点）（主编：吴欣）",
+      "publication": "2012年10月第1版",
+      "directoryPdfPages": [
+        5,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            11
+          ],
+          "pdfPages": [
+            7,
+            16
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "bfe0d2ff91d020480e11362107c48980a244ebe4515da9f8597bdaf71abdf11f"
+        },
+        {
+          "printPages": [
+            12,
+            21
+          ],
+          "pdfPages": [
+            17,
+            26
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "7a1cce5452b622049a5f130b15250fb7e5e454e4328c56523f90cfaacfb90ba1"
+        },
+        {
+          "printPages": [
+            22,
+            31
+          ],
+          "pdfPages": [
+            27,
+            36
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "99e78be8e20115d468b18ca975498e7a6d5b24db6a39d0230abec38cb192caa0"
+        },
+        {
+          "printPages": [
+            32,
+            35
+          ],
+          "pdfPages": [
+            37,
+            40
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "d638dd256c621aa09545108eb2ce0dc19c807cdad4436386e7c6ef4e23508fdc"
+        },
+        {
+          "printPages": [
+            36,
+            45
+          ],
+          "pdfPages": [
+            41,
+            50
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "8bf88edae189bf95ff371948979ffbc4c6ecfea1fa2b8cbda2b83c5e3db62ce4"
+        },
+        {
+          "printPages": [
+            46,
+            55
+          ],
+          "pdfPages": [
+            51,
+            60
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "2de6b023a30d442e5d684f7a9dd4c9c7fe23eb3baf9e8cadcf6e2c78a5107948"
+        },
+        {
+          "printPages": [
+            56,
+            65
+          ],
+          "pdfPages": [
+            61,
+            70
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "27169b70db48020ca328f9069e2d9343597bb9f1b581b9e8c39d63ac06137ce1"
+        },
+        {
+          "printPages": [
+            66,
+            69
+          ],
+          "pdfPages": [
+            71,
+            74
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "788cc6c7a53e4d8811f829fcb3089d81279976a93d935ab701ceca1777db1167"
+        }
+      ]
+    },
+    {
+      "subject": "english",
+      "grade": 4,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:primary:english:fee46a5dcbae8ec9f502",
+      "pdfSha256": "8bc38efb62ba2937ddca40ff3661216c1ee9970522323867f26d78cd25eeb301",
+      "pdfPages": 82,
+      "publisher": "人民教育出版社",
+      "series": "人教版（PEP）（三年级起点）（主编：吴欣）",
+      "publication": null,
+      "directoryPdfPages": [
+        5,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            11
+          ],
+          "pdfPages": [
+            7,
+            16
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "68a85e6956768c48985b5f239542e1ea206b178db4616ad54e40301b71b8b3d4"
+        },
+        {
+          "printPages": [
+            12,
+            21
+          ],
+          "pdfPages": [
+            17,
+            26
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "ce6e82f3372559ca58f679efc6491f12d5a055462107c901c407192fdba922f7"
+        },
+        {
+          "printPages": [
+            22,
+            31
+          ],
+          "pdfPages": [
+            27,
+            36
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "bbc61fdf0314ace26c55e395bf3de6349283c02b45f4e17a77f45545de355533"
+        },
+        {
+          "printPages": [
+            32,
+            35
+          ],
+          "pdfPages": [
+            37,
+            40
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "b02b007ed0c43c0e89f7837733c60995eab002cdcfcddb5652c27b49a7477b10"
+        },
+        {
+          "printPages": [
+            36,
+            45
+          ],
+          "pdfPages": [
+            41,
+            50
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "c873b09e4e51efe12dc570b9e9e1829e42ceb1f8a8450fef853fc82d16b1d6ff"
+        },
+        {
+          "printPages": [
+            46,
+            55
+          ],
+          "pdfPages": [
+            51,
+            60
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "393fd92ed4799c94129204b9df7841a49b736013540abf39b2e2261a1b2b7624"
+        },
+        {
+          "printPages": [
+            56,
+            65
+          ],
+          "pdfPages": [
+            61,
+            70
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "18788180e87b7dd2a5672fafc635a047856e680945520d366a8c09899fbc1368"
+        },
+        {
+          "printPages": [
+            66,
+            69
+          ],
+          "pdfPages": [
+            71,
+            74
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "4e2f38fe2ea00fea81813987106c2fb95a03ff14147a0de4fd7bc8e7d9306ef6"
+        }
+      ]
+    },
+    {
+      "subject": "english",
+      "grade": 4,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:primary:english:7f75c965dce4bff31359",
+      "pdfSha256": "4246acec85ea322772dea89720ca82d5483f0e6509bf3b9a3559b7e9bd2976cd",
+      "pdfPages": 83,
+      "publisher": "人民教育出版社",
+      "series": "人教版（PEP）（三年级起点）（主编：吴欣）",
+      "publication": "2013年10月第1版",
+      "directoryPdfPages": [
+        5,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            11
+          ],
+          "pdfPages": [
+            7,
+            16
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "5c42bf8674c8406fcaa027dcc7b0fd697fba7c07f7f666ce5a26382fc33817ef"
+        },
+        {
+          "printPages": [
+            12,
+            21
+          ],
+          "pdfPages": [
+            17,
+            26
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "85b5c8cb81d7c334c091f9b95130c472ca687d6953fda0e56a0c395eca26e848"
+        },
+        {
+          "printPages": [
+            22,
+            31
+          ],
+          "pdfPages": [
+            27,
+            36
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "f167222447fc7b371e8259324e3047720cbb3822e26e967b0abc60d4a5b2b8cc"
+        },
+        {
+          "printPages": [
+            32,
+            35
+          ],
+          "pdfPages": [
+            37,
+            40
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "e0e90568a45813dbb65fd7b8b6ae0ba6b9f9aa00bdbffa49703475e915cfa6f4"
+        },
+        {
+          "printPages": [
+            36,
+            45
+          ],
+          "pdfPages": [
+            41,
+            50
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "4a7c552c2d00d803b7526d6796ec1dfc498d856a927e7f86008f57c0b433cbcd"
+        },
+        {
+          "printPages": [
+            46,
+            55
+          ],
+          "pdfPages": [
+            51,
+            60
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "3eae69e0f30f69686e1010a9e877ad3fca002ddec32523acfa4f70d89f0e4f6b"
+        },
+        {
+          "printPages": [
+            56,
+            65
+          ],
+          "pdfPages": [
+            61,
+            70
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "8e2b3d2f374006b047ecd01fb570ff1a0d88e12a07589a5c007b42f6925b281f"
+        },
+        {
+          "printPages": [
+            66,
+            69
+          ],
+          "pdfPages": [
+            71,
+            74
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "b5f8ba58dc9f1d2e74915e2cf6190510c3456e618040abcc62390d9ab5a4aac5"
+        }
+      ]
+    },
+    {
+      "subject": "english",
+      "grade": 5,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:primary:english:7357356d62725424bf88",
+      "pdfSha256": "daa90314ad92db7b37ac01d32caa1c7eca99960a9c17e66e9b086275fc161c17",
+      "pdfPages": 86,
+      "publisher": "人民教育出版社",
+      "series": "人教版（PEP）（三年级起点）（主编：吴欣）",
+      "publication": null,
+      "directoryPdfPages": [
+        5,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            11
+          ],
+          "pdfPages": [
+            7,
+            16
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "fdd074cb0ad46801f2c42ad9263f502af31bfd9f6c88e83403d9d299c1a5fac2"
+        },
+        {
+          "printPages": [
+            12,
+            21
+          ],
+          "pdfPages": [
+            17,
+            26
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "be02b6647335428a8100ffb1ff73ebf0d62b0092f2c77460f1b9315df3f99d2d"
+        },
+        {
+          "printPages": [
+            22,
+            31
+          ],
+          "pdfPages": [
+            27,
+            36
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "d2167de27e5f48062af4450cd56db79ba05eb27b9e5555e0ef2b1ad9bbcbf0ff"
+        },
+        {
+          "printPages": [
+            32,
+            35
+          ],
+          "pdfPages": [
+            37,
+            40
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "6429dfb327681252aff0bf94b74c11dc41284ae77c828583bf955f745767fdb9"
+        },
+        {
+          "printPages": [
+            36,
+            45
+          ],
+          "pdfPages": [
+            41,
+            50
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "85300ce85da792291eb84daf2d2c7854aa69d83838f0215f895219f6f0d28d4b"
+        },
+        {
+          "printPages": [
+            46,
+            55
+          ],
+          "pdfPages": [
+            51,
+            60
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "818ddca2b82622d8271029f872e9c6285c067277205f7f03a83ebd732ac06a6f"
+        },
+        {
+          "printPages": [
+            56,
+            65
+          ],
+          "pdfPages": [
+            61,
+            70
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "9d76cba22be7fddd8dd72d23ac223936011dcb12e442a0472ff46ea53aaefad0"
+        },
+        {
+          "printPages": [
+            66,
+            69
+          ],
+          "pdfPages": [
+            71,
+            74
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "d0b0b15b32401166aa7cdc9017b431bc326dda1d65c61128fc66eca867cfdb80"
+        }
+      ]
+    },
+    {
+      "subject": "english",
+      "grade": 5,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:primary:english:99c3f508a9e071b5ce10",
+      "pdfSha256": "aecbc56ad3009e0d25cb723bc6a350c5e3544c49b5d80d5ab9f4646814709b5e",
+      "pdfPages": 87,
+      "publisher": "人民教育出版社",
+      "series": "人教版（PEP）（三年级起点）（主编：吴欣）",
+      "publication": "2014年10月第1版",
+      "directoryPdfPages": [
+        5,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            11
+          ],
+          "pdfPages": [
+            7,
+            16
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "d7847b8c20487fdc299f2bdcb3f9dec6a79b369126700044ee35328aaa87a3bb"
+        },
+        {
+          "printPages": [
+            12,
+            21
+          ],
+          "pdfPages": [
+            17,
+            26
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "5af98b3c5432c7b6d4db87c268c96249f4c81d8527c8bfe1776bad76fc1e7857"
+        },
+        {
+          "printPages": [
+            22,
+            31
+          ],
+          "pdfPages": [
+            27,
+            36
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "c6cab3cd0bf644bde3a5f750b894b1f3af057efdf0addc54330fcbfa9d01678d",
+          "examReference": {
+            "paperId": "2:I-F8C7DF372E83454A9ABF",
+            "title": "2025-2026学年杭州市五年级下Unit 3 My school calendar",
+            "detailSha256": "b3be7809cf984b24e02b968fcde87b283608ca3624a808cd9f49488b52136992",
+            "indexedQuestions": 4,
+            "referenceLevel": "titleCandidate",
+            "indexSamplePosition": 1,
+            "indexSampleQuestionId": "paper:7721a9d1d5564f8a8537d3a812892ccf",
+            "questionSha256": "59c49e2df04ec8e52bd43dd626cd9ebf9856d80fa694166861ea2010e4c68d2f"
+          }
+        },
+        {
+          "printPages": [
+            32,
+            35
+          ],
+          "pdfPages": [
+            37,
+            40
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "549ca5b58b47d15706989f4534fd30b3b369ea2132df21d6ced957b36588ec4c"
+        },
+        {
+          "printPages": [
+            36,
+            45
+          ],
+          "pdfPages": [
+            41,
+            50
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "a29c6000f90cd6d1afc157dd541c6a1b96b98e41144e2238d609e30a7172903f"
+        },
+        {
+          "printPages": [
+            46,
+            55
+          ],
+          "pdfPages": [
+            51,
+            60
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "23e675a86581b78d9631f365e7baf8c712d10e7d95057380b5c279c5463fcb49"
+        },
+        {
+          "printPages": [
+            56,
+            65
+          ],
+          "pdfPages": [
+            61,
+            70
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "be7f81f3a7dc725af9343263e1e1bfd2713e9e251545ed28bae9c47f26cb5fa8"
+        },
+        {
+          "printPages": [
+            66,
+            69
+          ],
+          "pdfPages": [
+            71,
+            74
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "bcc533bce0e719011e9d5e949d6ab3998f5001c33d7c2593c62b154458a741e8"
+        }
+      ]
+    },
+    {
+      "subject": "english",
+      "grade": 6,
+      "term": "upper",
+      "sourceBookId": "chinatextbook:primary:english:d4d46c54ece22b297136",
+      "pdfSha256": "29be7335cd4a25ace23364d84fbf225a3658fcf4735ca93cfa3adf3d337edacd",
+      "pdfPages": 87,
+      "publisher": "人民教育出版社",
+      "series": "人教版（PEP）（三年级起点）（主编：吴欣）",
+      "publication": null,
+      "directoryPdfPages": [
+        5,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            11
+          ],
+          "pdfPages": [
+            7,
+            16
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "9c2711568a9db21468fb8c3987e58912a68d39dc8fe2ef9e45f9d9124fe0ccb4"
+        },
+        {
+          "printPages": [
+            12,
+            21
+          ],
+          "pdfPages": [
+            17,
+            26
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "6fa55baec21170df896aec58a8d92860efc4b7552dd210a6049e6a9feb75fa80"
+        },
+        {
+          "printPages": [
+            22,
+            31
+          ],
+          "pdfPages": [
+            27,
+            36
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "0ed7cdb178f59a0f58af8b65c3b4250d501a13137806f8a50e31afaf91e024c1"
+        },
+        {
+          "printPages": [
+            32,
+            35
+          ],
+          "pdfPages": [
+            37,
+            40
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "9a8a1b6d5df8f96158c16b9567c647571f1131769d94388a2a492e64a2fbaacb"
+        },
+        {
+          "printPages": [
+            36,
+            45
+          ],
+          "pdfPages": [
+            41,
+            50
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "87b6e9a68dda31812fb58c7b0eb46e9830cae75a9952fc5b764baf8604241e67"
+        },
+        {
+          "printPages": [
+            46,
+            55
+          ],
+          "pdfPages": [
+            51,
+            60
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "f7f719aae6d548c7697fa34fbbaca80da1e416c3aea47756de70f1a2834bac1c"
+        },
+        {
+          "printPages": [
+            56,
+            65
+          ],
+          "pdfPages": [
+            61,
+            70
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "972618f74097416d9fa8eb54c53209830f3c0c9cc6cf845e8a4f3280d0392556"
+        },
+        {
+          "printPages": [
+            66,
+            69
+          ],
+          "pdfPages": [
+            71,
+            74
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "1f799ddc8452c06000ae06ee0e09221178993f1e1f68e6a08b5977e70aacc6a6"
+        }
+      ]
+    },
+    {
+      "subject": "english",
+      "grade": 6,
+      "term": "lower",
+      "sourceBookId": "chinatextbook:primary:english:af7b60fdeeb5cb3d3a40",
+      "pdfSha256": "2e6e1f362999619f174cd51498e60a486c3f8222b543b31b99f30c2bc131d041",
+      "pdfPages": 78,
+      "publisher": "人民教育出版社",
+      "series": "人教版（PEP）（三年级起点）（主编：吴欣）",
+      "publication": "2014年10月第1版",
+      "directoryPdfPages": [
+        5,
+        5
+      ],
+      "scannedDirectory": false,
+      "units": [
+        {
+          "printPages": [
+            2,
+            11
+          ],
+          "pdfPages": [
+            7,
+            16
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "e0c8e882e1edfcd37816a71cdc34c6b050c8390f09c93f428382136421848cba"
+        },
+        {
+          "printPages": [
+            12,
+            21
+          ],
+          "pdfPages": [
+            17,
+            26
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "552698996c98623828dab051396d80e7f3f40b0c7e90f66129dad8aa9fc66d8c"
+        },
+        {
+          "printPages": [
+            22,
+            31
+          ],
+          "pdfPages": [
+            27,
+            36
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "e687ae1ccede606ada354648405af8d08c568f77e393dc203c519fc4390c5aa5"
+        },
+        {
+          "printPages": [
+            32,
+            41
+          ],
+          "pdfPages": [
+            37,
+            46
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "ef445541ac796583d60bb591176215f89d902eaf913f4288c1af2176a08ed54c"
+        },
+        {
+          "printPages": [
+            42,
+            51
+          ],
+          "pdfPages": [
+            47,
+            56
+          ],
+          "directoryProof": "text",
+          "directoryEntryCount": 1,
+          "firstPageTextSha256": "ccfd312652cbd8f1933738e48b1a66411aaac9f687679583c71ee2fb155011a0"
+        }
+      ]
+    }
+  ]
+}

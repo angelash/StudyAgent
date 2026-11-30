@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-01",
+  "scope": "小学语文、数学、英语一至六年级上、下册，在既有试点学习档案内接入资料课",
+  "sourceProofSha256": "44f75a760c2c031fdab2c02a9ef32bb1afd729372e2b2a62a002699cd765eba5",
+  "sourceBooksVerified": 36,
+  "booksWithReadBackPublicationEdition": 16,
+  "scannedEnglishUnitAnchorsVisuallyChecked": 16,
+  "chineseDirectoryEntries": 608,
+  "examIndexTitleCandidates": 51,
+  "previousPilotExerciseReferences": 29,
+  "subjects": [
+    {"subject": "chinese", "books": 12, "courseEntries": 24, "lessons": 96, "questions": 192},
+    {"subject": "math", "books": 12, "courseEntries": 24, "lessons": 122, "questions": 244},
+    {"subject": "english", "books": 12, "courseEntries": 23, "lessons": 94, "questions": 188}
+  ],
+  "isolatedValidation": {
+    "batchReplayReusedIds": 71,
+    "firstBrowserAttempt": "临时验证程序使用单页专用上下文开多个页，Playwright 拒绝。",
+    "secondBrowserAttempt": "批量接口读取与多页浏览共用账号，浏览期间出现会话确认失败。",
+    "browserRetest": "接口和浏览器用各自的测试账号，两页逐册打开。正式库回读副本独立复跑。",
+    "productionCourseIdsVerified": 71,
+    "sourceLinksReadBack": 312,
+    "questionProjectionsChecked": 624,
+    "visibleCourseLinks": 71,
+    "booksOpened": 36,
+    "classroomsOpened": 6,
+    "practiceFeedbackChecked": 6,
+    "mobileWidth": 390,
+    "browserErrors": 0,
+    "anonymousStatus": 401,
+    "unboundAccountStatus": 403
+  },
+  "production": {
+    "webBuildId": "GkWPw2XRW1xbHNQrqKQHE",
+    "schema": 38,
+    "status": "active",
+    "backupVerified": true,
+    "previousDomainRecordsMatched": 89891,
+    "newCourses": 71,
+    "newSourceMaterials": 71,
+    "durableTaskTablesMatched": true,
+    "databaseIntegrity": "ok",
+    "localReadyHttp": 200,
+    "publicReadyHttp": 200,
+    "publicSubjectPagesHttp": [200, 200, 200],
+    "publicAnonymousDetailsHttp": [401, 401, 401]
+  },
+  "delivery": {
+    "method": "在当前应用构建上执行课程数据导入",
+    "priorCi": "ab131225 的 browser (3) 在工作台日历断言失败。独立课程回归的结果如上。"
+  }
+}

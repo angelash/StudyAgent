@@ -5,6 +5,7 @@
 - [四年级上册数学三门课程草稿](primary-school/grade4-math-pilot.md)
 - [试卷逐题关联和来源指纹](primary-school/grade4-math-paper-links.json)
 - [小学六个年级、十二个学期的课程设计](primary-school/grade-and-subject-map.md)
+- [小学语数英全册资料课](234-primary-library-courses.md)
 
 ## 试点结果
 
