@@ -1,0 +1,80 @@
+import { expect, test, type Page } from '@playwright/test';
+import { browserEvidence } from './evidence';
+import { syntheticFamilyHeaders } from './synthetic-family';
+
+const api = `http://localhost:${process.env.E2E_API_PORT ?? '4107'}/api`, evidence = browserEvidence('textbook-course-checks');
+
+async function fixture(page: Page) {
+  const headers = await syntheticFamilyHeaders(page), nonce = crypto.randomUUID(), principal = 'unit-checks-' + nonce + '@local.test', credential = 'Unit-checks-' + nonce;
+  let token = '';
+  async function call(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST') {
+    const response = await fetch(api + path, { method, headers: { ...headers, ...(token ? { Authorization: 'Bearer ' + token } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const value = await response.json(); expect(response.ok, path + ':' + JSON.stringify(value.error)).toBe(true); return value.data;
+  }
+  token = (await call('/auth/register', { principal, credential })).token;
+  const child = (await call('/students', { nickname: '单元摸底测试', grade: 5, preferredSessionMinutes: 15, defaultVersionMap: { math: 'common', chinese: 'common', english: 'common' } })).profile;
+  const atomIds = ['core:math:fractionadd', 'core:math:fractionsubtract'];
+  await call(`/students/${child.id}/learning-scope`, { subject: 'math', grade: 5, term: 'upper', textbookVolumeId: null, textbookVersion: '单元摸底测试范围', learnedAtomIds: atomIds,
+    currentAtomId: atomIds[0], minutesPerSession: 15, progressMode: 'knowledge', selectedLessonIds: [] }, 'PUT');
+  const preview = await call('/learning/studio/courses/preview', { studentId: child.id, subject: 'math', title: '单元摸底与核查' });
+  const course = await call('/learning/studio/courses', { studentId: child.id, subject: 'math', title: '单元摸底与核查', objective: preview.objective, previewFingerprint: preview.fingerprint, requestKey: crypto.randomUUID() });
+  await page.goto('/parent/login'); await page.getByLabel('登录账号').fill(principal); await page.getByLabel('密码').fill(credential);
+  await page.getByRole('button', { name: '登录，查看学习记录 →', exact: true }).click(); await expect(page).toHaveURL(/\/studio(?:\?|$)/);
+  const href = '/studio?' + new URLSearchParams({ view: 'courses', course: course.id, student: child.id, subject: 'math' });
+  const targets = [...new Set(course.units[0].lessons.filter((lesson: any) => lesson.kind === 'learn').map((lesson: any) => lesson.atomId))];
+  return { call, href, targets };
+}
+
+const card = (page: Page, name: string) => page.getByRole('article', { name, exact: true });
+const blueprintId = (page: Page) => new URL(page.url()).searchParams.get('blueprint')!;
+
+test('textbook course: each unit takes a baseline of its own targets first, then an independent check on unseen items', async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  const { call, href, targets } = await fixture(page);
+  await page.goto(href); await page.getByRole('tab', { name: '验证', exact: true }).click();
+  await expect(card(page, '本单元独立核查').getByRole('button', { name: '准备本单元核查', exact: true })).toBeDisabled();
+  await expect(card(page, '本单元独立核查')).toContainText('先完成本单元课前摸底');
+  await page.getByRole('tab', { name: '单元', exact: true }).click();
+  await expect(page.getByRole('link', { name: '打开独立核查 →', exact: true })).toHaveCount(0);
+  await expect(card(page, '本单元独立核查')).toBeVisible();
+
+  await page.getByRole('tab', { name: '摸底', exact: true }).click();
+  await expect(card(page, '本单元课前摸底')).toContainText('未开始');
+  await page.screenshot({ path: evidence + '/baseline-not-started.png', fullPage: true });
+  await card(page, '本单元课前摸底').getByRole('button', { name: '准备本单元摸底', exact: true }).click();
+  await expect(page).toHaveURL(/\/studio\/assessment\?.*blueprint=/);
+  const baselinePlan = await call('/diagnostics/blueprints/' + blueprintId(page));
+  expect(baselinePlan.blueprint.intent).toBe('baseline');
+  expect([...baselinePlan.blueprint.targetAtomIds].sort()).toEqual([...targets].sort());
+  await expect(page.getByRole('region', { name: '本次评测范围与题组', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '准备好了，开始这一组 →', exact: true }).click();
+  await expect(page).toHaveURL(/session=/);
+  const baselineId = new URL(page.url()).searchParams.get('session')!, baseline = await call('/diagnostics/sessions/' + baselineId);
+  for (let index = 0; index < baseline.items.length; index++) {
+    // Answer whatever the current item asks for: every blank, otherwise the first choice.
+    const boxes = page.getByRole('textbox'), blanks = await boxes.count();
+    for (let blank = 0; blank < blanks; blank++) await boxes.nth(blank).fill('1');
+    if (!blanks) await (await page.getByRole('radio').count() ? page.getByRole('radio') : page.getByRole('checkbox')).first().check();
+    await page.getByRole('button', { name: '提交，下一步 →', exact: true }).click();
+    await expect.poll(async () => (await call('/diagnostics/sessions/' + baselineId)).answeredCount).toBe(index + 1);
+  }
+  await expect.poll(async () => (await call('/diagnostics/sessions/' + baselineId)).status).toBe('completed');
+
+  await page.goto(href); await page.getByRole('tab', { name: '摸底', exact: true }).click();
+  await expect(card(page, '本单元课前摸底').getByRole('link', { name: '查看报告', exact: true })).toHaveAttribute('href', new RegExp('/studio/reports\\?.*session=' + baselineId));
+  await page.getByRole('tab', { name: '验证', exact: true }).click();
+  const check = card(page, '本单元独立核查').getByRole('button', { name: '准备本单元核查', exact: true });
+  await expect(check).toBeEnabled(); await page.screenshot({ path: evidence + '/check-ready.png', fullPage: true });
+  await check.click(); await expect(page).toHaveURL(/\/studio\/assessment\?.*blueprint=/);
+  const checkPlan = await call('/diagnostics/blueprints/' + blueprintId(page));
+  expect(checkPlan.blueprint.intent).toBe('verification');
+  expect([...checkPlan.blueprint.targetAtomIds].sort()).toEqual([...targets].sort());
+  const independent = await call('/diagnostics/blueprints/' + checkPlan.id + '/start', {}), exposed = new Set(baseline.items.map((item: any) => item.questionId));
+  expect(independent.items.length).toBeGreaterThan(0);
+  expect(independent.items.every((item: any) => !exposed.has(item.questionId))).toBe(true);
+  await page.goto(href); await page.getByRole('tab', { name: '验证', exact: true }).click();
+  await expect(card(page, '本单元独立核查').getByRole('link', { name: '继续作答', exact: true })).toHaveAttribute('href', new RegExp('/studio/assessment\\?.*session=' + independent.id));
+  await expect(page.getByRole('region', { name: '本课核查与复测记录', exact: true }).locator('li').first()).toContainText('独立核查');
+  expect(errors).toEqual([]);
+});

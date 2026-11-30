@@ -26,6 +26,7 @@ import { StudioInstantAssistant } from './studio-instant-assistant';
 import { copyAssistantContext, assistantNavigationKeys, courseAssistantHref } from '../../lib/assistant-course-navigation';
 import { ChemistryEnrollment, ChemistryCheckpoints, ChemistryReferences } from './chemistry-course-tools';
 import { CourseBaselinePanel, CourseVerificationPanel } from './course-loop-panels';
+import { CourseUnitCheck } from './course-unit-checks';
 import { clearLearningContext, learningContextIssue, readLearningContext, saveLearningContext } from '../../lib/learning-context';
 import { workspaceHref } from '../../lib/workspace-navigation';
 import { WorkspaceNextAction } from '../../components/workspace-next-action';
@@ -224,6 +225,8 @@ function CourseView({course,back,chemistry,onCourseChanged,versionControls,archi
   function select(unit:string,panel:typeof tab) {setUnitId(unit);setTab(panel);const url=new URL(window.location.href);url.searchParams.set('unit',unit);url.searchParams.set('panel',panel);window.history.replaceState(null,'',url.pathname+url.search);}
   const unit=course.units.find(item=>item.id===unitId)??course.units[0];
   const chemistryUnit = chemistry?.units[course.units.indexOf(unit)];
+  // Chemistry keeps its own checkpoints; other confirmed textbook courses get the same per-unit baseline and independent check.
+  const unitCheck=(kind:'baseline'|'unit')=>!chemistry&&!archived&&unit&&course.status!=='draft'?<CourseUnitCheck course={course} unit={unit} kind={kind}/>:null;
   const needsEnrollment = Boolean(chemistry && !chemistry.courseId);
   const materialsHref='/studio?'+new URLSearchParams({view:'materials',student:course.studentId,subject:course.subject});
   const viewed=new Set(course.learningProgress?.viewedLessonIds??[]),started=new Set(course.learningProgress?.startedLessonIds??[]);
@@ -244,12 +247,12 @@ function CourseView({course,back,chemistry,onCourseChanged,versionControls,archi
     {course.pace&&tab==='outline'&&<details className="ws-course-pace"><summary>每次约 {course.pace.minutesPerSession} 分钟 · {course.pace.sessions.length} 个建议时段</summary><p>{course.pace.notice}</p><ol>{course.pace.sessions.map((session,index)=><li key={session.id}><b>第 {index+1} 次 · 约 {session.minutes} 分钟</b><div>{session.activities.map(activity=>{const target=course.units.flatMap(unit=>unit.lessons).find(lesson=>lesson.id===activity.lessonId);return target&&activityLink(target,<>{activity.title}{activity.parts>1&&`（${activity.part}/${activity.parts}）`} →</>,undefined,activity.lessonId+':'+activity.part);})}</div></li>)}</ol></details>}
     <div className="cl-legend"><span><i className="cl-ring" data-state="viewed"/>讲解已读</span><span><i className="cl-ring" data-state="started"/>已接触</span><span><i className="cl-ring"/>未开始</span></div>
     {tab==='materials'?<><div className="cl-card"><h2>课程资料</h2>{course.materials.map(item=><article key={item.id}><h3>{item.title}</h3><p>{item.detail}</p><small>{item.status==='available'?'已绑定来源':'等待核对'}</small></article>)}<Link href={materialsHref}>打开我的资料与学案 →</Link></div>{chemistry&&<ChemistryReferences catalog={chemistry}/>}</>:
-      tab==='baseline'?<CourseBaselinePanel course={course}>{chemistry&&chemistryUnit&&<ChemistryCheckpoints catalog={chemistry} unitId={chemistryUnit.id} kind="baseline"/>}</CourseBaselinePanel>:
-      tab==='checks'?<CourseVerificationPanel course={course}>{chemistry&&chemistryUnit&&<ChemistryCheckpoints catalog={chemistry} unitId={chemistryUnit.id} kind="all"/>}</CourseVerificationPanel>:
+      tab==='baseline'?<CourseBaselinePanel course={course}>{chemistry&&chemistryUnit?<ChemistryCheckpoints catalog={chemistry} unitId={chemistryUnit.id} kind="baseline"/>:unitCheck('baseline')}</CourseBaselinePanel>:
+      tab==='checks'?<CourseVerificationPanel course={course}>{chemistry&&chemistryUnit?<ChemistryCheckpoints catalog={chemistry} unitId={chemistryUnit.id} kind="all"/>:unitCheck('unit')}</CourseVerificationPanel>:
       <><div className="cl-timeline"><article className="cl-lecture"><span className="cl-timeline-icon">▧</span><header><strong>{tab==='practices'?'独立练习':'本单元讲座'}</strong></header><p>{unit?.objective}</p><div className="cl-microlessons">{unit?.lessons.filter(lesson=>tab==='practices'?lesson.kind==='practice':lesson.kind==='learn').map(lesson=>{
         const practice=unit.lessons.find(item=>item.kind==='practice'&&(item.textbookTeachingLessonId?item.textbookTeachingLessonId===lesson.id:item.atomId===lesson.atomId));
         return <div className="cl-micro" key={lesson.id}><span>{lesson.title}</span>{tab==='practices'?activityLink(lesson,'独立验证 →','cl-practice'):<>{activityLink(lesson,started.has(lesson.id)?'▶ 继续学习':'▶ 学习','cl-learn')}{practice&&!needsEnrollment&&activityLink(practice,'练习','cl-practice')}</>}<i className="cl-ring" data-state={viewed.has(lesson.id)?'viewed':started.has(lesson.id)?'started':'new'}/></div>;
-      })}</div></article>{unit?.lessons.filter(item=>item.kind==='project'||item.kind==='exam'&&!chemistry).map(item=><article className="cl-lecture" key={item.id}><span className="cl-timeline-icon">{item.kind==='project'?'▣':'♙'}</span><h3>{item.title}</h3><p>{item.objective}</p>{activityLink(item,<>打开{item.kind==='project'?'项目':'独立核查'} →</>,'ws-open-activity')}</article>)}</div>{chemistry&&chemistryUnit&&<ChemistryCheckpoints catalog={chemistry} unitId={chemistryUnit.id} kind="unit"/>}</>}
+      })}</div></article>{unit?.lessons.filter(item=>item.kind==='project').map(item=><article className="cl-lecture" key={item.id}><span className="cl-timeline-icon">▣</span><h3>{item.title}</h3><p>{item.objective}</p>{activityLink(item,<>打开项目 →</>,'ws-open-activity')}</article>)}</div>{chemistry&&chemistryUnit?<ChemistryCheckpoints catalog={chemistry} unitId={chemistryUnit.id} kind="unit"/>:unitCheck('unit')}</>}
     <p className="ws-evidence-footnote">阅读进度只表示讲解已读。知识掌握由独立题目、迁移和延迟复测核查。</p>
   </section></div>;
 }

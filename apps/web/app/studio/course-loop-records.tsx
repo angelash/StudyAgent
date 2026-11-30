@@ -11,8 +11,10 @@ import { workspaceHref } from '../../lib/workspace-navigation';
  * Read-only: starting or answering still happens in the existing assessment page.
  */
 type SessionRow = { id: string; intent: string; status: 'in_progress' | 'paused' | 'completed' | 'aborted'; startedAt: string;
-  completedAt: string | null; answeredCount?: number; totalCount?: number; coverage?: Array<{ atomId: string }> };
+  completedAt: string | null; answeredCount?: number; totalCount?: number; coverage?: Array<{ atomId: string }>; blueprint?: { verification?: unknown } | null };
 const intentNames: Record<string, string> = { baseline: '摸底', unit: '单元核查', phase: '阶段核查', micro: '小测', verification: '原因核对', retest: '复测' };
+// Unit checks (chemistry and textbook courses) also use the verification intent; only a cause check carries a verification plan.
+const intentName = (row: SessionRow) => row.intent === 'verification' && !row.blueprint?.verification ? '独立核查' : intentNames[row.intent] ?? row.intent;
 const statusNames: Record<SessionRow['status'], string> = { in_progress: '作答中', paused: '已暂停', completed: '已完成', aborted: '已结束' };
 const reviewNames: Record<ReviewTask['status'], string> = { pending: '待复测', in_progress: '复测中', completed: '已复测' };
 
@@ -44,7 +46,7 @@ function sessionHref(course: StudioCourse, row: SessionRow) {
 function SessionList({ course, rows }: { course: StudioCourse; rows: SessionRow[] }) {
   if (!rows.length) return <p className="cl-loop-empty">这门课还没有相关的评测记录。</p>;
   return <ol className="cl-loop-records">{rows.slice(0, 8).map(row => <li key={row.id}>
-    <span>{intentNames[row.intent] ?? row.intent}</span><b>{statusNames[row.status]}</b>
+    <span>{intentName(row)}</span><b>{statusNames[row.status]}</b>
     <small>{new Date(row.completedAt ?? row.startedAt).toLocaleDateString('zh-CN')}{row.totalCount ? ` · ${row.answeredCount ?? 0}/${row.totalCount} 题` : ''}</small>
     <Link href={sessionHref(course, row)}>{row.status === 'completed' || row.status === 'aborted' ? '查看报告' : '继续作答'} →</Link>
   </li>)}</ol>;
