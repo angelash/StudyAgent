@@ -9,12 +9,12 @@ import { XiaojiuModelsService } from '../ai/xiaojiu-models.service';
 import { XiaojiuChatService } from '../ai/xiaojiu-chat.service';
 import { sourceCheckCourse,captureSourceCheckAuthorization,assertSourceCheckInputCurrent } from './source-course-check-access';
 import { prepareSourceCourseCheck,sourceCheckDigest,validateSourceCourseCheck,SOURCE_CHECK_CONTEXT_LIMIT } from './source-course-check-content';
-import type { SourceCourseCheckRecord } from './source-course-check-record';
+import { setSourceCheckSlot,sourceCheckSlot,type SourceCourseCheckRecord } from './source-course-check-record';
 
 export const sourceCheckTaskKind='learning.source-check.generate';
 const key=z.string().min(8).max(180),revision=z.number().int().min(0);
 const selection={modelId:z.string().trim().min(1).max(120).default('auto'),lessonIds:z.array(z.string().min(1).max(400)).min(1).max(6)};
-const prepareSchema=z.object({...selection,expectedRevision:revision,courseFingerprint:z.string().min(1).max(200),requestKey:key}).strict();
+const prepareSchema=z.object({...selection,purpose:z.enum(['check','baseline']).default('check'),expectedRevision:revision,courseFingerprint:z.string().min(1).max(200),requestKey:key}).strict();
 const active=new Set(['queued','running','retry_wait','cancel_requested']);
 /** Only explicit mutation paths reconcile terminal labels; GET never changes records. */
 export function reconcileSourceCheck(row:SourceCourseCheckRecord,task:TaskRow|null|undefined){
@@ -33,8 +33,8 @@ export class SourceCourseCheckService{
   }
   async view(row:SourceCourseCheckRecord,taskOverride?:TaskRow,receipt?:SourceCourseCheckRecord['commands'][number]):Promise<SourceCourseCheckView>{
     const task=taskOverride??await this.store.tasks.get(row.taskId),status=['published','superseded','withdrawn','ready'].includes(row.status)?row.status:task?.state==='failed'?'failed':task?.state==='cancelled'?'cancelled':task?.state==='cancel_requested'?'cancelling':row.status==='cancel_requested'?'cancelling':row.status;
-    const course=this.store.find('sourceCourses',{id:row.courseId}),publication=this.store.find('sourceCourseCheckPublications',{id:row.courseId}),courseCurrent=Boolean(course?.status==='active'&&course.fingerprint===row.courseFingerprint);
-    return{id:row.id,courseId:row.courseId,revision:row.revision,courseCurrent,
+    const course=this.store.find('sourceCourses',{id:row.courseId}),publication=sourceCheckSlot(this.store.find('sourceCourseCheckPublications',{id:row.courseId}),row.purpose),courseCurrent=Boolean(course?.status==='active'&&course.fingerprint===row.courseFingerprint);
+    return{id:row.id,courseId:row.courseId,purpose:row.purpose??'check',revision:row.revision,courseCurrent,
       status:status as SourceCourseCheckView['status'],title:row.content?.title??null,modelId:row.prepared.modelId,modelName:row.modelName??row.prepared.modelId,
       questionCount:row.content?.questions.length??0,contentFingerprint:row.contentFingerprint??null,contentVersion:row.content?row.contentVersion??1:null,targets:row.prepared.targets.map(({lessonId,title,objective})=>({lessonId,title,objective})),stage:row.generationStage??'writing',
       review:row.modelReview?{decision:row.modelReview.decision,issueCount:row.modelReview.issues.length,current:row.modelReview.outputFingerprint===row.contentFingerprint}:null,
@@ -51,7 +51,8 @@ export class SourceCourseCheckService{
     catch(error){return{valid:false,available:this.modelAvailable(),courseRevision:course.revision,courseFingerprint:course.fingerprint,modelId:model.id,modelName:model.label,contextCharacters:null,maxContextCharacters:SOURCE_CHECK_CONTEXT_LIMIT,targets:[],errorCode:error instanceof Error&&error.message.startsWith('source_check_')?error.message:'source_check_selection_invalid'};}
   }
   async prepare(user:InMemoryUserAccount,courseId:string,input:unknown,session:InMemoryAuthSession){
-    const command=validate(prepareSchema,input),hash=sourceCheckDigest({courseId,...command,requestKey:undefined});
+    // A check keeps the request hash it had before the short test existed, so replays of older requests still match.
+    const command=validate(prepareSchema,input),hash=sourceCheckDigest({courseId,...command,purpose:command.purpose==='baseline'?'baseline':undefined,requestKey:undefined});
     return this.store.transaction(async()=>{
       const course=sourceCheckCourse(this.store,this.students,user,courseId),previous=this.store.find('sourceCourseChecks',{ownerUserId:user.id,requestKey:command.requestKey});
       if(previous){if(previous.courseId!==courseId||previous.requestHash!==hash)throw new ConflictException('原请求已用于其他核查题组');return this.view(previous,undefined,previous.commands.find(item=>item.key===command.requestKey&&item.kind==='prepare'));}
@@ -60,7 +61,7 @@ export class SourceCourseCheckService{
       let prepared;try{prepared=prepareSourceCourseCheck(course,{modelId:model.id,lessonIds:command.lessonIds});}catch{throw new BadRequestException('所选目标或来源不满足独立核查条件，请先查看准备预览');}
       const authorization=captureSourceCheckAuthorization(this.store,this.students,user,course,session);
       for(const row of this.store.select('sourceCourseChecks',{ownerUserId:user.id,courseId})){const task=await this.store.tasks.get(row.taskId);reconcileSourceCheck(row,task);if(['queued','generating','cancel_requested'].includes(row.status)||task&&active.has(task.state))throw new ConflictException('这门课程已有出题任务，请先查看或结束原任务');}
-      const now=new Date().toISOString(),row:SourceCourseCheckRecord={id:this.store.nextId('source_check'),ownerUserId:user.id,studentId:course.studentId,courseId,courseFingerprint:command.courseFingerprint,requestKey:command.requestKey,requestHash:hash,prepared,authorization,revision:0,taskId:this.store.nextId('task'),status:'queued',generationStage:'writing',modelName:model.label,content:null,originalContent:null,contentFingerprint:null,modelReview:null,createdAt:now,updatedAt:now,publishedAt:null,withdrawnAt:null,commands:[]};
+      const now=new Date().toISOString(),row:SourceCourseCheckRecord={id:this.store.nextId('source_check'),ownerUserId:user.id,studentId:course.studentId,courseId,courseFingerprint:command.courseFingerprint,requestKey:command.requestKey,requestHash:hash,...(command.purpose==='baseline'?{purpose:'baseline' as const}:{}),prepared,authorization,revision:0,taskId:this.store.nextId('task'),status:'queued',generationStage:'writing',modelName:model.label,content:null,originalContent:null,contentFingerprint:null,modelReview:null,createdAt:now,updatedAt:now,publishedAt:null,withdrawnAt:null,commands:[]};
       row.commands.push({key:command.requestKey,kind:'prepare',hash,effectiveRevision:0,at:now,actorUserId:user.id});this.store.append('sourceCourseChecks',row);await this.store.enqueueTask({id:row.taskId,kind:sourceCheckTaskKind,ownerUserId:user.id,requestKey:'source-check:'+row.id,payloadHash:hash,payload:{checkId:row.id,courseId},createdAt:now,maxAttempts:2});
       return this.view(row,{id:row.taskId,kind:sourceCheckTaskKind,ownerUserId:user.id,requestKey:'source-check:'+row.id,payloadHash:hash,payload:{checkId:row.id,courseId},createdAt:now,updatedAt:now,state:'queued',attempts:0,maxAttempts:2,generation:1,version:1,availableAt:Date.now(),leaseToken:null,leaseUntil:null,progress:{},result:null,errorCode:null},row.commands[0]);
     });
@@ -128,17 +129,20 @@ export class SourceCourseCheckService{
       if(row.status!=='ready'||row.revision!==command.expectedRevision||row.contentFingerprint!==command.contentFingerprint||!row.content||row.generationStage!=='completed')throw new ConflictException('只能确认当前已完成的候选版本');
       const task=await this.store.tasks.get(row.taskId);if(task?.state!=='succeeded'||task.ownerUserId!==user.id||task.kind!==sourceCheckTaskKind)throw new ConflictException('原生成任务尚未完成');
       validateSourceCourseCheck(row.prepared,row.content);const warning=!row.modelReview||row.modelReview.decision==='uncertain'||row.modelReview.outputFingerprint!==row.contentFingerprint;if(warning&&!command.acknowledgeReviewWarnings)throw new BadRequestException('仍有待核查问题，请明确选择是否用于练习');
-      const pointer=this.store.find('sourceCourseCheckPublications',{id:courseId});if((pointer?.revision??0)!==command.publicationRevision)throw new ConflictException('当前题组已更新，请读取发布版本后重新确认');
-      if(pointer?.checkId){const old=this.store.find('sourceCourseChecks',{id:pointer.checkId,courseId,status:'published'});if(!old)throw new ConflictException('当前发布记录缺失，请先核对原版本');old.status='superseded';old.revision++;old.updatedAt=new Date().toISOString();}
-      const now=new Date().toISOString(),nextRevision=(pointer?.revision??0)+1;if(pointer){pointer.checkId=row.id;pointer.definitionFingerprint=row.contentFingerprint;pointer.revision=nextRevision;pointer.updatedAt=now;}else this.store.append('sourceCourseCheckPublications',{id:courseId,courseId,ownerUserId:user.id,studentId:row.studentId,checkId:row.id,definitionFingerprint:row.contentFingerprint,revision:nextRevision,updatedAt:now});
+      const pointer=this.store.find('sourceCourseCheckPublications',{id:courseId}),slot=sourceCheckSlot(pointer,row.purpose);if((slot?.revision??0)!==command.publicationRevision)throw new ConflictException('当前题组已更新，请读取发布版本后重新确认');
+      if(slot?.checkId){const old=this.store.find('sourceCourseChecks',{id:slot.checkId,courseId,status:'published'});if(!old)throw new ConflictException('当前发布记录缺失，请先核对原版本');old.status='superseded';old.revision++;old.updatedAt=new Date().toISOString();}
+      const now=new Date().toISOString(),nextRevision=(slot?.revision??0)+1,published={checkId:row.id,definitionFingerprint:row.contentFingerprint,revision:nextRevision};
+      if(pointer){setSourceCheckSlot(pointer,row.purpose,published);pointer.updatedAt=now;}
+      else{const created={id:courseId,courseId,ownerUserId:user.id,studentId:row.studentId,checkId:null,definitionFingerprint:null,revision:0,updatedAt:now};
+        setSourceCheckSlot(created,row.purpose,published);this.store.append('sourceCourseCheckPublications',created);}
       row.status='published';row.publishedAt=now;const receipt=this.command(row,user,command.requestKey,'confirm',hash,{contentFingerprint:row.contentFingerprint,contentVersion:row.contentVersion??1,publicationRevision:nextRevision});return this.view(row,undefined,receipt);
     });
   }
   async withdraw(user:InMemoryUserAccount,courseId:string,id:string,input:unknown,session:InMemoryAuthSession){
     const command=validate(z.object({expectedRevision:revision,contentFingerprint:z.string().min(1).max(200),publicationRevision:revision,requestKey:key}).strict(),input),hash=sourceCheckDigest({...command,requestKey:undefined});
     return this.store.transaction(async()=>{const {course,row}=this.record(user,courseId,id),prior=this.prior(row,command.requestKey,'withdraw',hash);if(prior)return this.view(row,undefined,prior);captureSourceCheckAuthorization(this.store,this.students,user,course,session);
-      const pointer=this.store.find('sourceCourseCheckPublications',{id:courseId});if(row.status!=='published'||row.revision!==command.expectedRevision||row.contentFingerprint!==command.contentFingerprint||!pointer||pointer.checkId!==row.id||pointer.revision!==command.publicationRevision)throw new ConflictException('当前发布版本已变化，请先读取原操作状态');
-      const now=new Date().toISOString();pointer.checkId=null;pointer.definitionFingerprint=null;pointer.revision++;pointer.updatedAt=now;row.status='withdrawn';row.withdrawnAt=now;const receipt=this.command(row,user,command.requestKey,'withdraw',hash,{contentFingerprint:command.contentFingerprint,contentVersion:row.contentVersion??1,publicationRevision:pointer.revision});return this.view(row,undefined,receipt);
+      const pointer=this.store.find('sourceCourseCheckPublications',{id:courseId}),slot=sourceCheckSlot(pointer,row.purpose);if(row.status!=='published'||row.revision!==command.expectedRevision||row.contentFingerprint!==command.contentFingerprint||!pointer||!slot||slot.checkId!==row.id||slot.revision!==command.publicationRevision)throw new ConflictException('当前发布版本已变化，请先读取原操作状态');
+      const now=new Date().toISOString(),withdrawn={checkId:null,definitionFingerprint:null,revision:slot.revision+1};setSourceCheckSlot(pointer,row.purpose,withdrawn);pointer.updatedAt=now;row.status='withdrawn';row.withdrawnAt=now;const receipt=this.command(row,user,command.requestKey,'withdraw',hash,{contentFingerprint:command.contentFingerprint,contentVersion:row.contentVersion??1,publicationRevision:withdrawn.revision});return this.view(row,undefined,receipt);
     });
   }
 }

@@ -3,10 +3,11 @@ import type { CourseProjectDefinition,CourseLessonActivity,CourseProjectActivity
 import { classroomFingerprint,classroomTeachingFingerprint } from './classroom-curriculum';
 
 /** Lesson activity plus the estimate tier per lesson objective, from the same first answers. */
-export function sourceJourney(lessons:ClassroomLesson[],sessions:ClassroomSession[],projects:CourseProjectActivity[],unitCheck:SourceCourseJourney['unitCheck']):SourceCourseJourney{
+export function sourceJourney(lessons:ClassroomLesson[],sessions:ClassroomSession[],projects:CourseProjectActivity[],
+  unitCheck:SourceCourseJourney['unitCheck'],baselineCheck:SourceCourseJourney['baselineCheck']='not_configured'):SourceCourseJourney{
   const activities=lessons.map(lesson=>lessonActivity(lesson,sessions));
   const objectives=lessons.map((lesson,index)=>objectiveEstimate(lesson.id,lesson.objective,activities[index].practice.summary));
-  return{lessons:activities,projects,unitCheck,objectives};
+  return{lessons:activities,projects,unitCheck,baselineCheck,objectives};
 }
 
 /** Pure read projection. The caller must supply only authorized owner records. */

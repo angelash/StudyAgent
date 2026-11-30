@@ -16,6 +16,10 @@
 .sc-loop-counts li { display: grid; gap: 2px; min-width: 96px; padding: 10px 12px; border: 1px dashed var(--sc-line); border-radius: 10px; background: #fbfcfd; }
 .sc-loop-counts b { font-size: 20px; font-weight: 500; }
 .sc-loop-counts span { font-size: 12px; color: var(--sc-muted); }
+.sc-loop-objectives { list-style: none; display: grid; gap: 6px; margin: 8px 0 0; padding: 0; }
+.sc-loop-objectives li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 8px 12px; border: 1px dashed var(--sc-line); border-radius: 10px; background: #fbfcfd; font-size: 13px; }
+.sc-loop-objectives b { flex: 1 1 200px; font-weight: 500; }
+.sc-loop-objectives small { color: var(--sc-muted); }
 .sc-loop-link { width: max-content; max-width: 100%; }
 .sc-loop-practices { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .sc-loop-practices li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; padding: 12px 14px; border: 1px solid var(--sc-line); border-radius: 10px; }

@@ -127,6 +127,25 @@ describe('source check original commands and checkpointed private generation',()
     const answered=await submit(session),again=await call('get','/learning/classroom/sessions/'+session.id);expect(again.answers).toEqual(answered.answers);expect(again.answers[0]).toMatchObject({correct:true});expect(again.answers[0].answerExposure).toBeUndefined();expect((await call('get','/learning/classroom/sessions/'+session.id+'/sources/page-one')).text).toBe(quote);
     const view=await call('get','/learning/source-courses/'+row.id);expect(view.journey.unitCheck.current).toMatchObject({formalMeasurementEligible:false,contentReview:'pending',activity:{practice:{summary:{independentCorrect:1}}}});expect(view.journey.unitCheck.current.targets).toHaveLength(1);
   });
+  it('publishes a pre-course short test beside the independent check and summarizes its first answers per objective',async()=>{
+    const row=await course(null,1),base=endpoint(row),candidate=await call('post',base+'/prepare',{...body(row),purpose:'baseline'});expect(candidate.purpose).toBe('baseline');await worker.runNext();
+    const writing=calls.map(input=>JSON.parse(input.message)).find(message=>message.stage==='writing');expect(writing.instruction).toContain('开课前作答');
+    const view=await call('get',base+'/'+candidate.id);expect(view).toMatchObject({purpose:'baseline',status:'ready',publication:null});
+    const shortTest=await call('post',base+'/'+view.id+'/confirm',publishBody(view));expect(shortTest.publication).toMatchObject({checkId:view.id,revision:1,current:true});
+    // The independent check keeps its own publication slot in the same row.
+    const check=await published(row);expect(check).toMatchObject({purpose:'check',publication:{checkId:check.id,revision:1,current:true}});
+    expect((await call('get',base+'/'+view.id)).publication).toMatchObject({checkId:view.id,revision:1,current:true});
+    await store.requestContext(()=>expect(store.find('sourceCourseCheckPublications',{id:row.id})).toMatchObject({checkId:check.id,revision:1,baselineCheckId:view.id,baselineRevision:1}));
+    const session=await openCheck(row,view);expect(JSON.stringify(session.lesson)).toContain('开课前短测');for(let index=0;index<session.lesson.questions.length;index++)await submit(session,index);
+    const journey=(await call('get','/learning/source-courses/'+row.id)).journey;
+    expect(journey.baselineCheck.current).toMatchObject({checkId:view.id,formalMeasurementEligible:false,activity:{practice:{state:'answered'}}});
+    expect(journey.baselineCheck.current.objectives).toEqual([expect.objectContaining({lessonId:row.lessonIds[0],tier:'estimate',status:'likely_met',independentCorrect:4,total:4})]);
+    expect(journey.unitCheck.current).toMatchObject({checkId:check.id,activity:{practice:{state:'not_started'}}});expect(journey.unitCheck.archived).toEqual([]);
+    // Withdrawing the short test leaves the independent check published and keeps the short test record.
+    const withdrawn=await call('post',base+'/'+view.id+'/withdraw',{expectedRevision:shortTest.revision,contentFingerprint:shortTest.contentFingerprint,publicationRevision:1,requestKey:randomUUID()});
+    expect(withdrawn).toMatchObject({status:'withdrawn',publication:{checkId:null,revision:2,current:false}});
+    const after=(await call('get','/learning/source-courses/'+row.id)).journey;expect(after.baselineCheck.current).toBeNull();expect(after.baselineCheck.archived).toHaveLength(1);expect(after.unitCheck.current.checkId).toBe(check.id);
+  });
   it('opens only a published definition, hides all future answers and keeps GET projections free of learning writes',async()=>{
     const row=await course(),candidate=await ready(row);await openCheck(row,candidate,owner,409);const check=await call('post',endpoint(row)+'/'+candidate.id+'/confirm',publishBody(candidate)),session=await openCheck(row,check);
     expect(session).toMatchObject({sourceCheckId:check.id,sourceCheckFingerprint:check.contentFingerprint,answers:[],lesson:{assessment:{kind:'unit-check'}}});expect(session.authoringAnswerExposure).toBeUndefined();

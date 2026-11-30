@@ -43,7 +43,7 @@ export class SourceCourseCheckWorkerService implements OnApplicationBootstrap,On
     try{
       let snapshot=await this.persist(task,row=>{row.status='generating';});
       if(!snapshot.originalContent){
-        const response=await this.chat.structured(this.request(snapshot,abort.signal,{stage:'writing',instruction:'写4至8道新的情境题。使用给定目标lessonId和sourceKey；每题关联目标须有对应来源，覆盖全部目标。不得把来源键写进自然题干。'}),sourceCheckJsonSchema,value=>validateSourceCourseCheck(snapshot.prepared,value));
+        const response=await this.chat.structured(this.request(snapshot,abort.signal,{stage:'writing',instruction:'写4至8道新的情境题。使用给定目标lessonId和sourceKey；每题关联目标须有对应来源，覆盖全部目标。不得把来源键写进自然题干。'+(snapshot.purpose==='baseline'?'这组题在开课前作答，用来估计学习者的起点：直接考查各课时目标本身，不要求记得课程讲解里的说法或例子。':'')}),sourceCheckJsonSchema,value=>validateSourceCourseCheck(snapshot.prepared,value));
         if(response.modelId!==snapshot.prepared.modelId)throw Error('source_check_model_changed');const{modelId:_id,modelName,...content}=response;
         snapshot=await this.persist(task,row=>{row.originalContent=structuredClone(content);row.content=structuredClone(content);row.draftFingerprint=sourceCheckDigest(content);row.contentFingerprint=row.draftFingerprint;row.modelName=modelName;row.generationStage='reviewing';});
       }

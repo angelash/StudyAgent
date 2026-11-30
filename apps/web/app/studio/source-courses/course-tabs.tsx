@@ -42,9 +42,11 @@ export function SourceCourseTabs({ enabled, value, onChange, children }: {
 
 const estimateOrder: ObjectiveEstimateStatus[] = ['likely_met', 'needs_practice', 'insufficient', 'not_attempted'];
 
-/** 摸底: what the blueprint started from, and where the estimate tier stands before learning. Read-only. */
-export function SourceCourseBaselinePanel({ row }: { row: SourceCourseView }) {
+/** 摸底: what the blueprint started from, the pre-course short test (passed as children) and its per-objective estimates. */
+export function SourceCourseBaselinePanel({ row, children }: { row: SourceCourseView; children?: React.ReactNode }) {
   const objectives = row.journey?.objectives ?? [], planned = row.plannedFrom;
+  const shortTest = row.journey?.baselineCheck, current = shortTest && shortTest !== 'not_configured' ? shortTest.current : null;
+  const titles = new Map(current?.targets.map(target => [target.lessonId, target.title]) ?? []);
   const counts = objectives.reduce<Record<string, number>>((sum, item) => ({ ...sum, [item.status]: (sum[item.status] ?? 0) + 1 }), {});
   const context = row.studentId && row.subject ? { studentId: row.studentId, subject: row.subject } : null;
   const groups = planned ? ([['稳固', planned.secure], ['不稳固', planned.fragile], ['学习中', planned.learning]] as const) : [];
@@ -56,8 +58,13 @@ export function SourceCourseBaselinePanel({ row }: { row: SourceCourseView }) {
       : <p className="sc-loop-empty">{!row.studentId ? '这门课没有绑定学习档案，生成时没有正式测量可参考，蓝图按课程目标从头编排。'
         : !row.permissions.manage ? '蓝图参考的测量结果只对课程创建者显示。'
           : '生成这门课时还没有可参考的正式测量结果，蓝图按课程目标从头编排。'}</p>}
-    <div className="sc-loop-block"><h3>开课起点（估计）</h3>
-      <p>AI 课程暂不单独出开课前短测。各课随堂题的首次作答就是起点估计，只按课时目标汇总，不进入知识点掌握度。</p>
+    {children}
+    {current && current.activity.practice.summary.answered > 0 && <section className="sc-loop-block" aria-label="开课前短测结果"><h3>开课前短测结果（估计）</h3>
+      <p>按课时目标汇总这组短测的首次作答。一个目标作答少于 3 题时显示「证据不足」。</p>
+      <ul className="sc-loop-objectives">{current.objectives.map(item => <li key={item.lessonId}><b>{titles.get(item.lessonId) ?? item.objective}</b>
+        <span>{objectiveEstimateLabels[item.status]}</span><small>已答 {item.answered}/{item.total} · 独立答对 {item.independentCorrect}</small></li>)}</ul></section>}
+    <div className="sc-loop-block"><h3>随堂题首答（估计）</h3>
+      <p>各课随堂题的首次作答按课时目标汇总，会随学习变化，不进入知识点掌握度。</p>
       {objectives.length ? <ul className="sc-loop-counts">{estimateOrder.map(status => <li key={status} data-status={status}>
         <b>{counts[status] ?? 0}</b><span>{objectiveEstimateLabels[status]}</span></li>)}</ul>
         : <p className="sc-loop-empty">这门课还没有可汇总的课时目标。</p>}
