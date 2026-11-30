@@ -39,9 +39,11 @@ test('native PDF preserves merged source cells through processing, confirmation 
   await page.getByRole('button', { name: '登录，查看学习记录 →' }).click(); await expect(page).toHaveURL(/\/studio(?:\?|$)/);
   await page.goto('/studio?studentId=' + studentId + '&subject=math&view=materials&tab=personal');
   await page.getByRole('tab', { name: 'PDF页与结构', exact: true }).click();
+  const pdfPanel = page.getByRole('tabpanel', { name: 'PDF页与结构', exact: true });
+  await expect(pdfPanel.getByRole('heading', { name: 'PDF原页与识别结构', exact: true })).toBeVisible();
   const pdf = mergedPdf();
   try {
-    await page.getByLabel('上传资料 PDF', { exact: true }).setInputFiles(pdf.file);
+    await pdfPanel.getByLabel('上传资料 PDF', { exact: true }).setInputFiles(pdf.file);
     await expect(page.locator('.sa-pdf-paper img')).toBeVisible({ timeout: 60_000 });
     await page.getByRole('button', { name: '结构恢复', exact: true }).click();
     const table = page.locator('.sa-pdf-table-block table');
