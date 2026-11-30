@@ -2,13 +2,14 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
-import { loadApiEnv } from '@study-agent/config';
+import { assertProductionApiEnv, loadApiEnv } from '@study-agent/config';
 import { configureJsonBody } from './common/http-body';
 import { trustedProxies } from './infrastructure/trusted-proxy';
 import { configureProxyKeepAlive } from './infrastructure/http-keep-alive';
 
 async function bootstrap() {
   const env = loadApiEnv();
+  assertProductionApiEnv(env);
   const port = env.API_PORT ?? env.PORT;
   const proxy = trustedProxies(process.env.STUDY_TRUST_PROXY);
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {

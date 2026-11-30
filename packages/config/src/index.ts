@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** Published in this repository and in .env.example, so production must replace it (it keys stored calendar-link encryption). */
+export const developmentJwtSecret = 'study-agent-dev-secret';
+
 export const apiEnvSchema = z.object({
   API_PORT: z.coerce.number().int().min(1).max(65535).optional(),
   API_HOST: z.string().trim().min(1).default('127.0.0.1'),
@@ -30,7 +33,7 @@ export const apiEnvSchema = z.object({
   XIAOJIU_CHAT_ENABLED: z.enum(['true', 'false']).default('true'),
   XIAOJIU_CHAT_DEFAULT_MODEL: z.string().trim().min(1).default('deepseek-v4-flash'),
   XIAOJIU_CHAT_TIMEOUT_MS: z.coerce.number().int().positive().default(90000),
-  JWT_SECRET: z.string().default('study-agent-dev-secret'),
+  JWT_SECRET: z.string().default(developmentJwtSecret),
   TEXTBOOK_BASE_PATH: z.string().default('E:\\ChinaTextbook'),
 });
 
@@ -46,6 +49,14 @@ export type WebEnv = z.infer<typeof webEnvSchema>;
 
 export function loadApiEnv(source: Record<string, string | undefined> = process.env): ApiEnv {
   return apiEnvSchema.parse(source);
+}
+
+/** Refuses to start a production API with the published development secret or a secret shorter than 32 characters. */
+export function assertProductionApiEnv(env: ApiEnv, nodeEnv: string | undefined = process.env.NODE_ENV): void {
+  if (nodeEnv !== 'production') return;
+  if (env.JWT_SECRET === developmentJwtSecret || env.JWT_SECRET.length < 32) {
+    throw new Error('JWT_SECRET must be set to a private value of at least 32 characters when NODE_ENV=production');
+  }
 }
 
 export function loadWebEnv(source: Record<string, string | undefined> = process.env): WebEnv {

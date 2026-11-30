@@ -56,7 +56,7 @@ def main(args):
            and key not in {'NODE_OPTIONS', 'DATABASE_URL', 'API_PORT', 'API_HOST', 'CORS_ORIGINS'}}
     password = secrets.token_hex(24)
     database_url = f'postgresql://study_app:{password}@127.0.0.1:{pg_port}/study_deployment'
-    env.update({'NODE_ENV': 'production', 'PATH': str(node.parent) + ':' + os.defpath,
+    env.update({'NODE_ENV': 'production', 'JWT_SECRET': secrets.token_hex(32), 'PATH': str(node.parent) + ':' + os.defpath,
                 'API_HOST': '127.0.0.1', 'API_PORT': str(api_port), 'CORS_ORIGINS': origin,
                 'STUDY_STORAGE': 'postgres', 'DATABASE_URL': database_url,
                 'STUDY_DATA_DIR': str(directory / 'business-files'), 'STUDY_ASSET_ROOT': str(args.assets.resolve()),
