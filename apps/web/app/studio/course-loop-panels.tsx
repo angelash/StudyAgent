@@ -5,6 +5,7 @@ import type { MasteryEstimate, StudioCourse } from '@study-agent/contracts';
 import { sharedRequest } from '../../lib/shared-resource';
 import { workspaceHref } from '../../lib/workspace-navigation';
 import { CourseBaselineRecords, CourseVerificationRecords } from './course-loop-records';
+import { useCourseAssessment } from './course-assessment';
 import './course-assessments.css';
 import './course-loop-panels.css';
 
@@ -16,6 +17,7 @@ const statusNames: Record<MasteryEstimate['status'], string> = { unknown: 'æœªçŸ
 type Profile = { estimates: MasteryEstimate[] };
 
 function useCourseEstimates(course: StudioCourse) {
+  const assessmentRevision = useCourseAssessment()?.revision;
   const [rows, setRows] = React.useState<MasteryEstimate[] | null>(null), [error, setError] = React.useState('');
   React.useEffect(() => {
     const controller = new AbortController(); setRows(null); setError('');
@@ -23,7 +25,7 @@ function useCourseEstimates(course: StudioCourse) {
       .then(profile => { if (!controller.signal.aborted) { const focus = new Set(course.focusAtomIds); setRows(profile.estimates.filter(row => focus.has(row.atomId))); } })
       .catch(caught => { if (!controller.signal.aborted) setError((caught as Error).message); });
     return () => controller.abort();
-  }, [course.id, course.studentId, course.subject, course.focusAtomIds.join(',')]);
+  }, [course.id, course.studentId, course.subject, course.focusAtomIds.join(','), assessmentRevision]);
   return { rows, error };
 }
 

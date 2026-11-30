@@ -1,0 +1,37 @@
+.course-assessment-host {
+  display: contents;
+}
+
+body .ws-dialog-layer > .course-assessment-dialog {
+  width: min(100%, 1040px);
+  max-height: calc(100dvh - 32px);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  background: var(--study-paper);
+}
+
+.course-assessment-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px clamp(16px, 4vw, 38px);
+  border-bottom: 1px solid var(--study-line);
+  background: var(--study-paper);
+}
+
+body .course-assessment-dialog .studio-layout {
+  display: block;
+  padding: 20px clamp(16px, 4vw, 38px) 32px;
+}
+
+.course-assessment-dialog .studio-rail {
+  display: none;
+}
+
+.course-assessment-dialog .studio-main {
+  min-width: 0;
+}

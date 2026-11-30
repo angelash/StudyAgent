@@ -94,9 +94,15 @@ test('chemistry: normal course cards, seven-unit outline and native classroom pr
 
 test('chemistry: course assessments unlock independent checks and preserve first answers after reopening', async ({ page }) => {
   const { studentId, library, call } = await fixture(page); await enroll(page);
-  await page.getByRole('tab', { name: '摸底', exact: true }).click(); await page.getByRole('button', { name: '开始课前诊断', exact: true }).click();
-  await expect(page).toHaveURL(/\/student\/assessment\?.*session=/);
-  const baselineId = new URL(page.url()).searchParams.get('session')!;
+  const dialog = page.getByRole('dialog', { name: '课程评测与报告' });
+  await page.getByRole('tab', { name: '摸底', exact: true }).click();
+  const baselineUrl = page.url();
+  const [started] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/api/chemistry/checkpoints/start')),
+    page.getByRole('button', { name: '开始课前诊断', exact: true }).click(),
+  ]);
+  await expect(dialog).toBeVisible(); await expect(page).toHaveURL(baselineUrl);
+  const baselineId = (await started.json()).data.sessionId;
   const baseline = await call('/diagnostics/sessions/' + baselineId); expect(baseline.items.length).toBe(8);
   for (let index = 0; index < baseline.items.length; index++) {
     await page.getByRole('radio').first().check();
@@ -105,11 +111,16 @@ test('chemistry: course assessments unlock independent checks and preserve first
   }
   await expect(page.getByRole('heading', { name: '从知识点看清下一步。', exact: true })).toBeVisible();
   const original = await call('/diagnostics/sessions/' + baselineId + '/report'); expect(original.answeredCount).toBe(8);
-  await page.goto(library); await open(page); await page.getByRole('tab', { name: '验证', exact: true }).click();
+  await dialog.getByRole('button', { name: '返回课程' }).click();
+  await page.getByRole('tab', { name: '验证', exact: true }).click();
   await expect(page.locator('[data-checkpoint="u1:unit"]').getByRole('button')).toBeEnabled();
-  await page.locator('[data-checkpoint="u1:unit"]').getByRole('button').click();
-  await expect(page).toHaveURL(/\/student\/assessment\?.*session=/);
-  const independentId = new URL(page.url()).searchParams.get('session')!;
+  const validationUrl = page.url();
+  const [opened] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/api/chemistry/checkpoints/start')),
+    page.locator('[data-checkpoint="u1:unit"]').getByRole('button').click(),
+  ]);
+  await expect(dialog).toBeVisible(); await expect(page).toHaveURL(validationUrl);
+  const independentId = (await opened.json()).data.sessionId;
   const independent = await call('/diagnostics/sessions/' + independentId), exposed = new Set(baseline.items.map((item: any) => item.questionId));
   expect(independent.items.every((item: any) => !exposed.has(item.questionId))).toBe(true);
   await page.goto(library); await open(page); await page.getByRole('tab', { name: '验证', exact: true }).click(); await page.reload();

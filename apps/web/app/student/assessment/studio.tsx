@@ -34,6 +34,7 @@ import { learningContextIssue, readLearningContext } from '../../../lib/learning
 import { ControlledContrastPlanner } from '../../../components/controlled-contrast-planner';
 import { requestControlledCopyExit } from '../../../components/controlled-copy-exit';
 import { readTeachingPracticeLocation, teachingPracticeCourseHref } from '../../../lib/teaching-practice-navigation';
+import { WorkspaceDialog } from '../../studio/workspace-dialog';
 
 type Child = { id: string; nickname: string; grade: number };
 type Session = { id: string; status: 'in_progress' | 'paused' | 'completed' | 'aborted'; subject: Subject; scopeSnapshot: LearningScope;
@@ -53,13 +54,22 @@ const request = <T,>(path: string, body?: unknown, method = 'POST') => apiReques
 const previewStorageKey = (studentId: string, subject: string, origin?: TextbookTeachingPracticeOrigin, actorId?: string) => origin
   ? JSON.stringify(['study-teaching-blueprint-v1', actorId, studentId, subject, origin]) : `study-blueprint:${studentId}:${subject}`;
 
-export function AssessmentStudio({ reportOnly = false }: { reportOnly?: boolean } = {}) {
+export type AssessmentTarget = { session: string } | { blueprint: string } | { review: string };
+type EmbeddedAssessment = { studentId: string; subject: Subject; target: AssessmentTarget; onClose: () => void };
+
+export function AssessmentStudio({ reportOnly = false, embedded }: { reportOnly?: boolean; embedded?: EmbeddedAssessment } = {}) {
   const identity=useSessionUser();
-  return <AssessmentWorkspace key={identity?identity.id+':'+identity.role:identity===undefined?'checking':'anonymous'} identity={identity} reportOnly={reportOnly} />;
+  return <AssessmentWorkspace key={identity?identity.id+':'+identity.role:identity===undefined?'checking':'anonymous'}
+    identity={identity} reportOnly={reportOnly} embedded={embedded} />;
 }
-function AssessmentWorkspace({identity,reportOnly}:{identity:ReturnType<typeof useSessionUser>;reportOnly:boolean}) {
+function AssessmentWorkspace({identity,reportOnly,embedded}:{
+  identity:ReturnType<typeof useSessionUser>;reportOnly:boolean;embedded?:EmbeddedAssessment;
+}) {
   const router = useRouter();
-  const [returnReport] = React.useState(() => { const id = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('returnReport'); return id && id.length <= 180 ? id : ''; });
+  const [returnReport] = React.useState(() => {
+    const id = embedded || typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('returnReport');
+    return id && id.length <= 180 ? id : '';
+  });
   const [teachingLocation, setTeachingLocation] = React.useState<ReturnType<typeof readTeachingPracticeLocation> | null>(null);
   const studentMode = identity?.role === 'student';
   const [confirmedScope, setConfirmedScope] = React.useState<LearningScope | null>(null);
@@ -103,10 +113,27 @@ function AssessmentWorkspace({identity,reportOnly}:{identity:ReturnType<typeof u
     session?.blueprint?.groups.find(group => group.itemIds.includes(current?.id ?? ''))?.title ?? `第 ${Math.floor((session?.answeredCount ?? 0) / 4) + 1} 小组`;
   const child = children.find((item) => item.id === studentId);
   const subjectName = subjects.find(([key]) => key === subject)?.[1];
-  React.useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [screen, current?.id]);
+  const assessmentScroll = React.useRef<HTMLElement>(null);
+  React.useEffect(() => {
+    if (embedded) assessmentScroll.current?.scrollTo({ top: 0, behavior: 'instant' });
+    else window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [Boolean(embedded), screen, current?.id]);
 
-  function reportAccessLost() { window.location.replace('/learn?subject=' + encodeURIComponent(report?.subject ?? subject)); }
+  function replaceAssessmentSearch(params: URLSearchParams) {
+    if (!embedded) window.history.replaceState({}, '', '?' + params.toString());
+  }
+  function reportAccessLost() {
+    if (embedded) embedded.onClose();
+    else window.location.replace('/learn?subject=' + encodeURIComponent(report?.subject ?? subject));
+  }
+  function closeAssessment() {
+    if (!embedded || busy) return;
+    requestControlledCopyExit(() => { void execute(async () => {
+      if (!answerReady || await draft.prepareToLeave()) embedded.onClose();
+    }); });
+  }
   function visitPlan(value: GuidancePlanView) {
+    if (embedded) { setPlan(value); setScreen('plan'); return; }
     router.push('/studio/tasks?' + new URLSearchParams({ studentId: value.studentId, subject: value.subject, view: 'plan', planId: value.id, returnReport: report?.sessionId ?? value.baselineSessionId }));
   }
   function reportLocation(id: string, selectedStudent = studentId, selectedSubject = subject) {
@@ -122,24 +149,29 @@ function AssessmentWorkspace({identity,reportOnly}:{identity:ReturnType<typeof u
     finally { setBusy(false); }
   }
   async function openSession(next: Session, recover = true, requestedItemId: string | null = null) {
+    if (embedded && (next.scopeSnapshot.studentId !== embedded.studentId || next.subject !== embedded.subject)) {
+      throw new Error('评测与课程的学习档案或学科不一致。');
+    }
     const generation = ++sessionReadGeneration.current;
     if (recover && !reportOnly) await recoverPendingAnswerSubmission('diagnostic', next.id);
     if (generation !== sessionReadGeneration.current) return;
     next = await request<Session>(`/diagnostics/sessions/${next.id}`);
     if (generation !== sessionReadGeneration.current) return;
     if (reportOnly && !['completed', 'aborted'].includes(next.status)) throw new Error('这组测评尚未形成报告，请从知识诊断继续原作答。');
-    if (!reportOnly && ['completed', 'aborted'].includes(next.status)) { router.replace(reportLocation(next.id, next.scopeSnapshot.studentId, next.subject)); return; }
+    if (!embedded && !reportOnly && ['completed', 'aborted'].includes(next.status)) { router.replace(reportLocation(next.id, next.scopeSnapshot.studentId, next.subject)); return; }
     if (!reportOnly && window.location.pathname === '/studio/tasks') { const params = new URLSearchParams({ studentId: next.scopeSnapshot.studentId, subject: next.subject, session: next.id });if (returnReport) params.set('returnReport', returnReport);router.push('/studio/assessment?' + params);return; }
     if (!recover) draft.confirmed();
     setStudentId(next.scopeSnapshot.studentId); setSubject(next.subject); setGrade(next.scopeSnapshot.grade); setTerm(next.scopeSnapshot.term);
     draft.reset(); setAnswerReadRevision(value => value + 1); setSession(next); setReport(null); setPayload(null); setHint(''); setBlueprint(null); setEndOpen(false); setLocatedItem(null);
     setSessions(rows => [next, ...rows.filter(row => row.id !== next.id)].sort((a, b) => b.startedAt.localeCompare(a.startedAt)));
-    try { sessionStorage.removeItem(previewStorageKey(next.scopeSnapshot.studentId, next.subject, next.teachingOrigin, identity?.id)); } catch { /* Storage is optional; the server remains authoritative. */ }
+    try {
+      if (!embedded) sessionStorage.removeItem(previewStorageKey(next.scopeSnapshot.studentId, next.subject, next.teachingOrigin, identity?.id));
+    } catch { /* Storage is optional; the server remains authoritative. */ }
     const location = new URLSearchParams({ studentId: next.scopeSnapshot.studentId, subject: next.subject, session: next.id });
     if (returnReport) location.set('returnReport', returnReport);
     const previous = new URLSearchParams(window.location.search), reportAtom = previous.get('reportAtom');
     if (['completed', 'aborted'].includes(next.status) && previous.get('session') === next.id && reportAtom && reportAtom.length <= 180) location.set('reportAtom', reportAtom);
-    window.history.replaceState({}, '', '?' + location.toString());
+    replaceAssessmentSearch(location);
     if (['completed', 'aborted'].includes(next.status)) { const savedReport = await request<DiagnosticReport>(`/diagnostics/sessions/${next.id}/report`); if (generation !== sessionReadGeneration.current) return; setReport(savedReport); setScreen('report'); }
     else setScreen('assessment');
     if (generation !== sessionReadGeneration.current || !requestedItemId) return;
@@ -153,7 +185,7 @@ function AssessmentWorkspace({identity,reportOnly}:{identity:ReturnType<typeof u
       if (generation !== sessionReadGeneration.current) return;
       setLocatedItem({ id: target.id, payload: original.payload });
     }
-    location.set('item', target.id); window.history.replaceState({}, '', '?' + location.toString());
+    location.set('item', target.id); replaceAssessmentSearch(location);
   }
 
   React.useEffect(() => {
@@ -166,6 +198,25 @@ function AssessmentWorkspace({identity,reportOnly}:{identity:ReturnType<typeof u
     let alive = true;
     (async () => {
       try {
+        if (embedded) {
+          const list = await loadLearners();
+          if (!alive) return;
+          const { studentId, subject, target } = embedded;
+          if (!list.some(child => child.id === studentId)) throw new Error('无法访问课程的学习档案。');
+          setLoggedIn(true); setChildren(list); setStudentId(studentId); setSubject(subject); atomDeepLinkDone.current = true;
+          if ('session' in target) {
+            const restored = await request<Session>(`/diagnostics/sessions/${encodeURIComponent(target.session)}`);
+            if (alive) await openSession(restored);
+          } else if ('blueprint' in target) {
+            const restored = await request<DiagnosticBlueprintView>(`/diagnostics/blueprints/${encodeURIComponent(target.blueprint)}`);
+            if (!alive) return;
+            if (restored.studentId !== studentId || restored.scopeSnapshot.subject !== subject) throw new Error('评测与课程的学习档案或学科不一致。');
+            setBlueprint(restored); setIntent(restored.blueprint.intent); setScreen('preview');
+          } else {
+            await showBlueprint({ studentId, subject, intent: 'retest', includePrerequisites: false, reviewTaskId: target.review }, target.review);
+          }
+          return;
+        }
         const issue=learningContextIssue(window.location.search);if(issue)throw new Error(issue);
         if (identity && readLearningContext(identity.id, window.location.search).audience === 'self') throw new Error('知识诊断与儿童报告需要选择孩子档案，请返回工作台选择学习对象。');
         const list = await loadLearners();
@@ -225,16 +276,16 @@ function AssessmentWorkspace({identity,reportOnly}:{identity:ReturnType<typeof u
         if (scope) { setGrade(scope.grade); setTerm(scope.term); setLearned(scope.learnedAtomIds); setMinutes(scope.minutesPerSession); setTextbookVersion(scope.textbookVersion);
           setProgress({ bookId: scope.textbookVolumeId ?? '', mode: scope.progressMode ?? 'knowledge', lessonIds: scope.selectedLessonIds ?? [] }); }
         else { setLearned([]); setProgress({ bookId: '', mode: 'knowledge', lessonIds: [] }); setGrade(children.find((item) => item.id === studentId)?.grade ?? 3); }
-        const requestedPlan = new URLSearchParams(window.location.search).get('planId');
+        const requestedPlan = embedded ? null : new URLSearchParams(window.location.search).get('planId');
         if (requestedPlan && !plans.some(p => p.id === requestedPlan)) {
           const safe = new URLSearchParams({ studentId, subject }); window.history.replaceState({}, '', '?' + safe.toString());
           setSessions(history); setPlan(null); setRetrospective(null); setScreen('setup'); setError('链接中的指导计划不属于当前孩子，已返回学习进度。'); return;
         }
         setSessions(history); setPlan(plans.find(p => p.id === requestedPlan) ?? plans[0] ?? null); setRetrospective(null);
-        if (new URLSearchParams(window.location.search).get('view') === 'plan' && plans[0]) setScreen('plan');
+        if (!embedded && new URLSearchParams(window.location.search).get('view') === 'plan' && plans[0]) setScreen('plan');
       }).catch((caught) => { if (!alive) return; if (caught instanceof ApiRequestError && [401, 403].includes(caught.status)) { reportAccessLost(); return; } setReportPlanRead({ ownerId: identity?.id ?? '', studentId, subject, phase: 'error' }); setError(caught.message); });
     return () => { alive = false; };
-  }, [studentId, subject, children, planReadRevision, identity?.id]);
+  }, [studentId, subject, children, planReadRevision, identity?.id, Boolean(embedded)]);
 
   React.useEffect(() => {
     let alive = true; setReviews([]);
@@ -324,18 +375,20 @@ function AssessmentWorkspace({identity,reportOnly}:{identity:ReturnType<typeof u
     const signature = JSON.stringify([context, configured]);
     if (previewRequest.current.signature !== signature) previewRequest.current = { signature, key: crypto.randomUUID() };
     const body = { ...configured, requestKey: previewRequest.current.key };
-    try { const key = previewStorageKey(command.studentId, command.subject, command.teachingOrigin, identity?.id), text = JSON.stringify(body); sessionStorage.setItem(key, text);
+    try { if (!embedded) {
+      const key = previewStorageKey(command.studentId, command.subject, command.teachingOrigin, identity?.id), text = JSON.stringify(body); sessionStorage.setItem(key, text);
       if (command.teachingOrigin && sessionStorage.getItem(key) !== text) throw new Error();
-    } catch { if (command.teachingOrigin) throw new Error('本机暂时无法保留这份完整的原检查请求，请保持当前课程入口，恢复浏览器存储后重试。'); }
+    } } catch { if (command.teachingOrigin) throw new Error('本机暂时无法保留这份完整的原检查请求，请保持当前课程入口，恢复浏览器存储后重试。'); }
     const next = await request<DiagnosticBlueprintView>('/diagnostics/blueprints', body);
     const params = new URLSearchParams({ studentId: command.studentId, subject: command.subject, blueprint: next.id });
     if (reportOnly && report) params.set('returnReport', report.sessionId);
     if (returnReport) params.set('returnReport', returnReport);
     if (reportOnly || window.location.pathname === '/studio/tasks') { router.push('/studio/assessment?' + params);return; }
     setBlueprint(next); setScreen('preview');
-    window.history.replaceState({}, '', '?' + params);
+    replaceAssessmentSearch(params);
   }
   async function leaveBlueprint() {
+    if (embedded) { closeAssessment(); return; }
     if (reportOnly || window.location.pathname === '/studio/tasks') { router.push('/studio/assessment?' + new URLSearchParams({ studentId, subject }));return; }
     if (screen === 'assessment' && answerReady && !await draft.prepareToLeave()) return;
     sessionReadGeneration.current++;
@@ -357,7 +410,10 @@ function AssessmentWorkspace({identity,reportOnly}:{identity:ReturnType<typeof u
       const next = await request<Session>(`/diagnostics/sessions/${session.id}/state`, { action, expectedRevision: session.revision,
         requestKey: stateRequest.current.key, reason });
       setSession(next); setEndOpen(false); setSessions(rows => rows.map(row => row.id === next.id ? next : row));
-      if (action === 'abort') router.replace(reportLocation(session.id));
+      if (action === 'abort') {
+        if (embedded) await openSession(next, false);
+        else router.replace(reportLocation(session.id));
+      }
     });
   }
   async function respond(disposition: 'answered' | 'dont_know' | 'skip') {
@@ -375,7 +431,8 @@ function AssessmentWorkspace({identity,reportOnly}:{identity:ReturnType<typeof u
   }
   async function completeSession(id: string) {
     await request<DiagnosticReport>(`/diagnostics/sessions/${id}/complete`, {});
-    router.replace(reportLocation(id));
+    if (embedded && session) await openSession(session, false);
+    else router.replace(reportLocation(id));
   }
   async function verify(hypothesis?: DiagnosticHypothesis, atomId?: string) {
     const originalPlan = screen === 'plan' ? plan : null;
@@ -405,8 +462,9 @@ function AssessmentWorkspace({identity,reportOnly}:{identity:ReturnType<typeof u
 
   const paperReviewOrigin = blueprint?.paperReviewOrigin ?? session?.paperReviewOrigin;
   if (reportOnly && !report) return <main className="learning-studio"><StudyNav current="reports" context={{ studentId: studentId || undefined, subject }} /><section className="workspace-page"><h1>原测评报告</h1>{loading ? <p role="status">正在读取原会话和报告…</p> : <p role={error ? 'alert' : 'status'}>{error || '还没有可读取的报告。'}</p>}<Link className="workspace-button" href={'/studio/reports?' + new URLSearchParams({ studentId, subject })}>返回报告列表</Link></section></main>;
-  return <main className="learning-studio">
-    <StudyNav current={reportOnly || screen === 'report' ? 'reports' : screen === 'plan' ? 'today' : 'assessment'} context={{ studentId: studentId || undefined, subject }} />
+  const content = <>
+    {!embedded && <StudyNav current={reportOnly || screen === 'report' ? 'reports' : screen === 'plan' ? 'today' : 'assessment'}
+      context={{ studentId: studentId || undefined, subject }} />}
     <div className="studio-layout"><header className="workspace-page-heading"><h1>{screen==='report'?'学习报告':screen==='plan'?'指导计划':'知识诊断'}</h1></header>
       {(session?.teachingOrigin||blueprint?.teachingOrigin||teachingLocation?.kind==='teaching')&&<div className="workspace-page-controls"><Link className="workspace-button" href={teachingPracticeCourseHref((session?.teachingOrigin??blueprint?.teachingOrigin??(teachingLocation?.kind==='teaching'?teachingLocation.origin:undefined))!,studentId,subject)}>返回原课程</Link></div>}
       {(reportOnly || returnReport) && <div className="workspace-page-controls">{reportOnly && <Link className="workspace-button" href={'/studio/reports?' + new URLSearchParams({ studentId, subject })}>返回报告列表</Link>}{returnReport && <Link className="workspace-button" href={reportLocation(returnReport)}>返回来源报告</Link>}</div>}
@@ -422,7 +480,7 @@ function AssessmentWorkspace({identity,reportOnly}:{identity:ReturnType<typeof u
         {teachingLocation?.kind==='teaching'&&screen==='setup'&&confirmedScope&&<section className="studio-card" aria-label="原课时独立检查"><h2>本课独立检查</h2><p>先核对原课全部目标、准确教学版本与本次题组；其余内容继续保留待核查。</p><button className="studio-primary" disabled={busy||loading} onClick={()=>void execute(()=>showBlueprint({studentId:confirmedScope.studentId,subject:confirmedScope.subject,intent:'unit',maxItems:20,includePrerequisites:false,adaptive:false,teachingOrigin:teachingLocation.origin},confirmedScope.id))}>重新核对本课题组</button></section>}
         {paperReviewOrigin && <section className="studio-card" aria-label="独立新题的原卷来源"><p>这组新题用于独立核对已学知识。原题再练、自我反思与本组证据分别保留。</p><a className="studio-secondary" href={'/library/practice/review?' + new URLSearchParams({ session: paperReviewOrigin.sessionId, item: paperReviewOrigin.itemId })}>返回原首答与反思 ↗</a></section>}
         {loading ? <div className="studio-empty">正在取回你的学习记录…</div> : !loggedIn ? <div className="studio-empty"><h2>从孩子的学习档案开始</h2><p>登录后即可保存进度、评测与指导计划。</p><LoginLink className="studio-primary">登录或创建家长账号</LoginLink></div> : <>
-          {screen === 'setup' && <>
+          {screen === 'setup' && !embedded && <>
             <div className="studio-section-head"><span className="studio-eyebrow">01 / 学习起点</span><h2>先告诉我们，学到哪里了。</h2><p>只测已学内容。还没有测到的知识点，会保留为未知。</p></div>
             <div className="studio-config">
               {children.length > 0 ? <label>孩子<select value={studentId} onChange={(event) => { const next=event.target.value;requestControlledCopyExit(()=>{setStudentId(next);setSession(null);setReport(null);}); }}>
@@ -460,7 +518,11 @@ function AssessmentWorkspace({identity,reportOnly}:{identity:ReturnType<typeof u
             <span className="studio-eyebrow">原题回看</span><h2>已定位到当时讨论的题目。</h2>
             <p>这里显示原评测冻结的题面。首次作答保持原记录，回看不会重新提交或改变当前核查顺序。</p>
             <QuestionFaceView payload={locatedItem.payload} stem="原评测题目" />
-            <button className="studio-secondary" onClick={() => { setLocatedItem(null); const params = new URLSearchParams(window.location.search); params.delete('item'); params.set('studentId', studentId); params.set('subject', session.subject); params.set('session', session.id); window.history.replaceState({}, '', '?' + params.toString()); }}>{['completed', 'aborted'].includes(session.status) ? '回到本组报告与原作答' : '回到当前核查进度'}</button>
+            <button className="studio-secondary" onClick={() => {
+              setLocatedItem(null);
+              const params = new URLSearchParams(window.location.search); params.delete('item'); params.set('studentId', studentId);
+              params.set('subject', session.subject); params.set('session', session.id); replaceAssessmentSearch(params);
+            }}>{['completed', 'aborted'].includes(session.status) ? '回到本组报告与原作答' : '回到当前核查进度'}</button>
           </section>}
           {!locatedItem && screen === 'assessment' && session && <>
             {session.teachingOrigin&&!studentMode&&<p className="studio-notice" role="status">本课独立检查请由孩子使用自己的学习码作答。家长可以查看进度、暂停，或保留已答记录后结束本组。</p>}{session.controlled&&<p className="studio-notice" role="status">{session.controlled.notice}{!studentMode&&' 请孩子使用自己的学习码继续；家长可查看进度、暂停或保留已答记录后结束本组。'}</p>}
@@ -522,11 +584,18 @@ function AssessmentWorkspace({identity,reportOnly}:{identity:ReturnType<typeof u
         </>}
       </section>
     </div>
-    {loggedIn && studentId && !(screen === 'assessment' && session?.status === 'paused') && <AssistantWidget userRole={locatedItem || screen === 'assessment' || studentMode ? 'student' : 'parent'} studentId={studentId} subject={subject}
+    {!embedded && loggedIn && studentId && !(screen === 'assessment' && session?.status === 'paused') && <AssistantWidget userRole={locatedItem || screen === 'assessment' || studentMode ? 'student' : 'parent'} studentId={studentId} subject={subject}
       pageContext={locatedItem || screen === 'assessment' ? 'assessment' : 'review'}
       contextRefType={locatedItem || screen === 'assessment' && current || screen === 'report' ? 'diagnostic' : screen === 'plan' && plan ? 'plan' : null}
       contextRefId={locatedItem || screen === 'assessment' && current || screen === 'report' ? session?.id : screen === 'plan' ? plan?.id : null}
       contextItemId={locatedItem?.id ?? (screen === 'assessment' ? current?.id : null)}
       title="学习观察助教" subtitle={screen === 'assessment' ? '提示会与独立作答分开记录' : '从具体证据，看清下一步'} />}
-  </main>;
+  </>;
+  if (!embedded) return <main className="learning-studio">{content}</main>;
+  return <WorkspaceDialog busy={busy} onClose={closeAssessment}>
+    <section className="learning-studio course-assessment-dialog" role="dialog" aria-modal="true" aria-label="课程评测与报告" ref={assessmentScroll}>
+      <header className="course-assessment-toolbar"><button type="button" className="studio-secondary" onClick={closeAssessment} disabled={busy}>返回课程</button></header>
+      {content}
+    </section>
+  </WorkspaceDialog>;
 }

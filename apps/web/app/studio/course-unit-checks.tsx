@@ -1,9 +1,9 @@
 'use client';
 import * as React from 'react';
-import Link from 'next/link';
 import type { DiagnosticBlueprintView, StudioCourse, StudioUnit } from '@study-agent/contracts';
 import { apiRequest } from '../../lib/api';
 import { sharedRequest } from '../../lib/shared-resource';
+import { CourseAssessmentLink, useCourseAssessment } from './course-assessment';
 import './course-assessments.css';
 
 /**
@@ -26,6 +26,8 @@ export function unitTargetAtomIds(unit: StudioUnit) {
 
 export function CourseUnitCheck({ course, unit, kind }: { course: StudioCourse; unit: StudioUnit; kind: keyof typeof checks }) {
   const check = checks[kind], targets = unitTargetAtomIds(unit), context = { studentId: course.studentId, subject: course.subject };
+  const assessment = useCourseAssessment();
+  const assessmentRevision = assessment?.revision;
   const [sessions, setSessions] = React.useState<SessionRow[] | null>(null), [error, setError] = React.useState(''), [busy, setBusy] = React.useState(false);
   // One preview per click sequence: a lost response is replayed with the same key instead of creating another blueprint.
   const requestKey = React.useRef('');
@@ -35,7 +37,7 @@ export function CourseUnitCheck({ course, unit, kind }: { course: StudioCourse; 
       .then(rows => { if (!controller.signal.aborted) setSessions(rows); })
       .catch(caught => { if (!controller.signal.aborted) setError((caught as Error).message); });
     return () => controller.abort();
-  }, [course.studentId, course.subject]);
+  }, [course.studentId, course.subject, assessmentRevision]);
   if (!targets.length) return null;
   const covers = (row: SessionRow) => (row.coverage ?? []).some(item => targets.includes(item.atomId));
   const latest = sessions?.filter(row => row.intent === check.intent && covers(row)).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
@@ -49,14 +51,20 @@ export function CourseUnitCheck({ course, unit, kind }: { course: StudioCourse; 
       const view = await apiRequest<DiagnosticBlueprintView>('/diagnostics/blueprints', { method: 'POST', body: JSON.stringify({
         ...context, intent: check.intent, targetAtomIds: targets, maxItems: Math.min(30, Math.max(4, targets.length * 2)), includePrerequisites: false,
         requestKey: requestKey.current }) });
-      window.location.assign('/studio/assessment?' + new URLSearchParams({ ...context, blueprint: view.id }));
-    } catch (caught) { setError((caught as Error).message); setBusy(false); }
+      requestKey.current = '';
+      if (assessment) assessment.open({ blueprint: view.id });
+      else window.location.assign('/studio/assessment?' + new URLSearchParams({ ...context, blueprint: view.id }));
+    } catch (caught) { setError((caught as Error).message); }
+    finally { setBusy(false); }
   }
   let action: React.ReactNode;
   if (!sessions) action = !error && <p role="status">正在读取本单元记录…</p>;
   else if (latest && latest.status !== 'aborted') {
     const completed = latest.status === 'completed';
-    action = <Link className="cl-course-action" href={(completed ? '/studio/reports?' : '/studio/assessment?') + new URLSearchParams({ ...context, session: latest.id })}>{completed ? '查看报告' : '继续作答'}</Link>;
+    const href = (completed ? '/studio/reports?' : '/studio/assessment?') + new URLSearchParams({ ...context, session: latest.id });
+    action = <CourseAssessmentLink className="cl-course-action" href={href} target={{ session: latest.id }}>
+      {completed ? '查看报告' : '继续作答'}
+    </CourseAssessmentLink>;
   } else action = <button className="cl-course-action" disabled={busy || waiting} onClick={() => void prepare()}>{busy ? '正在准备…' : check.action}</button>;
   return <article className="cl-course-check" aria-label={check.title} data-unit-check={kind}>
     <div><small>{statusNames[latest?.status ?? 'not_started']}</small><h3>{check.title}</h3><p>{targets.length} 个目标 · {check.note}</p></div>

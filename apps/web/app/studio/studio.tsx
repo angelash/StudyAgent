@@ -27,6 +27,7 @@ import { copyAssistantContext, assistantNavigationKeys, courseAssistantHref } fr
 import { ChemistryEnrollment, ChemistryCheckpoints, ChemistryReferences } from './chemistry-course-tools';
 import { CourseBaselinePanel, CourseVerificationPanel } from './course-loop-panels';
 import { CourseUnitCheck } from './course-unit-checks';
+import { CourseAssessmentProvider } from './course-assessment';
 import { clearLearningContext, learningContextIssue, readLearningContext, saveLearningContext } from '../../lib/learning-context';
 import { workspaceHref } from '../../lib/workspace-navigation';
 import { WorkspaceNextAction } from '../../components/workspace-next-action';
@@ -226,7 +227,8 @@ function CourseView({course,back,chemistry,onCourseChanged,versionControls,archi
   const unit=course.units.find(item=>item.id===unitId)??course.units[0];
   const chemistryUnit = chemistry?.units[course.units.indexOf(unit)];
   // Chemistry keeps its own checkpoints; other confirmed textbook courses get the same per-unit baseline and independent check.
-  const unitCheck=(kind:'baseline'|'unit')=>!chemistry&&!archived&&unit&&course.status!=='draft'?<CourseUnitCheck course={course} unit={unit} kind={kind}/>:null;
+  const unitCheck = (kind: 'baseline' | 'unit') => !chemistry && !archived && unit && course.status !== 'draft'
+    ? <CourseUnitCheck key={unit.id + ':' + kind} course={course} unit={unit} kind={kind} /> : null;
   const needsEnrollment = Boolean(chemistry && !chemistry.courseId);
   const materialsHref='/studio?'+new URLSearchParams({view:'materials',student:course.studentId,subject:course.subject});
   const viewed=new Set(course.learningProgress?.viewedLessonIds??[]),started=new Set(course.learningProgress?.startedLessonIds??[]);
@@ -235,7 +237,8 @@ function CourseView({course,back,chemistry,onCourseChanged,versionControls,archi
   function activityLink(lesson:StudioCourse['units'][number]['lessons'][number],label:React.ReactNode,className?:string,key?:string) {
     return needsEnrollment ? <span className="cl-activity-unavailable" key={key}>添加课程后开放</span> : <Link key={key} className={className} href={href(lesson)}>{label}</Link>;
   }
-  return <div className="ws-student-course cl-course-layout"><aside className="cl-course-sidebar"><button className="cl-exit-course" onClick={back}>× <span>退出课程</span></button>
+  return <CourseAssessmentProvider course={course} onChanged={chemistry ? onCourseChanged : undefined}>
+    <div className="ws-student-course cl-course-layout"><aside className="cl-course-sidebar"><button className="cl-exit-course" onClick={back}>× <span>退出课程</span></button>
     <CourseCover/><div className="cl-curator"><span>S</span><div><small>策划自</small><b>StudyAgent Learning Studio</b></div></div><h1>{course.title}</h1><p>{course.description}</p><details><summary>显示更多</summary><p>{course.objective}</p><p>{course.textbookVersion} · {course.grade}年级</p></details>
     {versionControls}
     <div className="cl-panel-label">面板</div><div className="cl-course-tabs" role="tablist" aria-label="课程面板">{coursePanels.map(value=><button role="tab" key={value} aria-selected={tab===value} onClick={()=>select(unitId,value)}>{coursePanelNames[value]}</button>)}</div>
@@ -254,5 +257,5 @@ function CourseView({course,back,chemistry,onCourseChanged,versionControls,archi
         return <div className="cl-micro" key={lesson.id}><span>{lesson.title}</span>{tab==='practices'?activityLink(lesson,'独立验证 →','cl-practice'):<>{activityLink(lesson,started.has(lesson.id)?'▶ 继续学习':'▶ 学习','cl-learn')}{practice&&!needsEnrollment&&activityLink(practice,'练习','cl-practice')}</>}<i className="cl-ring" data-state={viewed.has(lesson.id)?'viewed':started.has(lesson.id)?'started':'new'}/></div>;
       })}</div></article>{unit?.lessons.filter(item=>item.kind==='project').map(item=><article className="cl-lecture" key={item.id}><span className="cl-timeline-icon">▣</span><h3>{item.title}</h3><p>{item.objective}</p>{activityLink(item,<>打开项目 →</>,'ws-open-activity')}</article>)}</div>{chemistry&&chemistryUnit?<ChemistryCheckpoints catalog={chemistry} unitId={chemistryUnit.id} kind="unit"/>:unitCheck('unit')}</>}
     <p className="ws-evidence-footnote">阅读进度只表示讲解已读。知识掌握由独立题目、迁移和延迟复测核查。</p>
-  </section></div>;
+  </section></div></CourseAssessmentProvider>;
 }

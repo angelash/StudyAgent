@@ -3,6 +3,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import type { ChemistryCatalog, ChemistryCheckpoint } from '@study-agent/contracts';
 import { apiRequest } from '../../lib/api';
+import { CourseAssessmentLink, useCourseAssessment } from './course-assessment';
 import './course-assessments.css';
 
 const statusNames: Record<ChemistryCheckpoint['status'], string> = {
@@ -37,6 +38,7 @@ export function ChemistryEnrollment({ catalog, onChanged }: { catalog: Chemistry
 }
 
 function Checkpoint({ catalog, check }: { catalog: ChemistryCatalog; check: ChemistryCheckpoint }) {
+  const assessment = useCourseAssessment();
   const [busy, setBusy] = React.useState(false), [error, setError] = React.useState('');
   const requestKey = React.useRef('');
   const href = (session: string) => '/student/assessment?' + new URLSearchParams({ studentId: catalog.studentId!, subject: 'chemistry', session });
@@ -45,16 +47,21 @@ function Checkpoint({ catalog, check }: { catalog: ChemistryCatalog; check: Chem
     setBusy(true); setError('');
     try {
       requestKey.current ||= crypto.randomUUID();
-      const result = await apiRequest<{ href: string }>('/chemistry/checkpoints/start', { method: 'POST', body: JSON.stringify({
+      const result = await apiRequest<{ href: string; sessionId: string }>('/chemistry/checkpoints/start', { method: 'POST', body: JSON.stringify({
         studentId: catalog.studentId, version: catalog.version, checkpointId: check.id, requestKey: requestKey.current
       }) });
-      window.location.assign(result.href);
-    } catch (caught) { setError(errorText(caught)); setBusy(false); }
+      requestKey.current = '';
+      if (assessment) assessment.open({ session: result.sessionId });
+      else window.location.assign(result.href);
+    } catch (caught) { setError(errorText(caught)); }
+    finally { setBusy(false); }
   }
   return <article className="cl-course-check" data-checkpoint={check.id}>
     <div><small>{statusNames[check.status]}</small><h3>{check.title}</h3><p>{check.targetAtomIds.length} 个目标 · 最多 {check.itemLimit} 题 · 约 {check.minutes} 分钟</p></div>
     {check.lastSessionId && check.status !== 'aborted'
-      ? <Link className="cl-course-action" href={href(check.lastSessionId)}>{check.status === 'completed' ? '查看报告与补练' : '继续作答'}</Link>
+      ? <CourseAssessmentLink className="cl-course-action" href={href(check.lastSessionId)} target={{ session: check.lastSessionId }}>
+        {check.status === 'completed' ? '查看报告与补练' : '继续作答'}
+      </CourseAssessmentLink>
       : <button className="cl-course-action" disabled={busy || !check.ready} onClick={() => void start()}>{busy ? '正在准备…' : check.kind === 'baseline' ? '开始课前诊断' : '开始独立考核'}</button>}
     {check.reason && <p className="cl-check-reason">{check.reason}</p>}{error && <p role="alert">{error}</p>}
   </article>;

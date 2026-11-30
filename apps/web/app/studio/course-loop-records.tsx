@@ -4,11 +4,12 @@ import Link from 'next/link';
 import type { ReviewTask, StudioCourse } from '@study-agent/contracts';
 import { sharedRequest } from '../../lib/shared-resource';
 import { workspaceHref } from '../../lib/workspace-navigation';
+import { CourseAssessmentLink, useCourseAssessment } from './course-assessment';
 
 /**
  * 232 §4.2 step two: the 摸底 and 验证 tabs list this course's own assessment sessions and retests inline, instead of
  * only linking away. "This course" means the session covered at least one of the course's knowledge points.
- * Read-only: starting or answering still happens in the existing assessment page.
+ * Each record opens the assessment or report in the course.
  */
 type SessionRow = { id: string; intent: string; status: 'in_progress' | 'paused' | 'completed' | 'aborted'; startedAt: string;
   completedAt: string | null; answeredCount?: number; totalCount?: number; coverage?: Array<{ atomId: string }>; blueprint?: { verification?: unknown } | null };
@@ -19,6 +20,7 @@ const statusNames: Record<SessionRow['status'], string> = { in_progress: '作答
 const reviewNames: Record<ReviewTask['status'], string> = { pending: '待复测', in_progress: '复测中', completed: '已复测' };
 
 function useCourseRecords(course: StudioCourse) {
+  const assessmentRevision = useCourseAssessment()?.revision;
   const [sessions, setSessions] = React.useState<SessionRow[] | null>(null), [reviews, setReviews] = React.useState<ReviewTask[] | null>(null);
   const [error, setError] = React.useState('');
   React.useEffect(() => {
@@ -34,7 +36,7 @@ function useCourseRecords(course: StudioCourse) {
       setReviews(reviewRows.filter(row => focus.has(row.atomId)));
     }).catch(caught => { if (!controller.signal.aborted) setError((caught as Error).message); });
     return () => controller.abort();
-  }, [course.id, course.studentId, course.subject, course.focusAtomIds.join(',')]);
+  }, [course.id, course.studentId, course.subject, course.focusAtomIds.join(','), assessmentRevision]);
   return { sessions, reviews, error };
 }
 
@@ -48,7 +50,9 @@ function SessionList({ course, rows }: { course: StudioCourse; rows: SessionRow[
   return <ol className="cl-loop-records">{rows.slice(0, 8).map(row => <li key={row.id}>
     <span>{intentName(row)}</span><b>{statusNames[row.status]}</b>
     <small>{new Date(row.completedAt ?? row.startedAt).toLocaleDateString('zh-CN')}{row.totalCount ? ` · ${row.answeredCount ?? 0}/${row.totalCount} 题` : ''}</small>
-    <Link href={sessionHref(course, row)}>{row.status === 'completed' || row.status === 'aborted' ? '查看报告' : '继续作答'} →</Link>
+    <CourseAssessmentLink target={{ session: row.id }} href={sessionHref(course, row)}>
+      {row.status === 'completed' || row.status === 'aborted' ? '查看报告' : '继续作答'} →
+    </CourseAssessmentLink>
   </li>)}</ol>;
 }
 
@@ -71,10 +75,20 @@ export function CourseVerificationRecords({ course }: { course: StudioCourse }) 
         <ol className="cl-loop-records">{upcoming.slice(0, 8).map(row => <li key={row.id}>
           <span>{row.intervalDays} 天复测</span><b>{Date.parse(row.dueAt) <= now ? '已到期' : reviewNames[row.status]}</b>
           <small>{new Date(row.dueAt).toLocaleDateString('zh-CN')}</small>
-          <Link href={workspaceHref('tasks', { studentId: course.studentId, subject: course.subject })}>去复测 →</Link>
+          <ReviewEntry course={course} row={row} now={now} />
         </li>)}</ol>}
     </section>
     <section className="cl-loop-section" aria-label="本课核查与复测记录"><h3>核查与复测记录</h3>
       <SessionList course={course} rows={sessions.filter(row => row.intent !== 'baseline')} /></section>
   </>;
+}
+
+function ReviewEntry({ course, row, now }: { course: StudioCourse; row: ReviewTask; now: number }) {
+  const context = { studentId: course.studentId, subject: course.subject };
+  if (row.sessionId) return <CourseAssessmentLink target={{ session: row.sessionId }}
+    href={'/studio/assessment?' + new URLSearchParams({ ...context, session: row.sessionId })}>继续复测 →</CourseAssessmentLink>;
+  const href = workspaceHref('tasks', context);
+  const canStart = row.retentionReadiness?.canStart ?? Date.parse(row.earliestDueAt ?? row.dueAt) <= now;
+  return canStart ? <CourseAssessmentLink target={{ review: row.id }} href={href}>去复测 →</CourseAssessmentLink>
+    : <Link href={href}>查看安排 →</Link>;
 }
