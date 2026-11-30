@@ -1,0 +1,883 @@
+{
+  "format": "studyagent-primary-math-pilot-v1",
+  "purpose": "editorialDraft",
+  "formalMeasurementEligible": false,
+  "textbook": {
+    "sourceBookId": "chinatextbook:primary:math:afb3c40cc1b5951d46a7",
+    "subject": "math",
+    "grade": 4,
+    "term": "upper",
+    "publisher": "人民教育出版社",
+    "edition": "2022年8月第2版",
+    "isbn": "978-7-107-36927-8",
+    "sha256": "ff30d348d60e2c11f456ec9dd70d5cc7f7da20f4f73192cde729b3b4bb94670d",
+    "pages": 126
+  },
+  "courses": [
+    {
+      "unit": "U1",
+      "title": "大数的认识",
+      "lessons": [
+        {
+          "id": "U1-01",
+          "printPages": [
+            2,
+            4
+          ],
+          "pdfPages": [
+            7,
+            9
+          ]
+        },
+        {
+          "id": "U1-02",
+          "printPages": [
+            5,
+            10
+          ],
+          "pdfPages": [
+            10,
+            15
+          ]
+        },
+        {
+          "id": "U1-03",
+          "printPages": [
+            11,
+            12
+          ],
+          "pdfPages": [
+            16,
+            17
+          ]
+        },
+        {
+          "id": "U1-04",
+          "printPages": [
+            13,
+            15
+          ],
+          "pdfPages": [
+            18,
+            20
+          ]
+        },
+        {
+          "id": "U1-05",
+          "printPages": [
+            16,
+            18
+          ],
+          "pdfPages": [
+            21,
+            23
+          ]
+        },
+        {
+          "id": "U1-06",
+          "printPages": [
+            19,
+            22
+          ],
+          "pdfPages": [
+            24,
+            27
+          ]
+        },
+        {
+          "id": "U1-07",
+          "printPages": [
+            23,
+            29
+          ],
+          "pdfPages": [
+            28,
+            34
+          ]
+        },
+        {
+          "id": "U1-08",
+          "printPages": [
+            30,
+            32
+          ],
+          "pdfPages": [
+            35,
+            37
+          ]
+        },
+        {
+          "id": "U1-09",
+          "printPages": [
+            33,
+            33
+          ],
+          "pdfPages": [
+            38,
+            38
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "U2",
+      "title": "公顷和平方千米",
+      "lessons": [
+        {
+          "id": "U2-01",
+          "printPages": [
+            34,
+            34
+          ],
+          "pdfPages": [
+            39,
+            39
+          ]
+        },
+        {
+          "id": "U2-02",
+          "printPages": [
+            35,
+            35
+          ],
+          "pdfPages": [
+            40,
+            40
+          ]
+        },
+        {
+          "id": "U2-03",
+          "printPages": [
+            36,
+            37
+          ],
+          "pdfPages": [
+            41,
+            42
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "U3",
+      "title": "角的度量",
+      "lessons": [
+        {
+          "id": "U3-01",
+          "printPages": [
+            38,
+            39
+          ],
+          "pdfPages": [
+            43,
+            44
+          ]
+        },
+        {
+          "id": "U3-02",
+          "printPages": [
+            40,
+            41
+          ],
+          "pdfPages": [
+            45,
+            46
+          ]
+        },
+        {
+          "id": "U3-03",
+          "printPages": [
+            42,
+            42
+          ],
+          "pdfPages": [
+            47,
+            47
+          ]
+        },
+        {
+          "id": "U3-04",
+          "printPages": [
+            43,
+            43
+          ],
+          "pdfPages": [
+            48,
+            48
+          ]
+        },
+        {
+          "id": "U3-05",
+          "printPages": [
+            44,
+            46
+          ],
+          "pdfPages": [
+            49,
+            51
+          ]
+        }
+      ]
+    }
+  ],
+  "papers": [
+    {
+      "id": "2:I-57634ACFC888444A8236",
+      "label": "suzhou",
+      "title": "2025-2026学年苏州市四年级上第一单元大数的认识考点",
+      "province": "江苏省",
+      "structureStatus": "complete",
+      "indexedItemCount": 30,
+      "indexedAvailableCount": 30,
+      "archiveDetailSha256": "235fdb038e03644459a552b8c47982d0274c73ec31faf62731d14facad250396"
+    },
+    {
+      "id": "2:I-F683BA869D084DB99679",
+      "label": "shanghai",
+      "title": "2026-2027学年上海市四年级大数的认识",
+      "province": "上海市",
+      "structureStatus": "complete",
+      "indexedItemCount": 5,
+      "indexedAvailableCount": 5,
+      "archiveDetailSha256": "e386c60d73527b75cf123dd0285395f8bee3f17a7744d732f496627c815e6657"
+    },
+    {
+      "id": "2:I-4E5A0687C197472B94C1",
+      "label": "changsha",
+      "title": "2025-2026学年长沙市四年级上数学第一单元专练篇·02：大数的改写和近似数",
+      "province": "湖南省",
+      "structureStatus": "partial",
+      "indexedItemCount": 23,
+      "indexedAvailableCount": 22,
+      "archiveDetailSha256": "26565c8578350108d6418bdd70d9daf538cf3838e1a9764a1cc83037b1fba4a2"
+    },
+    {
+      "id": "2:I-D7969BF277124C868212",
+      "label": "fuzhou",
+      "title": "2025-2026学年福州市四年级第一单元大数的认识 1.11亿以上数的改写和求近似数",
+      "province": "福建省",
+      "structureStatus": "complete",
+      "indexedItemCount": 9,
+      "indexedAvailableCount": 9,
+      "archiveDetailSha256": "0143b1a6919362c035a9658d73f4f982625de59555bf8cb5e4635055d9e024ff"
+    },
+    {
+      "id": "2:I-B8335D470DB54F3D970F",
+      "label": "hefei",
+      "title": "2025-2026学年合肥市四年级上U2 公顷和平方千米（配教材 ）",
+      "province": "安徽省",
+      "structureStatus": "complete",
+      "indexedItemCount": 9,
+      "indexedAvailableCount": 9,
+      "archiveDetailSha256": "0665400b31f7336ef3001ed5a16337e7c099ff88c8cdf6ca2b51157732d78755"
+    },
+    {
+      "id": "2:I-18E6DA4F45AB4B0D81CA",
+      "label": "tianjin",
+      "title": "2025-2026学年天津市四年级第三单元 角的度量",
+      "province": "天津市",
+      "structureStatus": "complete",
+      "indexedItemCount": 33,
+      "indexedAvailableCount": 33,
+      "archiveDetailSha256": "29cbe96d914e0c84484fe097fbd7e40461b175cb9da3cebf2a35497d8c7acd1f"
+    },
+    {
+      "id": "2:I-5DFA964F3BB144EEBDA7",
+      "label": "yancheng",
+      "title": "2025-2026学年盐城市四年级课时作业用量角器量角",
+      "province": "江苏省",
+      "structureStatus": "complete",
+      "indexedItemCount": 7,
+      "indexedAvailableCount": 7,
+      "archiveDetailSha256": "9f0610193ea952b0f4603a9545231804d5223b5a738bddf7598352f07a0f6422"
+    }
+  ],
+  "links": [
+    {
+      "paperId": "2:I-57634ACFC888444A8236",
+      "paperItemPosition": 4,
+      "originalLabel": "4、",
+      "questionId": "paper:6eb76827b0f3470e88fbe2aa35fb6a6d",
+      "indexQuestionSha256": "f42d30a025459f852d8d952e9cd2933862a1afafe8d4ac189a237b9ffa49e299",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-01",
+      "status": "practiceCandidate",
+      "intendedUse": "随堂检查",
+      "reason": "区分十万位的位置与十万这个计数单位。"
+    },
+    {
+      "paperId": "2:I-57634ACFC888444A8236",
+      "paperItemPosition": 11,
+      "originalLabel": "11、",
+      "questionId": "paper:9a3ce41edaf542bebe92fe17acd2fcc3",
+      "indexQuestionSha256": "4ef76c18b7c7a607f783fdf6bbc9b459631b86e170002db9c8b732788d95b8a0",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-01",
+      "status": "practiceCandidate",
+      "intendedUse": "练习",
+      "reason": "同一个数字位于不同数位时所表示的值不同。"
+    },
+    {
+      "paperId": "2:I-57634ACFC888444A8236",
+      "paperItemPosition": 15,
+      "originalLabel": "15、",
+      "questionId": "paper:0387d39a0d89429c8388af3d198cf6a4",
+      "indexQuestionSha256": "d1f9879a04f696d3373ce379df26612d24bccdbace52d5a250a8f9096a5f1711",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-01",
+      "status": "practiceCandidate",
+      "intendedUse": "练习",
+      "reason": "把数分解成若干个万和若干个一，匹配现有位值知识点的合成目标。"
+    },
+    {
+      "paperId": "2:I-57634ACFC888444A8236",
+      "paperItemPosition": 21,
+      "originalLabel": "21、",
+      "questionId": "paper:fdf6aae1a5d0464f8f991bad42e14e8c",
+      "indexQuestionSha256": "1e10a27771d284f7dc0715dfeb95c297d56bb49f67b0aa3b337d3aaa2393bf99",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-01",
+      "status": "practiceCandidate",
+      "intendedUse": "变式练习",
+      "reason": "从五位数进到六位数，检查学生是否理解连续进位。"
+    },
+    {
+      "paperId": "2:I-57634ACFC888444A8236",
+      "paperItemPosition": 7,
+      "originalLabel": "7、",
+      "questionId": "paper:2a7dfd5f2bae469e9110a8de6a141bdb",
+      "indexQuestionSha256": "075bee9c29dca16fc587baf08ef17de2a91f6a56b4926c680f50a76605cd63dc",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-05",
+      "status": "practiceCandidate",
+      "intendedUse": "练习",
+      "reason": "识别一万到一亿之间的相邻单位，逐级验证十进一。"
+    },
+    {
+      "paperId": "2:I-57634ACFC888444A8236",
+      "paperItemPosition": 8,
+      "originalLabel": "8、",
+      "questionId": "paper:8abf9a0ebf9641f580cfdd7572ce4726",
+      "indexQuestionSha256": "04124ec7731b5eaddd679badb1412ce9052c792a981302034e4100661684cec6",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-05",
+      "status": "practiceCandidate",
+      "intendedUse": "变式练习",
+      "reason": "用相邻单位的十进关系推导隔位进率。"
+    },
+    {
+      "paperId": "2:I-F683BA869D084DB99679",
+      "paperItemPosition": 2,
+      "originalLabel": "2.",
+      "questionId": "paper:a87c713d7ce94689953c33c2428db32f",
+      "indexQuestionSha256": "c9fc7d12de8174256120df40c7d2068e2358865cbbfc0342d69d685904e16e97",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-06",
+      "status": "practiceCandidate",
+      "intendedUse": "练习",
+      "reason": "用计数单位组成含亿级的数，中间子题可复习万级。"
+    },
+    {
+      "paperId": "2:I-F683BA869D084DB99679",
+      "paperItemPosition": 3,
+      "originalLabel": "3.",
+      "questionId": "paper:835d2bdcabce4449b50dc672e93ff638",
+      "indexQuestionSha256": "a3fe95e3604ae74e3b5432a90cb823a0b1c3bf7fc36c068da32bf8b245e13bb0",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-02",
+      "status": "practiceCandidate",
+      "intendedUse": "练习",
+      "reason": "亿以内的数按级读写，检查中间零和末尾零的处理。"
+    },
+    {
+      "paperId": "2:I-F683BA869D084DB99679",
+      "paperItemPosition": 4,
+      "originalLabel": "4.",
+      "questionId": "paper:70892106b59f4aca95ad0caa5cdcd158",
+      "indexQuestionSha256": "6e0f3ab2d5d907a143c7ae254c56c89d31bcae1032e212a1bc1bbafb22cf3869",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-02",
+      "status": "practiceCandidate",
+      "intendedUse": "变式练习",
+      "reason": "用连续补零来验证数级位置与读法。"
+    },
+    {
+      "paperId": "2:I-F683BA869D084DB99679",
+      "paperItemPosition": 5,
+      "originalLabel": "5.",
+      "questionId": "paper:325f35a58ee945528a1ed64b0d5be4af",
+      "indexQuestionSha256": "dcf7664ba35cd5c48ed4bb049698baf0b4f506fe06c37d428af0d47b43050e9f",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-03",
+      "status": "review",
+      "intendedUse": "分题复核",
+      "reason": "第2小题关联整万改写，第4小题关联比较，整题还混合读写和位值。先标小题并核对背景材料。"
+    },
+    {
+      "paperId": "2:I-4E5A0687C197472B94C1",
+      "paperItemPosition": 4,
+      "originalLabel": "4.",
+      "questionId": "paper:a4c0cd1938d748a99547285fac0ff295",
+      "indexQuestionSha256": "26e1754892bc9f629fd0404b3c4f9298e050c90043a3c99d1f37ff4ce363ee4d",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-04",
+      "status": "practiceCandidate",
+      "intendedUse": "进阶练习",
+      "reason": "已知到万位的近似数，逆向求整数边界。"
+    },
+    {
+      "paperId": "2:I-4E5A0687C197472B94C1",
+      "paperItemPosition": 7,
+      "originalLabel": "7.",
+      "questionId": "paper:1025ddf543ee44a8a95f03dc73d7a05f",
+      "indexQuestionSha256": "2a4ee2095cd5cfdd9688b169f7d970e5ba3d97af80acd3bd61d498c386c4ca9a",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-06",
+      "status": "excluded",
+      "intendedUse": "答案冲突",
+      "reason": "最小十位数唯一，且可改写为10亿，归档答案称无法唯一确定。"
+    },
+    {
+      "paperId": "2:I-4E5A0687C197472B94C1",
+      "paperItemPosition": 11,
+      "originalLabel": null,
+      "questionId": "paper:b3327cbfc34b4df3bb970db42b704204",
+      "indexQuestionSha256": null,
+      "questionAvailableInIndex": false,
+      "imageSha256": [],
+      "lessonId": "U1-04",
+      "status": "excluded",
+      "intendedUse": "缺题",
+      "reason": "卷内结构保留此条目，但本地档案缺少题干和答案。"
+    },
+    {
+      "paperId": "2:I-4E5A0687C197472B94C1",
+      "paperItemPosition": 12,
+      "originalLabel": "11.",
+      "questionId": "paper:735a64130c234a7287115dfa1dd49a4b",
+      "indexQuestionSha256": "6400077973cc793e8f5dbc20774004344768765b9b9812728a78bac219f0d77b",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-04",
+      "status": "excluded",
+      "intendedUse": "答案冲突",
+      "reason": "原题第11题，按千位小于5可得最大填4，归档答案为6。"
+    },
+    {
+      "paperId": "2:I-4E5A0687C197472B94C1",
+      "paperItemPosition": 13,
+      "originalLabel": "12.",
+      "questionId": "paper:1d0262325e8f4e249eca9a3b6ccc7be2",
+      "indexQuestionSha256": "7cf7db4ff6e65917df6e31fa25bcca7e56c5c3a702e1eb0f0a9eaf21a601eb9c",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-04",
+      "status": "practiceCandidate",
+      "intendedUse": "随堂检查",
+      "reason": "原题第12题，给定选项中只有504000四舍五入到万位为50万。"
+    },
+    {
+      "paperId": "2:I-4E5A0687C197472B94C1",
+      "paperItemPosition": 14,
+      "originalLabel": "13.",
+      "questionId": "paper:42f8412cd8f6420eab7b86802e2b5a75",
+      "indexQuestionSha256": "0d1b3385f9c7ffde2e53e9b69dec1b04ade5243ca0077cd29510072bc478a8b0",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-04",
+      "status": "excluded",
+      "intendedUse": "答案冲突",
+      "reason": "原题第13题，原选项中不能填6，归档答案为5。"
+    },
+    {
+      "paperId": "2:I-D7969BF277124C868212",
+      "paperItemPosition": 1,
+      "originalLabel": "1.",
+      "questionId": "paper:9f93a7db09a9493aa918fcb92c0728f1",
+      "indexQuestionSha256": "2c00cc9b510f2e66f06b2be620a5b35948b2dd0ca71aeea1505ff0c402f3d012",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-06",
+      "status": "practiceCandidate",
+      "intendedUse": "进阶练习",
+      "reason": "用亿位四舍五入区间求最大整数。"
+    },
+    {
+      "paperId": "2:I-D7969BF277124C868212",
+      "paperItemPosition": 2,
+      "originalLabel": "2.",
+      "questionId": "paper:e10049c1635f45ccae15e4b47ea16193",
+      "indexQuestionSha256": "1d289323adffaa2b2218cd1422fdf6f3fcdd807aac5a5cb8e8184839753c0047",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-06",
+      "status": "practiceCandidate",
+      "intendedUse": "变式练习",
+      "reason": "按千万位判断原数与近似数的大小有多种可能。"
+    },
+    {
+      "paperId": "2:I-D7969BF277124C868212",
+      "paperItemPosition": 4,
+      "originalLabel": "4.",
+      "questionId": "paper:c65b63fc7d6946beba5d0fccf0b3506b",
+      "indexQuestionSha256": "7a42abaf2ead1ba52fc598b9ff55e63895a6289f906ae03a8a53ee60f342109c",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-06",
+      "status": "excluded",
+      "intendedUse": "答案冲突",
+      "reason": "按归档题面数字除以一亿得到126.9，归档答案填1269亿。"
+    },
+    {
+      "paperId": "2:I-D7969BF277124C868212",
+      "paperItemPosition": 5,
+      "originalLabel": "5.",
+      "questionId": "paper:ab6373a261a84e52868770566635c483",
+      "indexQuestionSha256": "6c2edd8a29e1e9318f1b806ff79ae637e85ab7247a3d25ac5097cdfebdb453d4",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-06",
+      "status": "excluded",
+      "intendedUse": "答案冲突",
+      "reason": "第一式是280亿减15亿，得265亿，归档第一空为513。"
+    },
+    {
+      "paperId": "2:I-D7969BF277124C868212",
+      "paperItemPosition": 7,
+      "originalLabel": "7.",
+      "questionId": "paper:d23ea277016f40a79cbdfbbd70ccdbe8",
+      "indexQuestionSha256": "ab4d0fda04aa036c7bda3e2f2729cdc66f88b6e37632a3f1871ca98695cd995b",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-06",
+      "status": "practiceCandidate",
+      "intendedUse": "练习",
+      "reason": "对六个整数按千万位求到亿位的近似数，覆盖进位情形。"
+    },
+    {
+      "paperId": "2:I-B8335D470DB54F3D970F",
+      "paperItemPosition": 2,
+      "originalLabel": "2、",
+      "questionId": "paper:ac083ede638a42e9b1d9fca9e2c15440",
+      "indexQuestionSha256": "bc0d3feca473b8dfced0af2490c877430af4e1220c15b59c1e9add8d8e5120dc",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U2-01",
+      "status": "practiceCandidate",
+      "intendedUse": "量级练习",
+      "reason": "比较熟悉场地的面积量级，结合标准操场的量级说明最接近1公顷。"
+    },
+    {
+      "paperId": "2:I-B8335D470DB54F3D970F",
+      "paperItemPosition": 3,
+      "originalLabel": "3、",
+      "questionId": "paper:8a27c29227184545aa3ec8df9fae4d06",
+      "indexQuestionSha256": "037d02570b3ba08867a7f55d6049e5a8ca9bdc705acea07a6c40225167c86807",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U2-03",
+      "status": "practiceCandidate",
+      "intendedUse": "练习",
+      "reason": "先把15公顷换成平方米，再用长方形的面积与宽反求长度。"
+    },
+    {
+      "paperId": "2:I-B8335D470DB54F3D970F",
+      "paperItemPosition": 4,
+      "originalLabel": "4、",
+      "questionId": "paper:401b90c05f28484db6e215bdd5770048",
+      "indexQuestionSha256": "afcac28b71488d455ae013ea12dbc6e99031febb4d5432dc60b0ec8dacdd1a91",
+      "questionAvailableInIndex": true,
+      "imageSha256": [
+        "b272ce0b8e68016f985670c75393c36956bc530fcbe544e57364f10e34852fe4"
+      ],
+      "lessonId": "U2-01",
+      "status": "practiceCandidate",
+      "intendedUse": "看图练习",
+      "reason": "原图约有4列2行百米方格面积，估为8公顷。"
+    },
+    {
+      "paperId": "2:I-B8335D470DB54F3D970F",
+      "paperItemPosition": 5,
+      "originalLabel": "5、",
+      "questionId": "paper:2f0aa53ced6546498ee641c488a3d831",
+      "indexQuestionSha256": "68561a33aaa5878c3d58ead03289790f47d6b3304c5cdb96e597f57d4358a6c1",
+      "questionAvailableInIndex": true,
+      "imageSha256": [
+        "585b668dfb1c3e5cc9c48536d35722d524bae7c6a065b5db3fd1095c926a5ae6"
+      ],
+      "lessonId": "U2-03",
+      "status": "practiceCandidate",
+      "intendedUse": "进阶讲练",
+      "reason": "读原图中相同宽度的两行，用同列面积比核算空格面积为16公顷。"
+    },
+    {
+      "paperId": "2:I-B8335D470DB54F3D970F",
+      "paperItemPosition": 6,
+      "originalLabel": "6、",
+      "questionId": "paper:c9267933afe3438fafee9f489219f275",
+      "indexQuestionSha256": "1cee88f58ee717a0db594aa51691cd0fbac6a8e289faac18e3a4c623d141256a",
+      "questionAvailableInIndex": true,
+      "imageSha256": [
+        "1b2867b0bd746b7b454820647268e7b355ab59362903b52d4a9427899346c799"
+      ],
+      "lessonId": "U2-02",
+      "status": "review",
+      "intendedUse": "混合单位读图",
+      "reason": "已找回地图原图，题面未提供比例尺，需复核标识和总面积如何支撑各区选项。"
+    },
+    {
+      "paperId": "2:I-B8335D470DB54F3D970F",
+      "paperItemPosition": 7,
+      "originalLabel": "7、",
+      "questionId": "paper:3bf832773d8145f3827752682ed2af93",
+      "indexQuestionSha256": "56548cd7a78460c5ba094ea53c43c031bc859b5ac413c301175966927c723706",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U2-02",
+      "status": "review",
+      "intendedUse": "选项版式复核",
+      "reason": "换算后一平方千米可种10万棵，原档文本中的选项算式有交错，需先核对原选项版式。"
+    },
+    {
+      "paperId": "2:I-B8335D470DB54F3D970F",
+      "paperItemPosition": 9,
+      "originalLabel": "9、",
+      "questionId": "paper:e2d5b3c458c84a45a5cf477f5d077667",
+      "indexQuestionSha256": "de24416f6b881ca2478b0af116d1ca4ebc16bac023717bb97ef2d7653d87c1df",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U2-03",
+      "status": "practiceCandidate",
+      "intendedUse": "开放练习",
+      "reason": "题面给出公亩定义，可用面积单位换算解释1公顷等于100公亩。"
+    },
+    {
+      "paperId": "2:I-18E6DA4F45AB4B0D81CA",
+      "paperItemPosition": 3,
+      "originalLabel": "3、",
+      "questionId": "paper:6ace5bb9468647afa7bbcb45693141f1",
+      "indexQuestionSha256": "461eb4bd95bda1f24016bf4945ef6fdbd39b66c6c3140fbf38881055b1585367",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U3-01",
+      "status": "practiceCandidate",
+      "intendedUse": "随堂检查",
+      "reason": "线段、射线和直线的端点数量分别为2、1、0。"
+    },
+    {
+      "paperId": "2:I-18E6DA4F45AB4B0D81CA",
+      "paperItemPosition": 4,
+      "originalLabel": "4、",
+      "questionId": "paper:907abdf6dbe946fe898bf3bd10498bb9",
+      "indexQuestionSha256": "6c4b4dd5f080cdda129bbf589c356d2318d975becd992b5c337fea051cebf8e7",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U3-02",
+      "status": "practiceCandidate",
+      "intendedUse": "随堂检查",
+      "reason": "说出角的计量单位及符号。"
+    },
+    {
+      "paperId": "2:I-18E6DA4F45AB4B0D81CA",
+      "paperItemPosition": 6,
+      "originalLabel": "6、",
+      "questionId": "paper:0ae3359c5ba342b4a7c6ed7d324bfc90",
+      "indexQuestionSha256": "f7471711913d8d6fa0a5bbe24e6774ea22a11df67b517e899084fb673262a461",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U3-03",
+      "status": "practiceCandidate",
+      "intendedUse": "练习",
+      "reason": "按度数由大到小排列五个已学类别。"
+    },
+    {
+      "paperId": "2:I-18E6DA4F45AB4B0D81CA",
+      "paperItemPosition": 8,
+      "originalLabel": "8、",
+      "questionId": "paper:98cc68c98bfa493da9154e69f23f1f2d",
+      "indexQuestionSha256": "12e7f840fcd03073a5edaa52828a2fb495f3f1ee697d94e3f3ef36ab25682feb",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U3-03",
+      "status": "practiceCandidate",
+      "intendedUse": "练习",
+      "reason": "用直角的90度反求另一部分。"
+    },
+    {
+      "paperId": "2:I-18E6DA4F45AB4B0D81CA",
+      "paperItemPosition": 13,
+      "originalLabel": "13、",
+      "questionId": "paper:46fedca02f3d4ff4a5b702965d133a33",
+      "indexQuestionSha256": "69f59c345c511a37eafa3983e67a4f976f23d11ec89d7e4a32b56b436dde2223",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U3-03",
+      "status": "practiceCandidate",
+      "intendedUse": "变式练习",
+      "reason": "用90度和180度作边界为89度、178度、85度分类。"
+    },
+    {
+      "paperId": "2:I-18E6DA4F45AB4B0D81CA",
+      "paperItemPosition": 18,
+      "originalLabel": "1、",
+      "questionId": "paper:9f743d27f4d74a239f3b4c3aced7a70a",
+      "indexQuestionSha256": "8dd847ef9df1c01cc35293cb97f6bf86147558adbb89fd6e2d4fff6923109acf",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U3-02",
+      "status": "practiceCandidate",
+      "intendedUse": "错因对比",
+      "reason": "判断角的大小是否随所画射线段的长度变化，原卷为判断题第1题。"
+    },
+    {
+      "paperId": "2:I-18E6DA4F45AB4B0D81CA",
+      "paperItemPosition": 28,
+      "originalLabel": "2、",
+      "questionId": "paper:873db78a3cba406c99f9bb5f8357730c",
+      "indexQuestionSha256": "4d6e886e524d8b9765a8fb07adb0a394fc12384d6cd0fcd0e805f92c72795c99",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U3-05",
+      "status": "practiceCandidate",
+      "intendedUse": "应用练习",
+      "reason": "把图等比例放大，张口和角度保持，原卷为选择题第2题。"
+    },
+    {
+      "paperId": "2:I-18E6DA4F45AB4B0D81CA",
+      "paperItemPosition": 32,
+      "originalLabel": null,
+      "questionId": "paper:743912a4a6dd4f3f85b29f988c384555",
+      "indexQuestionSha256": "b94d40f051cd8f769fa8eaada5f14de7748929325ff5044ce1e356b359af84c1",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U1-04",
+      "status": "review",
+      "intendedUse": "跨单元复核",
+      "reason": "题干实际考大数近似，题目对四舍的边界还需核对口径，不能直接按角的卷名归类。"
+    },
+    {
+      "paperId": "2:I-18E6DA4F45AB4B0D81CA",
+      "paperItemPosition": 33,
+      "originalLabel": null,
+      "questionId": "paper:482b76670ae841a4a472e28b0bcfc5ac",
+      "indexQuestionSha256": "5215d7491e12d3962a022c6dd452b7c813f2985f77cd4b870f95592039b7dfa6",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U3-05",
+      "status": "excluded",
+      "intendedUse": "缺图",
+      "reason": "题面有角的位置关系未给出，条目未找到对应原图，先保留缺图记录。"
+    },
+    {
+      "paperId": "2:I-5DFA964F3BB144EEBDA7",
+      "paperItemPosition": 1,
+      "originalLabel": "1.",
+      "questionId": "paper:8c9d596f1f3b4cb5ab8a200ab7a0ae4f",
+      "indexQuestionSha256": "28720fdc10a3d57dbf68e586e68b43679b162ea66743227cf01902306366f8d0",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U3-02",
+      "status": "practiceCandidate",
+      "intendedUse": "随堂检查",
+      "reason": "检查量角器中心、零刻度线与读数的操作顺序。"
+    },
+    {
+      "paperId": "2:I-5DFA964F3BB144EEBDA7",
+      "paperItemPosition": 2,
+      "originalLabel": "2.",
+      "questionId": "paper:26146e6b7e9a4749a0899c2b5ca8c025",
+      "indexQuestionSha256": "99950cbf1eecad8a796786cae6058b39271eeb3feea2d3ffe7ee1d1224ec22e4",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U3-02",
+      "status": "practiceCandidate",
+      "intendedUse": "练习",
+      "reason": "根据起始零刻度决定内圈或外圈。"
+    },
+    {
+      "paperId": "2:I-5DFA964F3BB144EEBDA7",
+      "paperItemPosition": 3,
+      "originalLabel": "3.",
+      "questionId": "paper:63aeb4828f0b4c86ada755cd6529eaa9",
+      "indexQuestionSha256": "852070648c9ed146d8fe3c85addefb084afd586dffff260bd1d0a940dc09bebd",
+      "questionAvailableInIndex": true,
+      "imageSha256": [
+        "bdd44bc05792865452d3a83a1d42985a44da6f6d3da5d17d83a08e0dab869303"
+      ],
+      "lessonId": "U3-02",
+      "status": "review",
+      "intendedUse": "原图核对",
+      "reason": "实际第二幅图的张口接近直角，与归档75度有明显差异，需要找准确图版。"
+    },
+    {
+      "paperId": "2:I-5DFA964F3BB144EEBDA7",
+      "paperItemPosition": 4,
+      "originalLabel": "4.",
+      "questionId": "paper:f36c48b3fbe7417dbb0daec7306bc534",
+      "indexQuestionSha256": "7c38dafb5f0a200b50685ff87f5c86213e396eb27866a71394fae35927e965c3",
+      "questionAvailableInIndex": true,
+      "imageSha256": [
+        "ff031dd1de9fe2ec6fd503ba3e31fbb3d8159e3ff176f343c9d541057539ffe3"
+      ],
+      "lessonId": "U3-05",
+      "status": "review",
+      "intendedUse": "原图核对",
+      "reason": "有扫描图，第三组涉及三角形三个角，跨单元部分需标小题另审。"
+    },
+    {
+      "paperId": "2:I-5DFA964F3BB144EEBDA7",
+      "paperItemPosition": 5,
+      "originalLabel": "5.",
+      "questionId": "paper:c7a05c5e31e64fe0a784d2dd8ea798e5",
+      "indexQuestionSha256": "526363b26d08fa188b1bc9ef076721dfffb3fab15db76c48a8a8b09ea123691e",
+      "questionAvailableInIndex": true,
+      "imageSha256": [],
+      "lessonId": "U3-05",
+      "status": "practiceCandidate",
+      "intendedUse": "应用练习",
+      "reason": "两条边落在同一圈30度和100度刻度，用两数差求得70度。"
+    },
+    {
+      "paperId": "2:I-5DFA964F3BB144EEBDA7",
+      "paperItemPosition": 6,
+      "originalLabel": "6.",
+      "questionId": "paper:23696941e8b84e7da6e37ef012732d5c",
+      "indexQuestionSha256": "9d234c64c96ea499560c828d46542ca189f766959782669ff835389b9e2c0e76",
+      "questionAvailableInIndex": true,
+      "imageSha256": [
+        "126d6bd195a6eb0b6d1e37e9351e14164da7656a240e4022bcfc8f0e4a07ce9d"
+      ],
+      "lessonId": "U3-05",
+      "status": "review",
+      "intendedUse": "原图核对",
+      "reason": "可讲解坡度大小，精确量角需核对扫描比例和正式评分容差。"
+    },
+    {
+      "paperId": "2:I-5DFA964F3BB144EEBDA7",
+      "paperItemPosition": 7,
+      "originalLabel": "7.",
+      "questionId": "paper:27cfab7f8979462f8bcab75689ea7818",
+      "indexQuestionSha256": "6d40398d93d989f5b601821dda7de35d8835b5a43a1b99143a813ea81a36b791",
+      "questionAvailableInIndex": true,
+      "imageSha256": [
+        "a6a9e8359ed0c2030d6fdd2cb0d6b012e00253434119ef19ef12d3a3fac0f56f"
+      ],
+      "lessonId": "U3-05",
+      "status": "review",
+      "intendedUse": "原图核对",
+      "reason": "原图和角的标注可见，图上度数及适用条件需逐例核对。"
+    }
+  ]
+}

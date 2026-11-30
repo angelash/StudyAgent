@@ -1,0 +1,41 @@
+{
+  "date": "2026-11-30",
+  "baseCommit": "74d2b13a5554309ad74de3fb640924d8280e432c",
+  "deliverable": "小学课程设计与四上人教版数学教研草稿",
+  "sources": {
+    "nationalCurriculumPlan": "https://www.gov.cn/zhengce/zhengceku/2022-04/21/P020231110625849851424.pdf",
+    "nationalCurriculumPlanSha256": "976efdf360bf6a28156f5b232aec48566104726ae2617c379cf4cdb4b60aef73",
+    "observedNationalPlanPdfPages": [13, 14, 15, 16, 17, 18],
+    "textbookSource": "chinatextbook:primary:math:afb3c40cc1b5951d46a7",
+    "textbookSourceSha256": "ff30d348d60e2c11f456ec9dd70d5cc7f7da20f4f73192cde729b3b4bb94670d",
+    "examInputs": ["data/assets/catalog.sqlite3", "data/assets/shijuanbao/archive.sqlite3"],
+    "paperDetailsAndSelectedMedia": "../../../product/primary-school/grade4-math-paper-links.json"
+  },
+  "validation": {
+    "pilotCourses": 3,
+    "pilotLessons": 17,
+    "textbookPrintPagesRead": [2, 46],
+    "textbookPdfPagesVisuallyChecked": [3, 5, 8, 9, 38, 39, 40, 43, 45, 46, 47, 48],
+    "paperSources": 7,
+    "paperLinkDecisions": {"practiceCandidate": 29, "review": 8, "excluded": 7},
+    "paperImagesOpenedAndReadBackBySha256": 7,
+    "lessonsWithPaperPractice": 11,
+    "lessonsWithOriginalPracticeOnly": ["U1-03", "U1-07", "U1-08", "U1-09", "U2-02", "U3-04"],
+    "offlineAnswerWalkthrough": {
+      "paperLesson": "U1-01",
+      "paperAnswerCases": 4,
+      "roundingBoundaryCases": 3,
+      "exactVsApproximateCases": 1
+    },
+    "curriculumPlan": {"grades": 6, "terms": 12, "nationalSubjects": 10, "nationalSubjectTerms": 112},
+    "frozenContentFilesMatched": 318,
+    "independentReadbackRuns": 2,
+    "readbackOutputsMatch": true,
+    "localDocumentationLinks": {"checked": 6364, "missing": 0}
+  },
+  "replay": "python doc/evidence/2026-11-30/primary-school-curriculum/verify-archive.py --textbook-root H:/ChinaTextbook",
+  "pending": [
+    "人教四上原件与书目审核版本的绑定、逐课映射批准及发布稿",
+    "教师审核、实际课堂采用、移动端课堂与学生活动走查"
+  ]
+}
