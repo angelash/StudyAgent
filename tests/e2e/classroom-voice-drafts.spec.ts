@@ -79,7 +79,12 @@ test('drafts: a running answer reveals the checked draft progressively and the s
   await page.getByLabel('向课堂老师提问').fill('[pause-turn-once] 怎样确认是不是唯一的差别？'); await page.getByRole('button', { name: '发送课堂问题' }).click();
   const shown = page.locator('.cl-turn-draft p');
   await expect(page.locator('.cl-turn-draft')).toContainText('回答生成中，整段检查通过后保存到对话里。');
-  const lengths = await page.evaluate(async () => { const samples: number[] = []; for (let i = 0; i < 40; i++) { samples.push(document.querySelector('.cl-turn-draft p')?.textContent?.length ?? 0); await new Promise(r => setTimeout(r, 25)); } return samples; });
+  // Sample the visible draft length every 25 ms for one second.
+  const lengths = await page.evaluate(async () => {
+    const samples: number[] = [];
+    for (let i = 0; i < 40; i++) { samples.push(document.querySelector('.cl-turn-draft p')?.textContent?.length ?? 0); await new Promise(r => setTimeout(r, 25)); }
+    return samples;
+  });
   expect(new Set(lengths.filter(length => length > 0)).size, 'the draft is revealed in steps, not all at once').toBeGreaterThan(2);
   await expect(shown).toHaveText(draft, { timeout: 20000 });
   await page.screenshot({ path: evidence + '/draft-running.png', fullPage: true });
