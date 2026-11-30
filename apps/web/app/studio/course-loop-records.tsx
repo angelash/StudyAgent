@@ -2,7 +2,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import type { ReviewTask, StudioCourse } from '@study-agent/contracts';
-import { apiRequest } from '../../lib/api';
+import { sharedRequest } from '../../lib/shared-resource';
 import { workspaceHref } from '../../lib/workspace-navigation';
 
 /**
@@ -24,8 +24,8 @@ function useCourseRecords(course: StudioCourse) {
     setSessions(null); setReviews(null); setError('');
     const query = new URLSearchParams({ studentId: course.studentId, subject: course.subject });
     Promise.all([
-      apiRequest<SessionRow[]>('/diagnostics/sessions?' + query, { signal: controller.signal }),
-      apiRequest<ReviewTask[]>('/diagnostics/students/' + encodeURIComponent(course.studentId) + '/reviews?subject=' + course.subject, { signal: controller.signal }),
+      sharedRequest<SessionRow[]>('/diagnostics/sessions?' + query, { signal: controller.signal }),
+      sharedRequest<ReviewTask[]>('/diagnostics/students/' + encodeURIComponent(course.studentId) + '/reviews?subject=' + course.subject, { signal: controller.signal }),
     ]).then(([sessionRows, reviewRows]) => {
       if (controller.signal.aborted) return;
       setSessions(sessionRows.filter(row => (row.coverage ?? []).some(item => focus.has(item.atomId))));

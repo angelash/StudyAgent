@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { Subject } from '@study-agent/contracts';
 import { apiRequest } from '../../../lib/api';
+import { sharedRequest } from '../../../lib/shared-resource';
 import { loadLearners } from '../../../lib/learners';
 import { useSessionUser, type SessionUser } from '../../../lib/session-user';
 import { learningContextIssue, readLearningContext, saveLearningContext, type LearningContext } from '../../../lib/learning-context';
@@ -49,7 +50,7 @@ function ActorReports({ identity }: { identity: SessionUser }) {
       setContext(selected);
       if (!child) return;
       saveLearningContext(identity.id, selected);
-      const result = await apiRequest<SessionRow[]>('/diagnostics/sessions?' + new URLSearchParams({ studentId: child.id, subject: selected.subject }), { signal: controller.signal });
+      const result = await sharedRequest<SessionRow[]>('/diagnostics/sessions?' + new URLSearchParams({ studentId: child.id, subject: selected.subject }), { signal: controller.signal });
       if (version !== generation.current || controller.signal.aborted) return;
       setRows(result.filter(row => ['completed', 'aborted'].includes(row.status)));
     }).catch(caught => { if (version === generation.current && !controller.signal.aborted) { setRows([]); setError((caught as Error).message); } })

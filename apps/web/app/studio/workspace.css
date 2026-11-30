@@ -3,7 +3,7 @@
   --ws-ink: var(--study-ink);
   --ws-muted: var(--study-muted);
   --ws-line: var(--study-line);
-  --ws-blue: #4e6da2;
+  --ws-blue: var(--study-accent);
   --ws-selected: var(--study-selected);
   color: var(--ws-ink);
   font-family: "Microsoft YaHei UI","PingFang SC",sans-serif;

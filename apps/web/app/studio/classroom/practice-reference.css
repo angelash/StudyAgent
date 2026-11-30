@@ -1,8 +1,8 @@
 /* Layout adapters for the captured PracticePage controls; no learning or grading rules live here. */
 .cl-room[data-practice=true] {
-  --font-satoshi-medium: "Satoshi-Medium", MiSans, sans-serif;
+  --font-satoshi-medium: var(--study-font-medium);
   --font-satoshi-semibold: "Satoshi-Bold", MiSans, sans-serif;
-  --font-satoshi-regular: "Satoshi-Regular", MiSans, sans-serif;
+  --font-satoshi-regular: var(--study-font);
   padding: 0 36px 30px;
   overflow: auto;
   color: #1f1f1f;

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { ChemistryCatalog, ClassroomCatalog, StudioCourse, StudioOverview, StudioSubject, StudioWhiteboard } from '@study-agent/contracts';
 import { apiRequest, ApiRequestError } from '../../lib/api';
+import { sharedRequest } from '../../lib/shared-resource';
 import { useSessionUser } from '../../lib/session-user';
 import { TeachingGuide } from '../../components/teaching-guide';
 import dynamic from 'next/dynamic';
@@ -92,7 +93,7 @@ function LearningStudioWorkspace({identity}:{identity:ReturnType<typeof useSessi
     if(subjects.some(([value])=>value===selected.subject))setSubject(selected.subject);
     setShowBuilder(false);setLocationVersion(value=>value+1);
   },[routeKey]);
-  React.useEffect(()=>{if(identity&&identity.role!=='student')void apiRequest<ClassroomCatalog>('/learning/classroom/catalog').then(setClassroom).catch(error=>setError(error.message));},[identity]);
+  React.useEffect(()=>{if(identity&&identity.role!=='student')void sharedRequest<ClassroomCatalog>('/learning/classroom/catalog').then(setClassroom).catch(error=>setError(error.message));},[identity]);
 
   const load = React.useCallback(async () => {
     if (!identity) return;

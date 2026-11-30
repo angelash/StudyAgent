@@ -2,7 +2,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import type { MasteryEstimate, StudioCourse } from '@study-agent/contracts';
-import { apiRequest } from '../../lib/api';
+import { sharedRequest } from '../../lib/shared-resource';
 import { workspaceHref } from '../../lib/workspace-navigation';
 import { CourseBaselineRecords, CourseVerificationRecords } from './course-loop-records';
 import './course-assessments.css';
@@ -19,7 +19,7 @@ function useCourseEstimates(course: StudioCourse) {
   const [rows, setRows] = React.useState<MasteryEstimate[] | null>(null), [error, setError] = React.useState('');
   React.useEffect(() => {
     const controller = new AbortController(); setRows(null); setError('');
-    apiRequest<Profile>('/diagnostics/students/' + encodeURIComponent(course.studentId) + '/profile?subject=' + course.subject, { signal: controller.signal })
+    sharedRequest<Profile>('/diagnostics/students/' + encodeURIComponent(course.studentId) + '/profile?subject=' + course.subject, { signal: controller.signal })
       .then(profile => { if (!controller.signal.aborted) { const focus = new Set(course.focusAtomIds); setRows(profile.estimates.filter(row => focus.has(row.atomId))); } })
       .catch(caught => { if (!controller.signal.aborted) setError((caught as Error).message); });
     return () => controller.abort();

@@ -9,7 +9,7 @@ import type { ClassroomCatalog } from '@study-agent/contracts';
 import { DailyStudio } from '../../student/today/studio';
 import { StudioNavigation } from '../studio-navigation';
 import { useSessionUser, type SessionUser } from '../../../lib/session-user';
-import { apiRequest } from '../../../lib/api';
+import { sharedRequest } from '../../../lib/shared-resource';
 import { learningContextIssue, readLearningContext } from '../../../lib/learning-context';
 import { workspaceHref } from '../../../lib/workspace-navigation';
 import { AssessmentStudio } from '../../student/assessment/studio';
@@ -32,7 +32,7 @@ function PersonalTasks({ user }: { user: SessionUser }) {
   const [catalog, setCatalog] = React.useState<ClassroomCatalog | null>(null), [error, setError] = React.useState(''), [retry, setRetry] = React.useState(0);
   React.useEffect(() => {
     const controller = new AbortController(); setCatalog(null); setError('');
-    apiRequest<ClassroomCatalog>('/learning/classroom/catalog', { signal: controller.signal }).then(value => { if (!controller.signal.aborted) setCatalog(value); }).catch(caught => { if (!controller.signal.aborted) setError((caught as Error).message); });
+    sharedRequest<ClassroomCatalog>('/learning/classroom/catalog', { signal: controller.signal }).then(value => { if (!controller.signal.aborted) setCatalog(value); }).catch(caught => { if (!controller.signal.aborted) setError((caught as Error).message); });
     return () => controller.abort();
   }, [user.id, retry]);
   const lessons = catalog?.course.units.flatMap(unit => unit.lectures.flatMap(lecture => lecture.lessons)) ?? [];

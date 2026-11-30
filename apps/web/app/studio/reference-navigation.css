@@ -1,5 +1,5 @@
 /* React-state and existing page geometry adapters. Captured declarations remain in the generated file. */
-.ws-reference-navigation.ws-navigation{--font-satoshi-medium:"Satoshi-Medium",MiSans,sans-serif;--font-satoshi-regular:"Satoshi-Regular",MiSans,sans-serif;position:fixed;inset:0 auto 0 0;z-index:35;width:var(--sidebar-width);height:100dvh;min-height:0;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent;display:flex;pointer-events:auto;font-family:var(--font-satoshi-regular);font-size:13px;color:#333}
+.ws-reference-navigation.ws-navigation{--font-satoshi-medium:var(--study-font-medium);--font-satoshi-regular:var(--study-font);position:fixed;inset:0 auto 0 0;z-index:35;width:var(--sidebar-width);height:100dvh;min-height:0;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent;display:flex;pointer-events:auto;font-family:var(--font-satoshi-regular);font-size:13px;color:#333}
 .ws-reference-navigation .sidebar-content-wrapper{z-index:35}
 .ws-reference-navigation .sidebar-logo-header{min-height:56px}
 .ws-reference-navigation .ws-reference-brand{display:flex;align-items:center;gap:4px;min-width:0;color:#21232a;text-decoration:none;letter-spacing:-.5px}
@@ -29,7 +29,7 @@ body[data-study-navigation=expanded] :is(.sc-body,.tw-body){margin-left:240px}
 body[data-study-navigation=compact] .ws-app.sa-app{padding-left:60px}
 body[data-study-navigation=compact] .ws-classroom-shell{padding-left:108px}
 body[data-study-navigation=compact] :is(.sc-body,.tw-body){margin-left:60px}
-body[data-study-navigation] :is(.ws-app,.ws-classroom-shell,.sc-shell,.tw-shell){font-family:"Satoshi-Regular",MiSans,sans-serif}
+body[data-study-navigation] :is(.ws-app,.ws-classroom-shell,.sc-shell,.tw-shell){font-family:var(--study-font)}
 @media(max-width:1000px){
   .ws-reference-trigger{display:flex;position:fixed;top:14px;left:14px;z-index:36;width:36px;height:36px;align-items:center;justify-content:center;padding:5px;border:1px solid #e8ecf2;border-radius:9px;background:white;color:#536477}
   body[data-study-navigation=mobile] .ws-app.sa-app{padding-left:0;padding-top:58px}

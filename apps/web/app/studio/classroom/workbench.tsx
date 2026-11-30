@@ -7,6 +7,7 @@ import Link from 'next/link';
 import type { AssistantLectureDescriptor, ClassroomTurnIntent, ClassroomTurnView, ClassroomCatalog, ClassroomLesson, ClassroomSessionView, ClassroomUnit } from '@study-agent/contracts';
 import { classroomStepUnits,classroomReplyUnits,classroomReadingMs, classroomPracticeSummary } from '@study-agent/contracts';
 import { apiBaseUrl, apiRequest,getAuthToken } from '../../../lib/api';
+import { sharedRequest } from '../../../lib/shared-resource';
 import { playClassroomAudio, readClassroomAudio, releaseClassroomAudio } from '../../../lib/classroom-audio';
 import { useSessionUser } from '../../../lib/session-user';
 import { XiaojiuModelPicker, useXiaojiuModels } from '../../../components/xiaojiu-model-picker';
@@ -90,7 +91,7 @@ function ClassroomWorkspace({identity}:{identity:ReturnType<typeof useSessionUse
   const refresh = React.useCallback(async () => {
     if (!identity || identity.role === 'student') return;
     catalogController.current?.abort();const controller=new AbortController();catalogController.current=controller;
-    try {const value=await apiRequest<ClassroomCatalog>('/learning/classroom/catalog',{signal:controller.signal});if(!controller.signal.aborted)setCatalog(value);}
+    try {const value=await sharedRequest<ClassroomCatalog>('/learning/classroom/catalog',{signal:controller.signal});if(!controller.signal.aborted)setCatalog(value);}
     catch (caught) {if(!controller.signal.aborted)setError((caught as Error).message);}
   }, [identity]);
   const open = React.useCallback(async (lessonId: string, tab: 'history' | 'practice' | 'project' = 'history', studioCourseId?: string, history: 'push' | 'none' = 'push', assistance = false, savedSessionId?: string, useCurrentVersion = false, sourceCourseId?:string,sourceCheckId?:string) => {

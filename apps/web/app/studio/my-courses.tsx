@@ -2,7 +2,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import type { ClassroomCatalog, StudioCourse, StudioSubject,SourceCourseSummary } from '@study-agent/contracts';
-import {apiRequest} from '../../lib/api';
+import {sharedRequest} from '../../lib/shared-resource';
 import { CourseCover } from './classroom/diagram';
 import { defaultCourseFilters, filterLibraryCourses, libraryCourses, readCourseFilters, writeCourseFilters, type CourseFilters, type LibraryCourse } from './course-library-state';
 import './classroom/classroom.css';
@@ -13,7 +13,7 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
   const [filters, setFilters] = React.useState<CourseFilters>(defaultCourseFilters), [weekOffset, setWeekOffset] = React.useState(0);
   const[sourceCourses,setSourceCourses]=React.useState<SourceCourseSummary[]>([]);
   const[sourceError,setSourceError]=React.useState(''),[sourceRefresh,setSourceRefresh]=React.useState(0);
-  React.useEffect(()=>{const controller=new AbortController();setSourceCourses([]);setSourceError('');void apiRequest<SourceCourseSummary[]>('/learning/source-courses?'+new URLSearchParams(studentId?{studentId,subject}:{}),{signal:controller.signal}).then(value=>{if(!controller.signal.aborted)setSourceCourses(value);}).catch(caught=>{if(!controller.signal.aborted)setSourceError(caught.message);});return()=>controller.abort();},[studentId,subject,sourceRefresh]);
+  React.useEffect(()=>{const controller=new AbortController();setSourceCourses([]);setSourceError('');void sharedRequest<SourceCourseSummary[]>('/learning/source-courses?'+new URLSearchParams(studentId?{studentId,subject}:{}),{signal:controller.signal}).then(value=>{if(!controller.signal.aborted)setSourceCourses(value);}).catch(caught=>{if(!controller.signal.aborted)setSourceError(caught.message);});return()=>controller.abort();},[studentId,subject,sourceRefresh]);
   React.useEffect(() => { const restore = () => setFilters(readCourseFilters(window.location.search)); restore(); window.addEventListener('popstate', restore); return () => window.removeEventListener('popstate', restore); }, []);
   function update(patch: Partial<CourseFilters>, replace = false) {
     const next = { ...filters, ...patch }; setFilters(next);
