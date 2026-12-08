@@ -1,0 +1,36 @@
+{
+  "date": "2026-12-08",
+  "scope": "235 知识溯源与定向补练",
+  "baseCommit": "dc1255c0c4d52a9e613aba6355d83f8c3adca3e2",
+  "source": {
+    "manifest": "data/qa/trace-235/source.snapshot-r3.json",
+    "files": 3254,
+    "readback": "SHA-256",
+    "sha256": "1eaa903b8363aecce52db3cdbd42daa9ec3345c8cb952eaf4d0b660f4f7e976e"
+  },
+  "validation": {
+    "build": "隔离环境完成 contracts、config、API 和 Next.js 生产构建及类型检查",
+    "browser": {
+      "command": "node scripts/qa/run-source-course-browser.cjs --skip-build --knowledge-report --paper-practice --classroom --course-panels --result-file data/qa/trace-browser-final.json",
+      "result": "data/qa/trace-235/source/data/qa/trace-browser-final.json",
+      "passed": 71,
+      "failed": 0,
+      "flaky": 0,
+      "skipped": 0,
+      "sha256": "d6f7b59dbbfd78b522402abd483d643186dc255c88d1fa8677b7e9b7917f0609"
+    },
+    "api": {
+      "result": "data/qa/trace-235/source/data/qa/trace-api-r2.json",
+      "areas": ["学习首页", "原因核查蓝图", "自适应诊断", "原卷练习", "保持与复测"],
+      "passed": 80,
+      "failed": 0,
+      "sha256": "a41621ea272d932b207ce980ea1fe65884b4a5799234508e94a573a8e671fafc"
+    },
+    "records": "使用隔离学习档案、浏览器、端口和作答。课堂音轨由测试提供。"
+  },
+  "earlierAttempts": [
+    "trace-initial.json 记录了蓝图返回入口和课堂检查点断言两处失败。",
+    "trace-api-initial.json 的自适应用例需要测试内存配置。使用 NODE_ENV=test 重跑后 80 项通过。",
+    "trace-browser-r2.json 记录了课堂检查点焦点偶发失败。改为渲染后聚焦，专项及完整浏览器批次均通过。"
+  ]
+}

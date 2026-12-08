@@ -237,7 +237,7 @@ function CourseView({course,back,chemistry,onCourseChanged,versionControls,archi
   function activityLink(lesson:StudioCourse['units'][number]['lessons'][number],label:React.ReactNode,className?:string,key?:string) {
     return needsEnrollment ? <span className="cl-activity-unavailable" key={key}>添加课程后开放</span> : <Link key={key} className={className} href={href(lesson)}>{label}</Link>;
   }
-  return <CourseAssessmentProvider course={course} onChanged={chemistry ? onCourseChanged : undefined}>
+  return <CourseAssessmentProvider course={course} archived={archived} onChanged={chemistry ? onCourseChanged : undefined}>
     <div className="ws-student-course cl-course-layout"><aside className="cl-course-sidebar"><button className="cl-exit-course" onClick={back}>× <span>退出课程</span></button>
     <CourseCover/><div className="cl-curator"><span>S</span><div><small>策划自</small><b>StudyAgent Learning Studio</b></div></div><h1>{course.title}</h1><p>{course.description}</p><details><summary>显示更多</summary><p>{course.objective}</p><p>{course.textbookVersion} · {course.grade}年级</p></details>
     {versionControls}

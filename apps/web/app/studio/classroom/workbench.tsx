@@ -138,6 +138,14 @@ function ClassroomWorkspace({identity}:{identity:ReturnType<typeof useSessionUse
   function close() {
     setSession(null);
     const actualSubject=session?.navigationContext?.audience==='student'?session.navigationContext.subject:undefined;
+    const location = new URLSearchParams(window.location.search);
+    const reportId = location.get('returnReport'), reportAtom = location.get('returnAtom');
+    if (studio.current && session?.studentId && actualSubject && reportId && reportId.length <= 180) {
+      const link = new URLSearchParams({ studentId: session.studentId, subject: actualSubject, session: reportId });
+      if (reportAtom && reportAtom.length <= 180) link.set('reportAtom', reportAtom);
+      window.location.assign('/studio/reports?' + link);
+      return;
+    }
     // 232 §4.2: back to the AI course tab the learner came from; a unit check returns to 验证.
     const sourcePanel=new URLSearchParams(window.location.search).get('returnPanel')??(session?.sourceCheckId?'checks':null);
     if(sourceCourse.current){const params=copyCourseFilters(window.location.search,new URLSearchParams({course:sourceCourse.current,...(sourcePanel?{panel:sourcePanel}:{}),...(session?.studentId?{studentId:session.studentId,...(actualSubject?{subject:actualSubject}:{})}:{})}));window.location.assign(withMaterialsReturn('/studio/source-courses?'+params,materialsReturn(new URLSearchParams(window.location.search).get('materialsReturn'))));return;}
@@ -231,6 +239,10 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
   const [practiceProtected,setPracticeProtected]=React.useState(false);
   const [retentionUnsafe,setRetentionUnsafe]=React.useState(false);
   const [standalonePractice, setStandalonePractice] = React.useState(initialTab === 'practice');
+  const [checkpointOpen, setCheckpointOpen] = React.useState(false);
+  const checkpointHeading = React.useRef<HTMLHeadingElement>(null);
+  const checkpointButton = React.useRef<HTMLButtonElement>(null);
+  const restoreCheckpointFocus = React.useRef(false);
   const [tab, setTab] = React.useState<'history' | 'practice' | 'project'>(initialTab === 'practice' ? 'history' : initialTab), [question, setQuestion] = React.useState(assistance ? '我正在学习“' + initial.lesson.title + '”，请围绕“' + initial.lesson.objective + '”帮我梳理，并用一个新情境检查我的理解。' : ''), [operationBusy, setBusy] = React.useState(false), [notice, setNotice] = React.useState('');
   const [projectDraft, setProjectDraft] = React.useState(initial.projectDraft), [projectSaved, setProjectSaved] = React.useState(false);
   const [hinted, setHinted] = React.useState<string[]>(initial.hintedQuestionIds ?? []), [questionIndex, setQuestionIndex] = React.useState(() => classroomPracticeSummary(initial.lesson.questions, initial.answers).nextQuestionIndex);
@@ -245,6 +257,13 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
   const replyAudio = React.useRef<{ abort: AbortController; audio: HTMLAudioElement | null; url: string } | null>(null);
   const recognition = React.useRef<SpeechRecognitionSession | null>(null), [showChat, setShowChat] = React.useState(initialTab !== 'practice');
   const practiceAssistantButton = React.useRef<HTMLButtonElement | null>(null);
+  React.useLayoutEffect(() => {
+    if (checkpointOpen && tab === 'practice' && showChat) checkpointHeading.current?.focus();
+    if (restoreCheckpointFocus.current && !checkpointOpen && mobile === 'board') {
+      restoreCheckpointFocus.current = false;
+      checkpointButton.current?.focus();
+    }
+  }, [checkpointOpen, tab, showChat, mobile]);
   const [practiceNarrow, setPracticeNarrow] = React.useState(false);
   React.useEffect(() => {
     const query = window.matchMedia('(max-width:1000px)'), update = () => setPracticeNarrow(query.matches);
@@ -402,9 +421,9 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
       }
       }
       if (stopped()) return;
-      if (step.phase === 'check' && row.current.lesson.questions.some(question => !row.current.answers.some(answer => answer.questionId === question.id))) {
-        setPlaying(false); setTab('practice'); setMobile('chat');
-        setNotice('先停在这个检查点。独立判断或使用提示，提交后再点击下一步继续。');
+      if (step.phase === 'check' && !classroomPracticeSummary(row.current.lesson.questions, row.current.answers).complete &&
+          row.current.lesson.questions.length) {
+        openCheckpoint();
         return;
       }
       if (index === row.current.lesson.steps.length - 1) {
@@ -420,6 +439,22 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
   }, [playing, session.cursor]);
   function pause() { explicitBoard.current=false;setBoardLocation(null);playEpoch.current++;narrationAbort.current?.abort();cloudAudio.current?.pause();setPlaying(false); recognition.current?.abort(); setListening(false);
     replyAudio.current?.abort.abort(); releaseClassroomAudio(replyAudio.current?.audio ?? null); if (replyAudio.current?.url) URL.revokeObjectURL(replyAudio.current.url); replyAudio.current = null; setReadingReply(''); setReplySubtitle(''); setReplyUnit(null); }
+  function openCheckpoint() {
+    pause();
+    const { lesson, answers } = row.current;
+    const pendingIndex = lesson.questions.findIndex(question => question.id === practiceDraft.pending?.questionId);
+    setQuestionIndex(pendingIndex >= 0 ? pendingIndex : classroomPracticeSummary(lesson.questions, answers).nextQuestionIndex);
+    setCheckpointOpen(true);
+    setTab('practice');
+    setShowChat(true);
+    setMobile('chat');
+  }
+  function returnFromCheckpoint() {
+    restoreCheckpointFocus.current = true;
+    setCheckpointOpen(false);
+    setTab('history');
+    setMobile('board');
+  }
   function locateBoard(id:string, targetPage:number) { explicitBoard.current=true;setPage(targetPage);setMobile('board');setBoardLocation({id,page:targetPage}); }
   async function selectBoard(id:string,targetPage:number) {
     pause();const epoch=playEpoch.current;
@@ -613,6 +648,11 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
           <span className="cl-step-phase">{String(page * 3 + index + 1).padStart(2, '0')} / {step.phase}</span>
           <BoardStep step={step} sentence={session.sentenceCursor ?? 0} full={step.id !== current.id} unitCount={classroomStepUnits(session,step).length} codeContext={{ownerUserId:session.ownerUserId,sessionId:session.id}} onExperiment={pause}/>
           {visuals.rows.filter(row=>row.selected&&row.stepId===step.id).map(row=><VisualImage key={row.id} row={row}/>)}
+          {step.id === current.id && step.phase === 'check' && !!lesson.questions.length && !standalonePractice &&
+            <button ref={checkpointButton} className="cl-expand-practice" disabled={busy} onClick={openCheckpoint}>
+              {lesson.questions.every(question => session.answers.some(answer => answer.questionId === question.id)) ?
+                '回看本节检查' : '做一道随堂检查题'}
+            </button>}
         </section>)}
         {session.messages.filter(message => message.board?.page === page).map(message => <section className="cl-board-step cl-ai-board" key={message.id} id={'board-' + message.id}>
           <span className="cl-step-phase">AI 补充 · 回到问题本身</span><ReplyBoard message={message} onInteract={pause}
@@ -643,7 +683,17 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
               {message.role === 'assistant' && <div className="cl-reply-reading-controls">{readingReply===message.id?<button className="cl-read-reply" onClick={pause}>{replyReadingMode==='audio'?'■ 停止朗读':'■ 停止阅读'}</button>:<><button className="cl-read-reply" onClick={()=>void readReply(message.id,'text')}>按句阅读这段回答</button>{session.speech.available&&<button className="cl-read-reply" onClick={()=>void readReply(message.id,'audio')}>♪ 朗读这段回答</button>}</>}</div>}</article>)}
             <div className="cl-speaking" role="status">{busy ? '● 正在思考你的问题…' : readingReply ? replyReadingMode==='audio'?'● 正在朗读回答…':'● 正在按句阅读…' : playing ? '● ' + audioState : '••• Paused'}{session.status === 'completed' ? ' · 讲解已读' : ''}</div>
           </>}
-          {tab === 'practice' && <><button className="cl-expand-practice" onClick={() => { pause(); setStandalonePractice(true); setShowChat(false); setTab('history'); }}>展开独立练习 ↗</button>{practice(false)}</>}
+          {tab === 'practice' && <>
+            {checkpointOpen && <section className="cl-checkpoint-guide" aria-label="白板检查点">
+              <h3 ref={checkpointHeading} tabIndex={-1}>{current.title}</h3>
+              <p>先写下自己的判断，需要时可以打开提示。</p>
+              <button className="cl-expand-practice" disabled={busy} onClick={returnFromCheckpoint}>回到原讲解</button>
+            </section>}
+            <button className="cl-expand-practice" onClick={() => {
+              pause(); setCheckpointOpen(false); setStandalonePractice(true); setShowChat(false); setTab('history');
+            }}>展开独立练习 ↗</button>
+            {practice(false)}
+          </>}
           {tab === 'project' && <div className="cl-project-editor"><small>COMMUNITY PROJECT</small><h2>{unit?.project.title ?? '把知识带到新情境'}</h2><p>{unit?.project.brief ?? '写一个新的例子，说明你使用了什么概念，以及还需要哪些证据。'}</p><ul>{unit?.project.rubric.map(item => <li key={item}>{item}</li>)}</ul>
             {session.projectHref && <Link className="ws-open-activity" href={session.projectHref}>打开分阶段项目、量规与提交历史 →</Link>}<p>下面保留原课堂草稿；可在项目工作区主动带入参考区。</p>
             <label>我的项目草稿<textarea value={projectDraft} maxLength={20000} onChange={event => { setProjectDraft(event.target.value); setProjectSaved(false); }}/></label>

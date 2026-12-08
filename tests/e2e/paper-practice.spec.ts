@@ -510,12 +510,14 @@ async function reviewVerificationFixture(f: Awaited<ReturnType<typeof fixture>>)
 test('paper review next: a late recovery-file read cannot replace the subsequently confirmed original preview', async ({ page }) => {
   const f = await fixture(page, 37), data = await reviewVerificationFixture(f);
   await page.goto('/library/practice/review?session=' + data.row.id + '&item=' + data.itemId); const next = page.getByRole('region', { name: '原题再练与独立新题' });
+  await expect(next.getByRole('heading', { name: '练这类题', exact: true })).toBeVisible();
   await expect(next).toContainText('此知识点在已确认的已学范围内。');
   await page.evaluate(() => { const original = File.prototype.text; File.prototype.text = async function () { const result = await original.call(this); if (this.name === 'delayed-preview.json') await new Promise<void>(resolve => { (window as unknown as { releasePaperFile: () => void }).releasePaperFile = resolve; }); return result; }; });
   await next.getByText('从原新题预览保护文件恢复', { exact: true }).click(); await next.getByLabel('选择新题预览保护文件').setInputFiles({ name: 'delayed-preview.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data.saved)) });
   await expect.poll(() => page.evaluate(() => typeof (window as unknown as { releasePaperFile?: unknown }).releasePaperFile)).toBe('function');
   await next.getByLabel('我已核对这位孩子的当前年级、教材和已学范围').check(); await next.getByRole('button', { name: '预览独立新题蓝图', exact: true }).click();
   await expect(next.getByRole('link', { name: '打开原蓝图，确认后开始 ↗' })).toBeVisible();
+  await expect(next.getByRole('region', { name: '原卷关联的新题蓝图' })).toContainText(/步骤练习 \d+ 道 · 迁移题 \d+ 道/);
   await page.evaluate(() => (window as unknown as { releasePaperFile: () => void }).releasePaperFile());
   await expect(next.getByRole('status').filter({ hasText: '文件读取期间当前操作已变化' })).toHaveText('文件读取期间当前操作已变化，原结果保持；请核对后重新选择保护文件。');
   await expect(next.getByRole('region', { name: '独立新题原预览恢复' })).toHaveCount(0);

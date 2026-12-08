@@ -6,7 +6,9 @@ import { browserEvidence } from './evidence';
 
 const api = 'http://localhost:' + (process.env.E2E_API_PORT ?? '4107') + '/api';
 test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'wait' }); });
-async function fixture(page: Page, disposition: 'dont_know' | 'skip' = 'dont_know') {
+async function fixture(page: Page, disposition: 'dont_know' | 'skip' = 'dont_know', options?: {
+  atomIds: string[]; targetAtomIds?: string[]; submitWrongNumber?: boolean;
+}) {
   const hash = createHash('sha256').update(test.info().testId).digest(), address = '198.19.' + hash[0] + '.' + hash[1];
   const principal = 'report-browser-' + randomUUID() + '@local.test', credential = 'Synthetic-Report-Only-20261026';
   await page.setExtraHTTPHeaders({ 'X-Forwarded-For': address }); let token = '';
@@ -18,13 +20,25 @@ async function fixture(page: Page, disposition: 'dont_know' | 'skip' = 'dont_kno
   const actor = await call('/auth/register', { principal, credential }); token = actor.token;
   const studentId = (await call('/students', { nickname: '匿名知识点观察', grade: 4, preferredSessionMinutes: 10,
     defaultVersionMap: { math: 'common', chinese: 'common', english: 'common' } })).profile.id;
-  const atomIds = ['core:math:average', 'atomic:math:averagecount'];
+  const atomIds = options?.atomIds ?? ['core:math:average', 'atomic:math:averagecount'];
   await call('/students/' + studentId + '/learning-scope', { subject: 'math', grade: 4, term: 'upper', textbookVolumeId: null,
     textbookVersion: '合成已学知识范围', learnedAtomIds: atomIds, currentAtomId: atomIds[0], minutesPerSession: 10,
     progressMode: 'knowledge', selectedLessonIds: [] }, 'PUT');
-  const session = await call('/diagnostics/sessions', { studentId, subject: 'math', intent: 'baseline', targetAtomIds: atomIds,
+  const session = await call('/diagnostics/sessions', { studentId, subject: 'math', intent: 'baseline', targetAtomIds: options?.targetAtomIds ?? atomIds,
     includePrerequisites: false, adaptive: false, maxItems: 8 });
-  for (const item of session.items) await call('/diagnostics/sessions/' + session.id + '/responses', { itemId: item.id, disposition, elapsedMs: 1000 });
+  let submitted = false;
+  for (const item of session.items) {
+    const base = '/diagnostics/sessions/' + session.id, attempt = { itemId: item.id, disposition, elapsedMs: 1000 };
+    if (options?.submitWrongNumber && !submitted) {
+      const { payload } = await call(base + '/items/' + item.id);
+      if (payload.answerSchema.mode === 'numeric_blank') {
+        await call(base + '/responses', { ...attempt, disposition: 'answered', answer: '0' });
+        submitted = true; continue;
+      }
+    }
+    await call(base + '/responses', attempt);
+  }
+  if (options?.submitWrongNumber) expect(submitted).toBe(true);
   const report = await call('/diagnostics/sessions/' + session.id + '/complete', {});
   await page.goto('/parent/login'); await page.getByLabel('登录账号').fill(principal); await page.getByLabel('密码').fill(credential);
   await page.getByRole('button', { name: '登录，查看学习记录 →' }).click(); await expect(page).toHaveURL(/\/studio(?:\?|$)/);
@@ -32,6 +46,52 @@ async function fixture(page: Page, disposition: 'dont_know' | 'skip' = 'dont_kno
   await page.goto(href); await expect(page.getByRole('heading', { name: '从知识点看清下一步。' })).toBeVisible();
   return { call, report, session, studentId, atomIds, href };
 }
+
+test('knowledge report: fourth-grade division trace links evidence, teaching and a fresh prerequisite preview', async ({ page }) => {
+  const target = 'core:math:divide2digit', foundation = 'foundation:math:divisiondigits', ancestor = 'foundation:math:placevalue';
+  await page.setViewportSize({ width: 390, height: 844 });
+  const f = await fixture(page, 'skip', { atomIds: [target, foundation, 'foundation:math:multiplytwo'],
+    targetAtomIds: [target], submitWrongNumber: true });
+  const graph = page.getByRole('region', { name: '知识溯源与补学' });
+  const report = await f.call('/diagnostics/sessions/' + f.session.id + '/report');
+  const byId = new Map<string, { id: string; name: string; basis: string; prerequisiteIds: string[] }>(
+    report.studyTrace.map((node: any) => [node.id, node]));
+  expect(byId.get(target)?.prerequisiteIds).toContain(foundation);
+  expect(byId.get(foundation)?.prerequisiteIds).toContain(ancestor);
+  expect(byId.get(ancestor)?.basis).toBe('curriculum');
+  expect(f.report.studyTrace).toBeUndefined();
+  await expect(graph.getByRole('heading', { name: byId.get(target)!.name, exact: true })).toBeVisible();
+  await graph.getByText('先看讲解和示例', { exact: true }).click();
+  await expect(graph).toContainText('两位数作除数');
+  await expect(graph.getByRole('region', { name: '回看本点作答依据' })).toBeVisible();
+  await graph.getByRole('button', { name: new RegExp(byId.get(ancestor)!.name + '.*尚未测量') }).click();
+  await expect(graph).toContainText('当前课程目录');
+  await expect(graph).toContainText('本报告尚无这个点的独立测量证据');
+  await expect(graph.getByText('两位数作除数时可以估商', { exact: false })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await graph.screenshot({ path: join(browserEvidence('knowledge-report'), 'division-trace-mobile.png') });
+  await graph.getByRole('button', { name: new RegExp(byId.get(foundation)!.name + '.*尚未测量') }).click();
+  const before = await f.call('/diagnostics/sessions?' + new URLSearchParams({ studentId: f.studentId, subject: 'math' }));
+  await graph.getByRole('button', { name: /预览(?:先修核查题|本点新题)/ }).click();
+  await expect(page.getByRole('region', { name: '本次评测范围与题组' })).toBeVisible();
+  const blueprintId = new URL(page.url()).searchParams.get('blueprint');
+  const blueprint = await f.call('/diagnostics/blueprints/' + encodeURIComponent(blueprintId!));
+  expect(blueprint.blueprint.intent).toBe('verification');
+  expect([...blueprint.blueprint.targetAtomIds, ...blueprint.blueprint.prerequisiteAtomIds]).toContain(foundation);
+  expect(await f.call('/diagnostics/sessions?' + new URLSearchParams({ studentId: f.studentId, subject: 'math' }))).toHaveLength(before.length);
+  await page.getByRole('link', { name: '返回来源报告' }).click();
+  await expect(page).toHaveURL(/reportAtom=core%3Amath%3Adivide2digit/);
+  const home = '/studio?' + new URLSearchParams({ view: 'home', student: f.studentId, subject: 'math' });
+  await page.goto(home);
+  const companion = page.getByRole('region', { name: '陪伴建议' });
+  await expect(companion).toContainText(byId.get(target)!.name);
+  await expect(companion).toContainText('从哪一步开始不确定');
+  await companion.getByRole('link', { name: '回看原作答' }).click();
+  await expect(page).toHaveURL(/reportAtom=core%3Amath%3Adivide2digit/);
+  await page.goto(home.replace('subject=math', 'subject=english'));
+  await expect(page.getByRole('region', { name: '下一步学习' })).toContainText('先确认学到哪里了');
+  await expect(companion).toHaveCount(0);
+});
 
 test('knowledge report: the actual frozen goals, original estimates and self-reports stay together when selecting a point', async ({ page }) => {
   let analysisReads = 0;

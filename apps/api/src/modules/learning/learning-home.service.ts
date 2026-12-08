@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import type { LearningHome, LearningHomeAction, Subject } from '@study-agent/contracts';
+import type { DiagnosticReport, LearningHome, LearningHomeAction, Subject } from '@study-agent/contracts';
 import { InMemoryStoreService, InMemoryUserAccount } from '../../infrastructure/in-memory-store.service';
 import { StudentsService } from '../students/students.service';
 import { DiagnosticsService } from '../diagnostics/diagnostics.service';
@@ -15,6 +15,21 @@ type ActionInput = {
 
 const path = (route: string, studentId: string, subject: Subject, extras: Record<string, string> = {}) =>
   route + '?' + new URLSearchParams({ studentId, subject, ...extras });
+
+function companionPrompt(report: DiagnosticReport, learned: Set<string>): LearningHome['companion'] {
+  if (report.definitionContext?.origin !== 'started' || report.controlledContrast) return;
+  const compatible = new Set(report.estimates.flatMap(estimate => estimate.evidenceIds));
+  const response = report.evidence.find(row => learned.has(row.atomId) && compatible.has(row.id) &&
+    row.status === 'scored' && row.disposition === 'answered' && row.correct === false && !row.hintLevel && !row.priorExposure);
+  const atom = report.definitionContext.atoms.find(item => item.id === response?.atomId);
+  if (!atom) return;
+  return {
+    atomName: atom.name,
+    observation: '最近一组评测中，这个知识点有一道独立作答未达到本题标准。',
+    prompt: '你先用了哪个条件？能指着原题说说，从哪一步开始不确定吗？',
+    href: path('/studio/reports', report.studentId, report.subject, { session: report.sessionId, reportAtom: atom.id }),
+  };
+}
 
 /** Choose real, currently eligible actions without creating a session or plan. */
 export function learningHomeActions(input: ActionInput): LearningHomeAction[] {
@@ -98,14 +113,16 @@ export class LearningHomeService {
     const learned = new Set(profile.scope?.learnedAtomIds ?? []);
     const estimates = profile.estimates.filter(estimate => learned.has(estimate.atomId));
     const sessions = this.diagnostics.listSessions(user, selected.id, subject);
+    const latest = sessions.find(session => session.status === 'completed');
+    const companion = actor.canManage && latest ? companionPrompt(this.diagnostics.report(user, latest.id), learned) : undefined;
     const actions = learningHomeActions({ studentId: selected.id, subject, canManage: actor.canManage, today,
       confirmed: Boolean(profile.scope), hasEvidenceGap: estimates.some(estimate => ['unknown', 'insufficient'].includes(estimate.status)),
-      latestReportId: sessions.find(session => session.status === 'completed')?.id ?? null,
+      latestReportId: latest?.id ?? null,
       hasOpenHypotheses: memory.openHypotheses.length > 0, course: this.courseAction(user, selected.id, subject) });
     return { ...base, scope: { confirmed: Boolean(profile.scope),
       summary: profile.scope ? `${profile.scope.grade}年级${profile.scope.term === 'upper' ? '上' : '下'}学期 · ${profile.scope.textbookVersion}` : '还没有确认这门学科学到了哪里。',
       minutesPerSession: profile.scope?.minutesPerSession ?? null, learnedPoints: learned.size },
-      primary: actions[0] ?? null, secondary: actions.slice(1), memory,
+      primary: actions[0] ?? null, secondary: actions.slice(1), memory, ...(companion ? { companion } : {}),
       counts: { dueReviews: today.reviews.filter(review => review.due && review.status !== 'completed').length,
         unfinishedAssessments: today.incompleteAssessments.length,
         pendingActivities: today.plan && !today.plan.impact.needsReview ? today.activities.filter(activity => activity.status !== 'completed').length : 0,

@@ -5,7 +5,8 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { AnswerDraftState, GuidancePlanView, DiagnosticHypothesis, DiagnosticReport, KnowledgeAtom, LearningScope,
-  AssessmentBlueprint, DiagnosticBlueprintView, DiagnosticRoutingDecision, DiagnosticStart, DiagnosticSession, TextbookTeachingPracticeOrigin, QuestionRenderPayload, ReviewTask, StudentAnswerPayload, Subject } from '@study-agent/contracts';
+  AssessmentBlueprint, DiagnosticBlueprintView, DiagnosticRoutingDecision, DiagnosticStart, DiagnosticSession, TextbookTeachingPracticeOrigin,
+  QuestionRenderPayload, ReviewTask, StudentAnswerPayload, StudioCourse, StudyTraceNode, Subject } from '@study-agent/contracts';
 import { apiRequest, ApiRequestError, getAuthToken } from '../../../lib/api';
 import { loadLearners } from '../../../lib/learners';
 import { QuestionRenderer, createEmptyAnswerPayload } from '../../../components/question-renderer';
@@ -35,6 +36,7 @@ import { ControlledContrastPlanner } from '../../../components/controlled-contra
 import { requestControlledCopyExit } from '../../../components/controlled-copy-exit';
 import { readTeachingPracticeLocation, teachingPracticeCourseHref } from '../../../lib/teaching-practice-navigation';
 import { WorkspaceDialog } from '../../studio/workspace-dialog';
+import { upgradeCourseRevision } from '../../../lib/course-upgrade-copy';
 
 type Child = { id: string; nickname: string; grade: number };
 type Session = { id: string; status: 'in_progress' | 'paused' | 'completed' | 'aborted'; subject: Subject; scopeSnapshot: LearningScope;
@@ -55,7 +57,12 @@ const previewStorageKey = (studentId: string, subject: string, origin?: Textbook
   ? JSON.stringify(['study-teaching-blueprint-v1', actorId, studentId, subject, origin]) : `study-blueprint:${studentId}:${subject}`;
 
 export type AssessmentTarget = { session: string } | { blueprint: string } | { review: string };
-type EmbeddedAssessment = { studentId: string; subject: Subject; target: AssessmentTarget; onClose: () => void };
+type EmbeddedAssessment = { studentId: string; subject: Subject; target: AssessmentTarget; onClose: () => void; course?: StudioCourse };
+
+function readReportReturn(params: URLSearchParams) {
+  const id = params.get('returnReport'), atomId = params.get('returnAtom');
+  return id && id.length <= 180 ? { id, atomId: atomId && atomId.length <= 180 ? atomId : '' } : null;
+}
 
 export function AssessmentStudio({ reportOnly = false, embedded }: { reportOnly?: boolean; embedded?: EmbeddedAssessment } = {}) {
   const identity=useSessionUser();
@@ -66,10 +73,11 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
   identity:ReturnType<typeof useSessionUser>;reportOnly:boolean;embedded?:EmbeddedAssessment;
 }) {
   const router = useRouter();
-  const [returnReport] = React.useState(() => {
-    const id = embedded || typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('returnReport');
-    return id && id.length <= 180 ? id : '';
-  });
+  const [reportReturn, setReportReturn] = React.useState<ReturnType<typeof readReportReturn>>(null);
+  const returnReport = reportReturn?.id, returnAtom = reportReturn?.atomId;
+  React.useEffect(() => {
+    if (!embedded) setReportReturn(readReportReturn(new URLSearchParams(window.location.search)));
+  }, [Boolean(embedded)]);
   const [teachingLocation, setTeachingLocation] = React.useState<ReturnType<typeof readTeachingPracticeLocation> | null>(null);
   const studentMode = identity?.role === 'student';
   const [confirmedScope, setConfirmedScope] = React.useState<LearningScope | null>(null);
@@ -140,7 +148,24 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
     const params = new URLSearchParams({ studentId: selectedStudent, subject: selectedSubject, session: id });
     const previous = new URLSearchParams(window.location.search);
     for (const key of ['item', 'reportAtom']) if (previous.get('session') === id && previous.get(key)) params.set(key, previous.get(key)!);
+    const source = reportReturn ?? readReportReturn(previous);
+    if (source?.id === id && source.atomId) params.set('reportAtom', source.atomId);
+    else if (source && source.id !== id) {
+      params.set('returnReport', source.id);
+      if (source.atomId) params.set('returnAtom', source.atomId);
+    }
     return '/studio/reports?' + params;
+  }
+
+  function traceLessonHref(node: StudyTraceNode) {
+    const course = embedded?.course;
+    if (!course || !report || course.status === 'draft') return;
+    const matches = course.units.flatMap(unit => unit.lessons.filter(lesson => lesson.kind === 'learn' &&
+      ((lesson.atomId === node.id && lesson.teaching?.atomVersion === node.version && lesson.teaching.teaching.reviewStatus === 'approved') ||
+        lesson.textbookTeaching?.targets.some(target => target.atomId === node.id && target.version === node.version))));
+    if (matches.length !== 1) return;
+    return '/studio/classroom?' + new URLSearchParams({ studioCourseId: course.id, courseRevision: String(upgradeCourseRevision(course)),
+      lesson: matches[0].id, returnReport: report.sessionId, returnAtom: node.id });
   }
 
   async function execute(fn: () => Promise<void>) {
@@ -168,8 +193,12 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
       if (!embedded) sessionStorage.removeItem(previewStorageKey(next.scopeSnapshot.studentId, next.subject, next.teachingOrigin, identity?.id));
     } catch { /* Storage is optional; the server remains authoritative. */ }
     const location = new URLSearchParams({ studentId: next.scopeSnapshot.studentId, subject: next.subject, session: next.id });
-    if (returnReport) location.set('returnReport', returnReport);
     const previous = new URLSearchParams(window.location.search), reportAtom = previous.get('reportAtom');
+    const source = reportReturn ?? readReportReturn(previous);
+    if (!embedded && source) {
+      location.set('returnReport', source.id);
+      if (source.atomId) location.set('returnAtom', source.atomId);
+    }
     if (['completed', 'aborted'].includes(next.status) && previous.get('session') === next.id && reportAtom && reportAtom.length <= 180) location.set('reportAtom', reportAtom);
     replaceAssessmentSearch(location);
     if (['completed', 'aborted'].includes(next.status)) { const savedReport = await request<DiagnosticReport>(`/diagnostics/sessions/${next.id}/report`); if (generation !== sessionReadGeneration.current) return; setReport(savedReport); setScreen('report'); }
@@ -370,7 +399,7 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
       ...(['unit', 'micro'].includes(intent) && targets.length ? { targetAtomIds: targets } : {}) };
     await showBlueprint(command, scope.id);
   }
-  async function showBlueprint(command: DiagnosticStart, context: string) {
+  async function showBlueprint(command: DiagnosticStart, context: string, reportAtom?: string) {
     const configured = { ...command, adaptive: command.intent === 'retest' || command.teachingOrigin ? false : command.adaptive ?? adaptive };
     const signature = JSON.stringify([context, configured]);
     if (previewRequest.current.signature !== signature) previewRequest.current = { signature, key: crypto.randomUUID() };
@@ -381,13 +410,18 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
     } } catch { if (command.teachingOrigin) throw new Error('本机暂时无法保留这份完整的原检查请求，请保持当前课程入口，恢复浏览器存储后重试。'); }
     const next = await request<DiagnosticBlueprintView>('/diagnostics/blueprints', body);
     const params = new URLSearchParams({ studentId: command.studentId, subject: command.subject, blueprint: next.id });
-    if (reportOnly && report) params.set('returnReport', report.sessionId);
-    if (returnReport) params.set('returnReport', returnReport);
+    const source = report && (reportOnly || reportAtom) ? { id: report.sessionId, atomId: reportAtom ?? '' } : reportReturn;
+    if (source) {
+      params.set('returnReport', source.id);
+      if (source.atomId) params.set('returnAtom', source.atomId);
+    }
     if (reportOnly || window.location.pathname === '/studio/tasks') { router.push('/studio/assessment?' + params);return; }
     setBlueprint(next); setScreen('preview');
+    if (!embedded) setReportReturn(source);
     replaceAssessmentSearch(params);
   }
   async function leaveBlueprint() {
+    if (embedded && screen === 'preview' && report) { setBlueprint(null); setScreen('report'); return; }
     if (embedded) { closeAssessment(); return; }
     if (reportOnly || window.location.pathname === '/studio/tasks') { router.push('/studio/assessment?' + new URLSearchParams({ studentId, subject }));return; }
     if (screen === 'assessment' && answerReady && !await draft.prepareToLeave()) return;
@@ -396,7 +430,10 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
     previewRequest.current = { signature: '', key: '' }; setBlueprint(null); setLocatedItem(null); setScreen('setup');
     if (intent === 'verification' || intent === 'retest') { setIntent('baseline'); setMaxItems(12); }
     try { sessionStorage.removeItem(previewStorageKey(studentId, subject, blueprint?.teachingOrigin, identity?.id)); } catch { /* No local state is required. */ }
-    const params = new URLSearchParams({ studentId, subject });if (returnReport) params.set('returnReport', returnReport);window.history.replaceState({}, '', '?' + params);
+    const params = new URLSearchParams({ studentId, subject });
+    if (returnReport) params.set('returnReport', returnReport);
+    if (returnAtom) params.set('returnAtom', returnAtom);
+    window.history.replaceState({}, '', '?' + params);
   }
   async function changeSessionState(action: 'pause' | 'resume' | 'abort') {
     if (!session) return;
@@ -434,16 +471,18 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
     if (embedded && session) await openSession(session, false);
     else router.replace(reportLocation(id));
   }
-  async function verify(hypothesis?: DiagnosticHypothesis, atomId?: string) {
+  async function verify(hypothesis?: DiagnosticHypothesis, atomId?: string, reportAtom?: string) {
     const originalPlan = screen === 'plan' ? plan : null;
     await execute(async () => {
       const baseline = originalPlan ? await request<Session>(`/diagnostics/sessions/${encodeURIComponent(originalPlan.baselineSessionId)}`) : null;
-      await showBlueprint({ studentId, subject, intent: 'verification', maxItems: 8,
-        includePrerequisites: !baseline?.teachingOrigin,
+      const targeted = !!reportAtom && !hypothesis;
+      await showBlueprint({ studentId, subject, intent: 'verification', maxItems: targeted ? 6 : 8,
+        includePrerequisites: !targeted && !baseline?.teachingOrigin,
+        ...(targeted ? { adaptive: false } : {}),
         ...(originalPlan ? { planId: originalPlan.id } : {}),
         ...(baseline?.teachingOrigin ? { teachingOrigin: baseline.teachingOrigin } : {}),
         ...(hypothesis ? { hypothesisId: hypothesis.id } : { targetAtomIds: atomId ? [atomId] : learned }) },
-        originalPlan?.id ?? report?.sessionId ?? 'verification');
+        originalPlan?.id ?? report?.sessionId ?? 'verification', reportAtom);
     });
   }
   async function reviewTask(review: Review) {
@@ -550,7 +589,8 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
               report.measurementVersion, report.familyIdentityVersion, report.estimates.map(row => row.algorithmVersion)])} report={report} studentMode={!!studentMode}
               ownerId={identity?.id ?? ''} ownerRole={identity?.role ?? ''}
               onRequiresUpdate={setAnalysisNeedsUpdate} onChange={next => requestControlledCopyExit(()=>setReport(current =>
-                current?.sessionId === next.sessionId && (current.version ?? 1) <= (next.version ?? 1) ? next : current))} />
+                current?.sessionId === next.sessionId && (current.version ?? 1) <= (next.version ?? 1) ?
+                  { ...next, studyTrace: next.studyTrace ?? current.studyTrace } : current))} />
             <ReportHistory key={`${report.sessionId}:${report.version ?? 1}`} sessionId={report.sessionId} />
             {session?.id === report.sessionId && !!session.routing?.decisions?.length && <details className="studio-report-scope"><summary>这组题怎样逐步核查</summary><p>每一步按当时的作答记录安排。选题理由帮助核对过程，不能单独证明深层原因；后续重评分保留原来的选题历史。</p><ol>{session.routing.decisions.map(decision => <li key={decision.sequence}><strong>{session.items.find(item => item.id === decision.itemId)?.atomName ?? '本组知识点'}</strong><p>{decision.reason}</p></li>)}</ol></details>}
             {report.definitionContext && <details className="studio-report-scope"><summary>{report.definitionContext.origin === 'started' ? '测量时采用的知识目标与标准' : '这份历史报告的知识定义尚无法核对'}</summary>
@@ -564,6 +604,8 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
               <p className="studio-footnote">上方保留原任务记分，其中“暂时不会”记录为0分；下方知识掌握估计只采用实际作答，自述不计入能力样本。</p>}
             <KnowledgeReportWorkspace key={`${identity?.id}:${report.sessionId}:${report.version ?? 1}`} ownerId={identity?.id ?? ''} report={report}
               plans={reportPlans} currentPlan={plan} planRead={reportPlanRead} busy={busy} analysisNeedsUpdate={analysisNeedsUpdate}
+              curriculum={atoms} scope={confirmedScope} embedded={Boolean(embedded)} lessonHref={traceLessonHref}
+              onPreviewPoint={(hypothesis, atomId, rootId) => { void verify(hypothesis, atomId, rootId); }}
               onRetryPlans={() => setPlanReadRevision(value => value + 1)} onVerify={(hypothesis, atomId) => { void verify(hypothesis, atomId); }}
               onOpenPlan={!studentMode ? next => visitPlan(next) : undefined} onAccessLost={reportAccessLost} />
             <VerificationObservationReport result={report.verification} names={new Map(report.estimates.map(estimate => [estimate.atomId, estimate.atomName]))} studentId={report.studentId} />

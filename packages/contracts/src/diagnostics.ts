@@ -315,7 +315,13 @@ export type ReviewTask = {
     at: string; actorId: string; requestKey: string; inputHash: string }>;
 };
 
+export type StudyTraceNode = Pick<KnowledgeAtom, 'id' | 'name' | 'grade' | 'term' | 'version' | 'prerequisiteIds'> & {
+  basis: 'assessment' | 'curriculum';
+  current: boolean;
+};
+
 export type DiagnosticReport = {
+  studyTrace?: StudyTraceNode[];
   controlledContrast?: import('./controlled-contrast').ControlledContrastResult;
   controlledCauses?: import('./controlled-contrast').ControlledCauseState[];
   retentionProtocol?: 'teaching-retention-v1';

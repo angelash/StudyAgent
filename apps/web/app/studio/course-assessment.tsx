@@ -20,8 +20,9 @@ const CourseAssessment = React.createContext<CourseAssessmentContext | null>(nul
 
 export function useCourseAssessment() { return React.useContext(CourseAssessment); }
 
-export function CourseAssessmentProvider({ course, onChanged, children }: {
+export function CourseAssessmentProvider({ course, archived, onChanged, children }: {
   course: StudioCourse;
+  archived?: boolean;
   onChanged?: () => Promise<void>;
   children: React.ReactNode;
 }) {
@@ -35,7 +36,8 @@ export function CourseAssessmentProvider({ course, onChanged, children }: {
   }
   return <CourseAssessment.Provider value={context}>
     <div className="course-assessment-host" inert={target !== null}>{children}</div>
-    {target && <AssessmentStudio embedded={{ studentId: course.studentId, subject: course.subject, target, onClose: close }} />}
+    {target && <AssessmentStudio embedded={{ studentId: course.studentId, subject: course.subject, target, onClose: close,
+      course: archived ? undefined : course }} />}
   </CourseAssessment.Provider>;
 }
 

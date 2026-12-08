@@ -34,6 +34,11 @@ export function WorkspaceNextAction({ actorId, context, classroom }: { actorId: 
   const action=selected?.primary;
   return <>{selected?.selected && <div className="workspace-home-context"><strong>{selected.selected.nickname}的{subjectNames[selected.subject]}</strong><span>{selected.scope.summary}</span><Link href={workspaceHref('assessment',context)}>查看学习范围</Link></div>}
     <section className="workspace-home-next" aria-label="下一步学习"><div><small>继续学习</small><h2>{action?.title??(latest?'继续自己的课程':'从一门课程开始')}</h2><p>{action?.reason??'阅读、练习和项目分别保存，在自己的账号下接着学习。'}</p><span>{action?.saved??(latest?'已保存原课堂位置':'独立课程无需创建孩子档案')}</span></div><Link className="workspace-button" href={action?actionHref(action):(latest?'/studio/classroom?'+new URLSearchParams({lesson:latest.lessonId,session:latest.sessionId}):workspaceHref('courses',context))}>{action?.label??(latest?'继续原课堂':'浏览课程')}</Link></section>
+    {selected?.companion && <section className="workspace-home-next" aria-label="陪伴建议">
+      <div><small>陪伴建议</small><h2>{selected.companion.atomName}</h2><p>{selected.companion.observation}</p>
+        <p>一起问问「{selected.companion.prompt}」</p></div>
+      <Link className="workspace-button" href={selected.companion.href}>回看原作答</Link>
+    </section>}
     {selected && (selected.secondary.length > 0 || selected.memory) && <details className="workspace-home-options"><summary>其他安排与依据</summary>{selected.secondary.map(item=><Link key={item.id} href={actionHref(item)}>{item.title} →</Link>)}{selected.memory?.facts.map(fact=><p key={fact.id}>{fact.text} · {fact.provenance}</p>)}<p>{selected.notice}</p></details>}
   </>;
 }

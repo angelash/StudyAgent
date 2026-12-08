@@ -1,7 +1,7 @@
 'use client';
 import { RetentionEvidenceSummary } from './retention-evidence';
 import * as React from 'react';
-import type { DiagnosticHypothesis, DiagnosticReport, GuidancePlanView, MasteryEstimate } from '@study-agent/contracts';
+import type { DiagnosticHypothesis, DiagnosticReport, GuidancePlanView, KnowledgeAtom, LearningScope, MasteryEstimate, StudyTraceNode } from '@study-agent/contracts';
 import { AnswerEvidenceView } from './answer-evidence-view';
 import { EvidenceFeedbackForm } from './evidence-feedback';
 import { ComponentObservations, DiagnosticEvidence, DiagnosticEvidenceReferences, ObservedPerformance } from './diagnostic-evidence';
@@ -10,6 +10,7 @@ import { ControlledContrastEvidence } from './controlled-contrast-evidence';
 import { ControlledGuidancePanel } from './controlled-guidance-panel';
 import { ControlledContrastPlanner } from './controlled-contrast-planner';
 import { requestControlledCopyExit } from './controlled-copy-exit';
+import { ReportStudyTrace } from './report-study-trace';
 import './knowledge-report-workspace.css';
 
 const statusLabels: Record<MasteryEstimate['status'], string> = { unknown: '尚未测量', insufficient: '证据待补充', learning: '继续巩固', fragile: '还需验证', secure: '证据较稳定' };
@@ -17,9 +18,14 @@ const hypothesisLabels: Record<DiagnosticHypothesis['status'], string> = { propo
 const dimensions = [['understanding', '理解'], ['procedure', '操作'], ['transfer', '迁移'], ['retention', '保持']] as const;
 const percent = (value: number | null | undefined) => value !== null && value !== undefined && Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
 
-export function KnowledgeReportWorkspace({ ownerId, report, plans, currentPlan, planRead, busy, analysisNeedsUpdate, onRetryPlans, onVerify, onOpenPlan, onAccessLost }: {
+export function KnowledgeReportWorkspace({
+  ownerId, report, plans, currentPlan, planRead, busy, analysisNeedsUpdate, curriculum, scope, embedded, lessonHref,
+  onRetryPlans, onVerify, onPreviewPoint, onOpenPlan, onAccessLost,
+}: {
   ownerId: string; report: DiagnosticReport; plans: GuidancePlanView[]; currentPlan: GuidancePlanView | null; planRead: ReportPlanRead;
   busy: boolean; analysisNeedsUpdate: boolean; onRetryPlans: () => void; onVerify: (hypothesis?: DiagnosticHypothesis, atomId?: string) => void;
+  curriculum: KnowledgeAtom[]; scope: LearningScope | null; embedded: boolean; lessonHref?: (node: StudyTraceNode) => string | undefined;
+  onPreviewPoint: (hypothesis: DiagnosticHypothesis | undefined, atomId: string, returnAtomId: string) => void;
   onOpenPlan?: (plan: GuidancePlanView) => void; onAccessLost: () => void;
 }) {
   const points = React.useMemo(() => {
@@ -30,24 +36,28 @@ export function KnowledgeReportWorkspace({ ownerId, report, plans, currentPlan, 
     for (const id of [...report.unmeasuredAtomIds, ...report.hypotheses.map(row => row.atomId), ...(report.controlledCauses??[]).map(row=>row.atomId)]) if (!rows.has(id)) rows.set(id, { id, name: '历史目标 ' + (rows.size + 1) + '（名称待核对）' });
     return [...rows.values()];
   }, [report]);
-  const [selected, setSelected] = React.useState(points[0]?.id ?? ''), [query, setQuery] = React.useState(''), [notice, setNotice] = React.useState('');
+  const firstPoint = report.evidence.find(row => row.status === 'scored' && row.correct === false &&
+    row.disposition === 'answered' && !row.priorExposure && !row.hintLevel)?.atomId ?? points[0]?.id ?? '';
+  const [selected, setSelected] = React.useState(firstPoint), [query, setQuery] = React.useState(''), [notice, setNotice] = React.useState('');
   React.useEffect(() => {
+    if (embedded) return;
     const restore = () => {
       const params = new URLSearchParams(window.location.search), requested = params.get('reportAtom');
       if (params.get('session') !== report.sessionId) return;
       if (requested && points.some(row => row.id === requested)) { setSelected(requested); setNotice(''); }
       else {
-        setSelected(points[0]?.id ?? '');
+        setSelected(firstPoint);
         if (requested) { params.delete('reportAtom'); window.history.replaceState({}, '', '?' + params.toString()); setNotice('链接中的知识点不在这份报告中，已返回本报告的有效目标。'); }
       }
     };
     restore(); window.addEventListener('popstate', restore); return () => window.removeEventListener('popstate', restore);
-  }, [report.sessionId, points]);
+  }, [embedded, report.sessionId, points, firstPoint]);
   const point = points.find(row => row.id === selected) ?? points[0];
   function choose(id: string) {
     if (!points.some(row => row.id === id)) return;
     requestControlledCopyExit(()=>{
     setSelected(id); setNotice('');
+    if (embedded) return;
     const params = new URLSearchParams(window.location.search); params.set('studentId', report.studentId); params.set('subject', report.subject); params.set('session', report.sessionId); params.set('reportAtom', id);
     if (params.toString() !== new URLSearchParams(window.location.search).toString()) window.history.pushState({}, '', '?' + params.toString());
     });
@@ -55,6 +65,7 @@ export function KnowledgeReportWorkspace({ ownerId, report, plans, currentPlan, 
   const canVerify = !busy && !analysisNeedsUpdate && report.status === 'completed' && report.definitionContext?.origin !== 'unavailable';
   const visible = points.filter(row => row.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const definition = report.definitionContext?.atoms.find(row => row.id === point?.id), estimate = point?.estimate;
+  const traceRoot = report.studyTrace?.find(row => row.id === point?.id);
   const mastery = percent(estimate?.mastery), lower = percent(estimate?.lower), upper = percent(estimate?.upper);
   const validRange = mastery !== null && lower !== null && upper !== null && lower <= mastery && mastery <= upper;
   const evidence = report.evidence.filter(row => row.atomId === point?.id), hypotheses = report.hypotheses.filter(row => row.atomId === point?.id);
@@ -68,6 +79,9 @@ export function KnowledgeReportWorkspace({ ownerId, report, plans, currentPlan, 
       <div className="kr-points">{visible.map(row => <button key={row.id} type="button" aria-label={'查看知识点：' + row.name} aria-pressed={row.id === point.id} onClick={() => choose(row.id)}><strong>{row.name}</strong><span>{row.estimate ? statusLabels[row.estimate.status] : '尚未独立测量'}</span></button>)}</div>
       {!visible.length && <div><p>没有匹配的知识点。当前详情仍保留。</p><button className="studio-text-button" onClick={() => setQuery('')}>清空搜索</button></div>}
     </aside><div className="kr-detail" key={point.id}><header><span className="studio-badge">{estimate ? statusLabels[estimate.status] : '尚未独立测量'}</span><h3>{point.name}</h3></header>
+      {traceRoot && <ReportStudyTrace report={report} root={traceRoot} curriculum={curriculum} scope={scope}
+        canAct={canVerify} lessonHref={lessonHref} onPreview={(hypothesis, atomId, returnAtomId) =>
+          requestControlledCopyExit(() => onPreviewPoint(hypothesis, atomId, returnAtomId))} />}
       <section aria-label="本点冻结目标"><h4>当时要测什么</h4>{definition && report.definitionContext?.origin === 'started' ? <><p><strong>目标：</strong>{definition.objective}</p><p><strong>成功标准：</strong>{definition.successCriterion}</p></> : <p>这份历史记录未保留可核对的目标定义。保留当时表现，重新确认范围后再测当前能力。</p>}</section>
       <section aria-label="本点量化与未知项"><h4>目前的证据说明什么</h4><div className="kr-quant"><strong>{mastery === null ? '尚未形成有效估计' : mastery + '%'}</strong><p>{mastery === null ? '未测不等于零分。需要新的独立作答来补充。' : '当前记录的参考估计，继续结合题目表现核对。'}</p></div>
         {validRange ? <><div className="kr-interval" role="img" aria-label={'参考估计' + mastery + '%，区间' + lower + '%至' + upper + '%'}><span style={{ left: lower + '%', width: (upper - lower) + '%' }} /><i style={{ left: mastery + '%' }} /></div><p>参考区间 {lower}% – {upper}%。区间越宽，越需要补充证据。</p></> : mastery !== null && <p>估计区间暂时无法核对。</p>}

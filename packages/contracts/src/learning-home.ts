@@ -19,6 +19,7 @@ export type LearningHome = {
   primary: LearningHomeAction | null;
   secondary: LearningHomeAction[];
   memory: LearningMemory | null;
+  companion?: { atomName: string; observation: string; prompt: string; href: string };
   counts: { dueReviews: number; unfinishedAssessments: number; pendingActivities: number; unknownPoints: number; insufficientPoints: number };
   notice: string;
 };

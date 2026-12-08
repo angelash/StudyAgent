@@ -95,10 +95,15 @@ test('audio playback ends drive teaching progress and pause prevents later autom
   }
   await page.getByRole('button', { name: '继续讲解' }).click();
   await expect(page.getByRole('tab', { name: '课堂练习' })).toHaveAttribute('aria-selected', 'true');
+  const checkpoint = page.getByRole('region', { name: '白板检查点' });
+  await expect(checkpoint.getByRole('heading')).toBeFocused();
   await expect(page.getByRole('button', { name: '继续讲解' })).toBeVisible();
   await expect(page.locator('.cl-session-navigation')).toContainText('7 / 8');
   await page.locator('.cl-practice-options input[type=radio]').first().check(); await page.getByRole('button', { name: 'Check →' }).click();
   await expect(page.locator('.cl-answer-feedback')).toBeVisible();
+  await checkpoint.getByRole('button', { name: '回到原讲解' }).click();
+  await expect(page.locator('.cl-session-navigation')).toContainText('7 / 8');
+  await expect(page.getByRole('button', { name: '做一道随堂检查题', exact: true })).toBeFocused();
   await page.getByRole('button', { name: '下一步 ›', exact: true }).click();
   await page.getByRole('button', { name: '下一步 ›', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '课堂学习里程碑' })).toBeVisible();

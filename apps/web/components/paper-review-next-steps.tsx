@@ -52,7 +52,7 @@ export function PaperReviewNextSteps({ user, row, item, ready }: { user: Session
     try {
       const saved = firstPaperCopy(storage, decode);
       if (saved) {
-        setPending(saved); setStudentId(saved.body.studentId);
+        setPending(saved); setStudentId(saved.body.studentId); setAtomId(saved.body.atomId);
         try { storePaperRecovery(storage.key, saved); setProtectedLocally(true); } catch { setManual(true); }
         void call<DiagnosticBlueprintView | null>(base + '/verification-requests/' + encodeURIComponent(saved.body.requestKey), undefined, controller.signal).then(result => { if (current && result) finish(saved, result, observed); }).catch(caught => { if (current) setError(paperPracticeFailure(caught)); });
       }
@@ -85,7 +85,7 @@ export function PaperReviewNextSteps({ user, row, item, ready }: { user: Session
       if (file.size > 256 * 1024) throw new Error('文件超过256KiB，请选择原新题预览保护文件。'); const saved = decode(JSON.parse(await file.text()));
       if (!alive.current) return;
       if (observed !== generation.current || busyRef.current || pendingRef.current) { setNotice('文件读取期间当前操作已变化，原结果保持；请核对后重新选择保护文件。'); return; }
-      generation.current++; setPending(saved); setStudentId(saved.body.studentId); setPreview(null); setError('');
+      generation.current++; setPending(saved); setStudentId(saved.body.studentId); setAtomId(saved.body.atomId); setPreview(null); setError('');
       try { storePaperRecovery(storage.key, saved); setProtectedLocally(true); setManual(false); } catch { setProtectedLocally(false); setManual(true); }
       setNotice('原预览已读回，请明确核对原结果；不会自动开始评测。');
     } catch (caught) { if (alive.current && observed === generation.current) setError(paperPracticeFailure(caught)); }
@@ -95,10 +95,23 @@ export function PaperReviewNextSteps({ user, row, item, ready }: { user: Session
   // Returning to the original question must retain its next step across later reloads.
   const savedPreview = options?.activities.find(activity => activity.kind === 'verification_preview');
   const scopeHref = '/student/assessment?' + new URLSearchParams({ ...(studentId ? { studentId } : {}), ...(atom ? { subject: atom.subject } : {}) });
-  return <section className="pp-next-steps" aria-label="原题再练与独立新题"><header><small>下一步，选择怎样核对</small><h2>再练原题，或换一道新题。</h2><p>原题用于练熟过程；独立新题用于检验知识与原因，分别保留依据。</p></header>
+  const dimensions = preview?.blueprint.dimensions ?? [];
+  const practiceCount = dimensions.find(dimension => dimension.dimension === 'procedure')?.selected ?? 0;
+  const transferCount = dimensions.find(dimension => dimension.dimension === 'transfer')?.selected ?? 0;
+  return <section className="pp-next-steps" aria-label="原题再练与独立新题">
+    <header><h2>练这类题</h2>
+      {item.firstAnswer?.disposition === 'answered' ?
+        <p>先核对原作答，再按已审核的知识点选取未见新题。题组会显示步骤练习和迁移题的覆盖。</p> :
+        <p>这道原题没有可核对的首答。可以先回看原题，或按已确认的知识点预览一组练习。</p>}
+    </header>
     {error && <p className="pp-error" role="alert">{error}</p>}{notice && <p className="pp-notice" role="status">{notice}</p>}
     {!options ? <p role="status">正在核对原来源与下一步资格…</p> : <><div className="pp-next-choices"><section><h3>再练这道原题</h3><p>{options.redo.reason}</p><p>{user.role === 'student' ? '当前学习账号将记录新的本人作答。' : row.studentId ? '当前账号将记录新的本人陪练，不冒充孩子作答。' : '当前账号将记录新的本人练习。'}</p>{options.redo.href && <a className="studio-secondary" href={options.redo.href}>核对来源，再练原题 ↗</a>}</section><section><h3>用独立新题验证</h3><p>{options.knowledge.reason}</p>{options.knowledge.available && <fieldset disabled={busy || !!pending || !ready}><legend>先确认孩子和当前学习范围</legend><label>验证的孩子<select value={studentId} disabled={!!row.studentId || user.role === 'student'} onChange={event => { setStudentId(event.target.value); setPreview(null); }}><option value="">请选择有权的孩子</option>{children.map(child => <option key={child.id} value={child.id}>{child.nickname}</option>)}</select></label><label>核对的知识点<select value={atomId} onChange={event => { setAtomId(event.target.value); setPreview(null); }}>{options.knowledge.atoms.map(atom => <option key={atom.id} value={atom.id}>{atom.name}</option>)}</select></label>{studentId && atom && !scopeReady ? <p role="status">正在读取当前确认范围…</p> : scope ? <><p>当前确认：{scope.grade}年级 · {scope.term === 'upper' ? '上学期' : scope.term === 'lower' ? '下学期' : '完整学期'} · {scope.textbookVersion}</p><p>{scope.learnedAtomIds.includes(atomId) ? '此知识点在已确认的已学范围内。' : '此知识点尚未纳入已确认进度。'}</p><label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />我已核对这位孩子的当前年级、教材和已学范围</label></> : <p>需要先由家长确认当前年级、教材与已学范围。</p>}<button className="studio-primary" type="button" disabled={!confirmed || !scope?.learnedAtomIds.includes(atomId) || !atom || scope.grade < atom.grade} onClick={create}>预览独立新题蓝图</button></fieldset>}<a href={scopeHref}>查看学习范围，手动选择知识点 ↗</a></section></div>
-      {preview && <section className="pp-card" aria-label="原卷关联的新题蓝图"><h3>独立新题蓝图已准备。</h3><p>{preview.scopeSnapshot.grade}年级 · {preview.atomNames.map(atom => atom.name).join('、')} · {preview.itemCount}道可用题</p><p>当前仅为题组预览；覆盖缺口和实际开始在蓝图页确认。</p><a className="studio-primary" href={blueprintHref}>打开原蓝图，确认后开始 ↗</a></section>}
+      {preview && <section className="pp-card" aria-label="原卷关联的新题蓝图"><h3>独立新题蓝图已准备。</h3>
+        <p>{preview.scopeSnapshot.grade}年级 · {preview.atomNames.map(atom => atom.name).join('、')} · {preview.itemCount}道可用题</p>
+        <p>步骤练习 {practiceCount} 道 · 迁移题 {transferCount} 道</p>
+        {(!practiceCount || !transferCount) && <p>本组覆盖有限，请在蓝图页查看缺口。</p>}
+        <a className="studio-primary" href={blueprintHref}>打开原蓝图，确认后开始 ↗</a>
+      </section>}
       {!preview && savedPreview && <section className="pp-card" aria-label="原卷关联的新题蓝图"><h3>继续原来的独立新题蓝图。</h3><p>这份蓝图已保存在原记录中，尚未开始作答。请在蓝图页核对范围、有效期和可用题目。</p><a className="studio-primary" href={savedPreview.href}>打开原蓝图，确认后开始 ↗</a></section>}
       {!!options.activities.length && <details><summary>这次原题之后的实际活动 · {options.activities.length} 条</summary><ul>{options.activities.map(activity => <li key={activity.kind + ':' + activity.id}><a href={activity.href}>{activity.label}</a><time>{new Date(activity.at).toLocaleString('zh-CN')}</time></li>)}</ul></details>}</>}
     {pending && <section className="pp-card pp-recovery" aria-label="独立新题原预览恢复"><h3>保留原范围，再核对结果。</h3><button className="studio-secondary" onClick={() => downloadPaperRecovery(pending, '原卷独立新题预览保护文件.json')}>下载原预览保护文件</button>{manual && <label><input type="checkbox" checked={protectedLocally} onChange={event => setProtectedLocally(event.target.checked)} />我已另外保留完整预览文件</label>}<button className="studio-primary" disabled={busy || !protectedLocally} onClick={() => void send(pending)}>核对或重试原新题预览</button></section>}

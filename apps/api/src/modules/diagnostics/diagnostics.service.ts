@@ -37,6 +37,7 @@ import { deriveControlledCause } from './controlled-cause-lifecycle';
 import { controlledActorIdentity } from './controlled-actor-identity';
 import { retentionDigest } from './retention-anchor';
 import { currentTeachingPractice, teachingPracticePacket, teachingPracticeQuestionSnapshot } from './textbook-teaching-practice';
+import { studyTrace } from './study-trace';
 
 @Injectable()
 export class DiagnosticsService {
@@ -598,11 +599,14 @@ export class DiagnosticsService {
       modelVersion: MEASUREMENT_VERSION, familyIdentityVersion: FAMILY_IDENTITY_VERSION };
   }
 
-  report(user: InMemoryUserAccount, sessionId: string) {
+  report(user: InMemoryUserAccount, sessionId: string, withStudyTrace = false): DiagnosticReport {
     const session = this.requireSession(user, sessionId);
     if (!['completed', 'aborted'].includes(session.status)) throw new ConflictException('请先完成或明确结束本组，再查看评分与原因报告');
     const saved = this.store.select('diagnosticReports', { sessionId: sessionId }).sort((a, b) => b.version - a.version)[0];
-    return saved ? { ...this.reportOrigin(saved.report), version: saved.version, generatedAt: saved.createdAt } : this.buildReport(session);
+    const report = saved ? { ...this.reportOrigin(saved.report), version: saved.version, generatedAt: saved.createdAt } : this.buildReport(session);
+    if (!withStudyTrace || report.definitionContext?.origin !== 'started' || !session.atomSnapshots?.length) return report;
+    const curriculum = this.curriculum.list(session.subject, session.scopeSnapshot.grade);
+    return { ...report, studyTrace: studyTrace(session.atomSnapshots, curriculum) };
   }
 
   reportHistory(user: InMemoryUserAccount, sessionId: string) {
