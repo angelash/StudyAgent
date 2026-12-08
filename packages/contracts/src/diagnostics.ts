@@ -320,8 +320,14 @@ export type StudyTraceNode = Pick<KnowledgeAtom, 'id' | 'name' | 'grade' | 'term
   current: boolean;
 };
 
+export type DiagnosticStudyTrace = {
+  sessionId: string;
+  studentId: string;
+  subject: KnowledgeAtom['subject'];
+  nodes: StudyTraceNode[];
+};
+
 export type DiagnosticReport = {
-  studyTrace?: StudyTraceNode[];
   controlledContrast?: import('./controlled-contrast').ControlledContrastResult;
   controlledCauses?: import('./controlled-contrast').ControlledCauseState[];
   retentionProtocol?: 'teaching-retention-v1';

@@ -140,7 +140,9 @@ export class DiagnosticsController {
   @Post('diagnostics/sessions/:sessionId/complete')
   complete(@Req() req: AuthenticatedRequest, @Param('sessionId') id: string) { return this.diagnostics.complete(req.user, id); }
   @Get('diagnostics/sessions/:sessionId/report')
-  report(@Req() req: AuthenticatedRequest, @Param('sessionId') id: string) { return this.diagnostics.report(req.user, id, true); }
+  report(@Req() req: AuthenticatedRequest, @Param('sessionId') id: string) { return this.diagnostics.report(req.user, id); }
+  @Get('diagnostics/sessions/:sessionId/study-trace')
+  reportStudyTrace(@Req() req: AuthenticatedRequest, @Param('sessionId') id: string) { return this.diagnostics.reportStudyTrace(req.user, id); }
   @Get('diagnostics/sessions/:sessionId/analysis-status')
   analysisStatus(@Req() req: AuthenticatedRequest, @Param('sessionId') id: string) { return this.diagnostics.analysisStatus(req.user, id); }
   @Post('diagnostics/sessions/:sessionId/reanalyze')

@@ -1,7 +1,9 @@
 'use client';
 import { RetentionEvidenceSummary } from './retention-evidence';
 import * as React from 'react';
-import type { DiagnosticHypothesis, DiagnosticReport, GuidancePlanView, KnowledgeAtom, LearningScope, MasteryEstimate, StudyTraceNode } from '@study-agent/contracts';
+import type { DiagnosticHypothesis, DiagnosticReport, DiagnosticStudyTrace, GuidancePlanView,
+  KnowledgeAtom, LearningScope, MasteryEstimate, StudyTraceNode } from '@study-agent/contracts';
+import { ApiRequestError, apiRequest } from '../lib/api';
 import { AnswerEvidenceView } from './answer-evidence-view';
 import { EvidenceFeedbackForm } from './evidence-feedback';
 import { ComponentObservations, DiagnosticEvidence, DiagnosticEvidenceReferences, ObservedPerformance } from './diagnostic-evidence';
@@ -40,6 +42,29 @@ export function KnowledgeReportWorkspace({
   const firstPoint = report.evidence.find(row => row.status === 'scored' && row.correct === false &&
     row.disposition === 'answered' && !row.priorExposure && !row.hintLevel)?.atomId ?? points[0]?.id ?? '';
   const [selected, setSelected] = React.useState(firstPoint), [query, setQuery] = React.useState(''), [notice, setNotice] = React.useState('');
+  const [studyNodes, setStudyNodes] = React.useState<StudyTraceNode[]>([]);
+  const [traceError, setTraceError] = React.useState(false), [traceRetry, setTraceRetry] = React.useState(0);
+  const onTraceAccessLost = React.useRef(onAccessLost);
+  onTraceAccessLost.current = onAccessLost;
+  const origin = report.definitionContext?.origin;
+  React.useEffect(() => {
+    setStudyNodes([]);
+    setTraceError(false);
+    if (origin !== 'started') return;
+    const controller = new AbortController();
+    const url = `/diagnostics/sessions/${encodeURIComponent(report.sessionId)}/study-trace`;
+    void apiRequest<DiagnosticStudyTrace>(url, { signal: controller.signal }).then(result => {
+      if (controller.signal.aborted) return;
+      if (result.sessionId !== report.sessionId || result.studentId !== report.studentId || result.subject !== report.subject) {
+        setTraceError(true);
+      } else setStudyNodes(result.nodes);
+    }).catch(error => {
+      if (controller.signal.aborted) return;
+      if (error instanceof ApiRequestError && [401, 403].includes(error.status)) onTraceAccessLost.current();
+      else setTraceError(true);
+    });
+    return () => controller.abort();
+  }, [ownerId, report.sessionId, report.studentId, report.subject, origin, traceRetry]);
   React.useEffect(() => {
     if (embedded) return;
     const restore = () => {
@@ -66,15 +91,15 @@ export function KnowledgeReportWorkspace({
   const canVerify = !busy && !analysisNeedsUpdate && report.status === 'completed' && report.definitionContext?.origin !== 'unavailable';
   const visible = points.filter(row => row.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const definition = report.definitionContext?.atoms.find(row => row.id === point?.id), estimate = point?.estimate;
-  const traceRoot = report.studyTrace?.find(row => row.id === point?.id);
+  const traceRoot = studyNodes.find(row => row.id === point?.id);
   const reportGraph = React.useMemo(() => {
     const targets = new Set(report.coverage.filter(row => row.role === 'target').map(row => row.atomId));
-    const definitions = new Map(report.studyTrace?.map(row => [row.id, row]));
+    const definitions = new Map(studyNodes.map(row => [row.id, row]));
     return points.filter(row => targets.has(row.id)).map((row): KnowledgeGraphNode => ({
       id: row.id, name: row.name, status: row.estimate?.status ?? 'unknown',
       prerequisiteIds: definitions.get(row.id)?.prerequisiteIds ?? [],
     }));
-  }, [points, report.coverage, report.studyTrace]);
+  }, [points, report.coverage, studyNodes]);
   const mastery = percent(estimate?.mastery), lower = percent(estimate?.lower), upper = percent(estimate?.upper);
   const validRange = mastery !== null && lower !== null && upper !== null && lower <= mastery && mastery <= upper;
   const evidence = report.evidence.filter(row => row.atomId === point?.id), hypotheses = report.hypotheses.filter(row => row.atomId === point?.id);
@@ -87,12 +112,13 @@ export function KnowledgeReportWorkspace({
     {reportGraph.length > 0 && <section className="kr-overview" aria-label="本组知识图谱">
       <h4>本组知识图谱</h4>
       <KnowledgeNodeGraph nodes={reportGraph} selected={point?.id ?? ''} label="本组评测目标" onSelect={choose} />
+      {traceError && <p role="alert">先修关系暂时未能读取。<button className="studio-text-button" onClick={() => setTraceRetry(value => value + 1)}>重试读取先修关系</button></p>}
     </section>}
     {!points.length ? <p>这份记录尚没有可核对的知识点，请保留原作答并重新确认学习范围。</p> : <div className="kr-layout"><aside className="kr-directory" aria-label="本报告知识点目录"><label>查找知识点<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="输入知识点名称" /></label><p>{visible.length} / {points.length} 个知识点</p>
       <div className="kr-points">{visible.map(row => <button key={row.id} type="button" aria-label={'查看知识点：' + row.name} aria-pressed={row.id === point.id} onClick={() => choose(row.id)}><strong>{row.name}</strong><span>{row.estimate ? statusLabels[row.estimate.status] : '尚未独立测量'}</span></button>)}</div>
       {!visible.length && <div><p>没有匹配的知识点。当前详情仍保留。</p><button className="studio-text-button" onClick={() => setQuery('')}>清空搜索</button></div>}
     </aside><div className="kr-detail" key={point.id}><header><span className="studio-badge">{estimate ? statusLabels[estimate.status] : '尚未独立测量'}</span><h3>{point.name}</h3></header>
-      {traceRoot && <ReportStudyTrace report={report} root={traceRoot} curriculum={curriculum} scope={scope}
+      {traceRoot && <ReportStudyTrace report={report} studyNodes={studyNodes} root={traceRoot} curriculum={curriculum} scope={scope}
         canAct={canVerify} lessonHref={lessonHref} onPreview={(hypothesis, atomId, returnAtomId) =>
           requestControlledCopyExit(() => onPreviewPoint(hypothesis, atomId, returnAtomId))} />}
       <section aria-label="本点冻结目标"><h4>当时要测什么</h4>{definition && report.definitionContext?.origin === 'started' ? <><p><strong>目标：</strong>{definition.objective}</p><p><strong>成功标准：</strong>{definition.successCriterion}</p></> : <p>这份历史记录未保留可核对的目标定义。保留当时表现，重新确认范围后再测当前能力。</p>}</section>

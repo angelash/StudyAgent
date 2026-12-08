@@ -599,14 +599,19 @@ export class DiagnosticsService {
       modelVersion: MEASUREMENT_VERSION, familyIdentityVersion: FAMILY_IDENTITY_VERSION };
   }
 
-  report(user: InMemoryUserAccount, sessionId: string, withStudyTrace = false): DiagnosticReport {
+  report(user: InMemoryUserAccount, sessionId: string): DiagnosticReport {
     const session = this.requireSession(user, sessionId);
     if (!['completed', 'aborted'].includes(session.status)) throw new ConflictException('请先完成或明确结束本组，再查看评分与原因报告');
     const saved = this.store.select('diagnosticReports', { sessionId: sessionId }).sort((a, b) => b.version - a.version)[0];
-    const report = saved ? { ...this.reportOrigin(saved.report), version: saved.version, generatedAt: saved.createdAt } : this.buildReport(session);
-    if (!withStudyTrace || report.definitionContext?.origin !== 'started' || !session.atomSnapshots?.length) return report;
-    const curriculum = this.curriculum.list(session.subject, session.scopeSnapshot.grade);
-    return { ...report, studyTrace: studyTrace(session.atomSnapshots, curriculum) };
+    return saved ? { ...this.reportOrigin(saved.report), version: saved.version, generatedAt: saved.createdAt } : this.buildReport(session);
+  }
+
+  reportStudyTrace(user: InMemoryUserAccount, sessionId: string) {
+    const session = this.requireSession(user, sessionId);
+    if (!['completed', 'aborted'].includes(session.status)) throw new ConflictException('本组结束后才能查看知识溯源');
+    const snapshots = session.atomSnapshots ?? [];
+    const nodes = snapshots.length ? studyTrace(snapshots, this.curriculum.list(session.subject, session.scopeSnapshot.grade)) : [];
+    return { sessionId, studentId: session.studentId, subject: session.subject, nodes };
   }
 
   reportHistory(user: InMemoryUserAccount, sessionId: string) {

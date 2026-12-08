@@ -41,7 +41,7 @@ const learningRoutes: Record<string, RegExp[]> = {
     /^gesp\/students\/[^/]+\/workspace$/,
     /^learning\/students\/[^/]+\/notebook(\/[^/]+\/[^/]+)?$/,
     /^students\/[^/]+\/(profile|learning-scope|progress-proposals)$/, /^diagnostics\/curriculum$/, /^diagnostics\/textbooks(\/[^/]+)?$/,
-    /^diagnostics\/sessions$/, /^diagnostics\/sessions\/[^/]+(\/(report|report-history|analysis-status)|\/items\/[^/]+)?$/,
+    /^diagnostics\/sessions$/, /^diagnostics\/sessions\/[^/]+(\/(report|report-history|analysis-status|study-trace)|\/items\/[^/]+)?$/,
     /^diagnostics\/blueprints\/[^/]+$/,
     /^diagnostics\/students\/[^/]+\/controlled-(contrasts|previews|preview-requests\/[^/]+)$/,
     /^diagnostics\/controlled-contrasts\/previews\/[^/]+(\/start-requests\/[^/]+)?$/,

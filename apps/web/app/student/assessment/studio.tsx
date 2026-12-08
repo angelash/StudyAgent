@@ -589,8 +589,7 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
               report.measurementVersion, report.familyIdentityVersion, report.estimates.map(row => row.algorithmVersion)])} report={report} studentMode={!!studentMode}
               ownerId={identity?.id ?? ''} ownerRole={identity?.role ?? ''}
               onRequiresUpdate={setAnalysisNeedsUpdate} onChange={next => requestControlledCopyExit(()=>setReport(current =>
-                current?.sessionId === next.sessionId && (current.version ?? 1) <= (next.version ?? 1) ?
-                  { ...next, studyTrace: next.studyTrace ?? current.studyTrace } : current))} />
+                current?.sessionId === next.sessionId && (current.version ?? 1) <= (next.version ?? 1) ? next : current))} />
             <ReportHistory key={`${report.sessionId}:${report.version ?? 1}`} sessionId={report.sessionId} />
             {session?.id === report.sessionId && !!session.routing?.decisions?.length && <details className="studio-report-scope"><summary>这组题怎样逐步核查</summary><p>每一步按当时的作答记录安排。选题理由帮助核对过程，不能单独证明深层原因；后续重评分保留原来的选题历史。</p><ol>{session.routing.decisions.map(decision => <li key={decision.sequence}><strong>{session.items.find(item => item.id === decision.itemId)?.atomName ?? '本组知识点'}</strong><p>{decision.reason}</p></li>)}</ol></details>}
             {report.definitionContext && <details className="studio-report-scope"><summary>{report.definitionContext.origin === 'started' ? '测量时采用的知识目标与标准' : '这份历史报告的知识定义尚无法核对'}</summary>

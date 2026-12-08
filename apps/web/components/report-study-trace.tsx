@@ -9,13 +9,13 @@ import './report-study-trace.css';
 
 const actionableCauses = new Set(['proposed', 'testing', 'supported', 'inconclusive', 'monitoring', 'reopened']);
 
-export function ReportStudyTrace({ report, root, curriculum, scope, canAct, lessonHref, onPreview }: {
-  report: DiagnosticReport; root: StudyTraceNode; curriculum: KnowledgeAtom[];
+export function ReportStudyTrace({ report, studyNodes, root, curriculum, scope, canAct, lessonHref, onPreview }: {
+  report: DiagnosticReport; studyNodes: StudyTraceNode[]; root: StudyTraceNode; curriculum: KnowledgeAtom[];
   scope: LearningScope | null; canAct: boolean; lessonHref?: (node: StudyTraceNode) => string | undefined;
   onPreview: (hypothesis: DiagnosticHypothesis | undefined, atomId: string, returnAtomId: string) => void;
 }) {
   const [selected, setSelected] = useState(root.id);
-  const nodes = new Map(report.studyTrace?.map(node => [node.id, node]));
+  const nodes = new Map(studyNodes.map(node => [node.id, node]));
   const estimates = new Map(report.estimates.map(estimate => [estimate.atomId, estimate]));
   const node = nodes.get(selected) ?? root;
   const estimate = node.basis === 'assessment' ? estimates.get(node.id) : undefined;

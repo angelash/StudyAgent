@@ -53,13 +53,19 @@ test('knowledge report: fourth-grade division trace links evidence, teaching and
   const f = await fixture(page, 'skip', { atomIds: [target, foundation, 'foundation:math:multiplytwo'],
     targetAtomIds: [target], submitWrongNumber: true });
   const graph = page.getByRole('region', { name: '知识溯源与补学' });
-  const report = await f.call('/diagnostics/sessions/' + f.session.id + '/report');
+  const route = '/diagnostics/sessions/' + f.session.id;
+  const { version, generatedAt, ...archived } = await f.call(route + '/report');
+  expect(version).toBe(1);
+  expect(Number.isFinite(Date.parse(generatedAt))).toBe(true);
+  expect(archived).toEqual(f.report);
+  const projection = await f.call(route + '/study-trace');
+  expect(projection).toMatchObject({ sessionId: f.session.id, studentId: f.studentId, subject: 'math' });
+  expect((await fetch(api + route + '/study-trace')).status).toBe(401);
   const byId = new Map<string, { id: string; name: string; basis: string; prerequisiteIds: string[] }>(
-    report.studyTrace.map((node: any) => [node.id, node]));
+    projection.nodes.map((node: any) => [node.id, node]));
   expect(byId.get(target)?.prerequisiteIds).toContain(foundation);
   expect(byId.get(foundation)?.prerequisiteIds).toContain(ancestor);
   expect(byId.get(ancestor)?.basis).toBe('curriculum');
-  expect(f.report.studyTrace).toBeUndefined();
   await expect(graph.locator('[data-graph-edge]')).not.toHaveCount(0);
   await expect(graph.getByRole('heading', { name: byId.get(target)!.name, exact: true })).toBeVisible();
   await graph.getByText('先看讲解和示例', { exact: true }).click();
@@ -256,6 +262,7 @@ test('knowledge report: the actual student role reads its report without managem
   await page.goto('/student/login'); await page.getByLabel('一次性学习码').fill(issued.code); await page.getByRole('button', { name: '进入我的学习 →', exact: true }).click();
   await expect(page).toHaveURL(/\/studio(?:\?|$)/); await page.goto(f.href);
   const workspace = page.getByRole('region', { name: '知识点工作区' }); await expect(workspace).toBeVisible();
+  await expect(workspace.getByRole('region', { name: '知识溯源与补学' })).toBeVisible();
   await expect(workspace.getByRole('button', { name: '查看指导与复测 ↗', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /制定指导计划|确认并开始计划/ })).toHaveCount(0);
   await f.call('/students/' + f.studentId + '/learning-access', { enabled: false, expectedVersion: 1, requestKey: randomUUID(), reason: '合成报告撤权测试' });
