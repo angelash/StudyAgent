@@ -1,0 +1,83 @@
+{
+  "date": "2026-12-09",
+  "scope": "StudyAgent 知识图谱和先修溯源正式发布",
+  "revision": "17c13d70a5d44ada95aa7718c7a2383475b08522",
+  "ci": {
+    "url": "https://github.com/angelash/StudyAgent/actions/runs/48102159410",
+    "checks": [
+      {
+        "conclusion": "success",
+        "name": "application"
+      },
+      {
+        "conclusion": "success",
+        "name": "postgres"
+      },
+      {
+        "conclusion": "success",
+        "name": "browser (1)"
+      },
+      {
+        "conclusion": "success",
+        "name": "browser (3)"
+      },
+      {
+        "conclusion": "success",
+        "name": "browser (4)"
+      },
+      {
+        "conclusion": "success",
+        "name": "browser (2)"
+      }
+    ]
+  },
+  "build": {
+    "webBuildId": "El2XvCLRc7Qbgh1C5sa-y",
+    "previousWebBuildId": "GkWPw2XRW1xbHNQrqKQHE",
+    "verifiedRuntimeFiles": 1270,
+    "minimatch": "11.0.11"
+  },
+  "production": {
+    "reportsPath": "/studio/reports",
+    "apiPort": 4217,
+    "successfulStopToReadySeconds": 52.0,
+    "origin": "https://study-agent.iepose.cn",
+    "switched": "2026-12-08T17:02:26.3730819Z",
+    "webPort": 3217
+  },
+  "data": {
+    "environmentFileHashMatched": true,
+    "missing": 0,
+    "durableTaskTablesMatched": true,
+    "changed": 0,
+    "backupManifestSha256": "26c7fdd4f689bab12097139d078f4561d15248891773a7da8c45dcfbc71b88f4",
+    "schema": 38,
+    "integrity": "ok",
+    "originalRecords": 90035
+  },
+  "publicVerification": {
+    "browser": {
+      "data": "隔离的生产库副本和合成四年级档案",
+      "ancestorSelected": true,
+      "webOrigin": "https://study-agent.iepose.cn",
+      "scopeNodes": 2,
+      "traceArrows": 6,
+      "viewport": 390,
+      "pageErrors": 0
+    },
+    "reports": 200,
+    "readiness": 200,
+    "screenshotSha256": "d2d01ffb66582f1844232351bd1dd8113c847abf360f49f8a46851978c2bd05b",
+    "servicesStable": true,
+    "studyTraceAnonymous": 401,
+    "consecutiveSamples": 3,
+    "buildManifest": 200,
+    "login": 200
+  },
+  "recovery": {
+    "ciFailure": "上一版把可变溯源投影附加给归档报告。独立只读接口恢复了历史报告契约，随后精确提交的六项 CI 全部通过。",
+    "retries": "两次停服状态检查启用了回退。最终切换等到三个指定服务、进程和监听端口连续确认停止。",
+    "supervisorRefresh": "隔离 PM2 验证旧启动参数刷新后 API 就绪。生产 API 与健康监控的启动环境及持久化定义都已回读核对。",
+    "firstCutover": "PM2 继承的旧密钥覆盖受保护配置，生产 API 拒绝启动。首轮回退后公开站恢复。"
+  }
+}
