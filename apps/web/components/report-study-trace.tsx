@@ -4,11 +4,9 @@ import { useState } from 'react';
 import type { DiagnosticHypothesis, DiagnosticReport, KnowledgeAtom, LearningScope, StudyTraceNode } from '@study-agent/contracts';
 import { DiagnosticEvidenceReferences } from './diagnostic-evidence';
 import { TeachingGuide } from './teaching-guide';
+import { KnowledgeNodeGraph, type KnowledgeGraphNode } from './knowledge-node-graph';
 import './report-study-trace.css';
 
-const statusLabels = {
-  unknown: '尚未测量', insufficient: '证据待补充', learning: '继续巩固', fragile: '还需验证', secure: '证据较稳定',
-};
 const actionableCauses = new Set(['proposed', 'testing', 'supported', 'inconclusive', 'monitoring', 'reopened']);
 
 export function ReportStudyTrace({ report, root, curriculum, scope, canAct, lessonHref, onPreview }: {
@@ -31,27 +29,21 @@ export function ReportStudyTrace({ report, root, curriculum, scope, canAct, less
   const evidenceIds = [...new Set([...report.evidence.filter(row => row.atomId === node.id).map(row => row.id), ...(estimate?.evidenceIds ?? [])])];
   const followUp = hypothesis && (node.id !== root.id || hypothesis.status !== 'supported' ||
     !scope?.learnedAtomIds.includes(node.id)) ? hypothesis : undefined;
-
-  function branch(id: string, ancestors: string[], depth: number) {
-    if (ancestors.includes(id)) return null;
+  const expandable = new Set([root.id, ...root.prerequisiteIds]);
+  const nearby = new Set([...expandable, ...root.prerequisiteIds.flatMap(id => nodes.get(id)?.prerequisiteIds ?? [])]);
+  const graphNodes = Array.from(nearby, (id): KnowledgeGraphNode => {
     const item = nodes.get(id);
-    if (!item) return <li key={id}><span className="rst-missing">前置定义待核对</span></li>;
+    if (!item) return { id, name: '前置知识点', status: 'missing', prerequisiteIds: [] };
     const status = item.basis === 'assessment' ? estimates.get(id)?.status ?? 'unknown' : 'unknown';
-    return <li key={id}>
-      <button type="button" aria-pressed={node.id === id} onClick={() => setSelected(id)}>
-        <strong>{item.name}</strong><span data-state={status}>{statusLabels[status]}</span>
-      </button>
-      {depth > 0 && !!item.prerequisiteIds.length &&
-        <ul>{item.prerequisiteIds.map(prerequisite => branch(prerequisite, [...ancestors, id], depth - 1))}</ul>}
-    </li>;
-  }
+    return { id, name: item.name, status, prerequisiteIds: expandable.has(id) ? item.prerequisiteIds : [] };
+  });
 
   return <section className="rst-panel" aria-label="知识溯源与补学">
     <h4>从这里继续</h4>
     <div className="rst-layout">
       <div className="rst-map">
-        <p>知识溯源</p>
-        <ul aria-label="当前点与前置知识">{branch(root.id, [], 2)}</ul>
+        <p>先修关系</p>
+        <KnowledgeNodeGraph nodes={graphNodes} selected={node.id} label="当前点与前置知识" onSelect={setSelected} />
         {!root.prerequisiteIds.length && <p className="rst-muted">本点没有已登记的直接先修。</p>}
       </div>
       <div key={node.id} className="rst-detail" aria-live="polite">

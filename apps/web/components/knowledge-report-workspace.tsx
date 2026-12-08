@@ -11,6 +11,7 @@ import { ControlledGuidancePanel } from './controlled-guidance-panel';
 import { ControlledContrastPlanner } from './controlled-contrast-planner';
 import { requestControlledCopyExit } from './controlled-copy-exit';
 import { ReportStudyTrace } from './report-study-trace';
+import { KnowledgeNodeGraph, type KnowledgeGraphNode } from './knowledge-node-graph';
 import './knowledge-report-workspace.css';
 
 const statusLabels: Record<MasteryEstimate['status'], string> = { unknown: '尚未测量', insufficient: '证据待补充', learning: '继续巩固', fragile: '还需验证', secure: '证据较稳定' };
@@ -66,6 +67,14 @@ export function KnowledgeReportWorkspace({
   const visible = points.filter(row => row.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const definition = report.definitionContext?.atoms.find(row => row.id === point?.id), estimate = point?.estimate;
   const traceRoot = report.studyTrace?.find(row => row.id === point?.id);
+  const reportGraph = React.useMemo(() => {
+    const targets = new Set(report.coverage.filter(row => row.role === 'target').map(row => row.atomId));
+    const definitions = new Map(report.studyTrace?.map(row => [row.id, row]));
+    return points.filter(row => targets.has(row.id)).map((row): KnowledgeGraphNode => ({
+      id: row.id, name: row.name, status: row.estimate?.status ?? 'unknown',
+      prerequisiteIds: definitions.get(row.id)?.prerequisiteIds ?? [],
+    }));
+  }, [points, report.coverage, report.studyTrace]);
   const mastery = percent(estimate?.mastery), lower = percent(estimate?.lower), upper = percent(estimate?.upper);
   const validRange = mastery !== null && lower !== null && upper !== null && lower <= mastery && mastery <= upper;
   const evidence = report.evidence.filter(row => row.atomId === point?.id), hypotheses = report.hypotheses.filter(row => row.atomId === point?.id);
@@ -75,6 +84,10 @@ export function KnowledgeReportWorkspace({
   const selfReports = evidence.filter(row => row.disposition === 'dont_know').length;
   return <section className="knowledge-report" aria-label="知识点工作区"><header className="kr-heading"><div><span>KNOWLEDGE / 一点一点看清</span><h3>知识掌握与证据范围</h3></div><p>选一个知识点，把表现、可能原因和下一步放在一起。</p></header>
     {notice && <p role="status" className="kr-caution">{notice}</p>}
+    {reportGraph.length > 0 && <section className="kr-overview" aria-label="本组知识图谱">
+      <h4>本组知识图谱</h4>
+      <KnowledgeNodeGraph nodes={reportGraph} selected={point?.id ?? ''} label="本组评测目标" onSelect={choose} />
+    </section>}
     {!points.length ? <p>这份记录尚没有可核对的知识点，请保留原作答并重新确认学习范围。</p> : <div className="kr-layout"><aside className="kr-directory" aria-label="本报告知识点目录"><label>查找知识点<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="输入知识点名称" /></label><p>{visible.length} / {points.length} 个知识点</p>
       <div className="kr-points">{visible.map(row => <button key={row.id} type="button" aria-label={'查看知识点：' + row.name} aria-pressed={row.id === point.id} onClick={() => choose(row.id)}><strong>{row.name}</strong><span>{row.estimate ? statusLabels[row.estimate.status] : '尚未独立测量'}</span></button>)}</div>
       {!visible.length && <div><p>没有匹配的知识点。当前详情仍保留。</p><button className="studio-text-button" onClick={() => setQuery('')}>清空搜索</button></div>}

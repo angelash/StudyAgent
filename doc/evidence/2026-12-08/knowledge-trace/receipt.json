@@ -32,5 +32,16 @@
     "trace-initial.json 记录了蓝图返回入口和课堂检查点断言两处失败。",
     "trace-api-initial.json 的自适应用例需要测试内存配置。使用 NODE_ENV=test 重跑后 80 项通过。",
     "trace-browser-r2.json 记录了课堂检查点焦点偶发失败。改为渲染后聚焦，专项及完整浏览器批次均通过。"
-  ]
+  ],
+  "graphFollowup": {
+    "work": "报告顶部的本组图谱、两层先修连线、节点选择与窄屏布局",
+    "baseCommit": "7a7fe69ce81148e28f0f4392307c5452d64a0853",
+    "sourceManifest": "data/qa/graph-235/source.snapshot-r2.json",
+    "sourceManifestSha256": "3357a4e519f040b2dd9344d6ece00a8167126349248d72f85a0d077b3aef1ec3",
+    "browserResult": "data/qa/graph-235/source/data/qa/graph-browser-final.json",
+    "browserResultSha256": "dd10a5edfde64dd0e4ecf6443adf6074605f68fc71feec39c71fb74522f669db",
+    "browser": { "passed": 27, "failed": 0, "flaky": 0, "skipped": 0 },
+    "testScope": "课程页签与报告，覆盖节点点击、连线随尺寸调整、键盘选择、刷新恢复与权限撤销",
+    "audit": { "minimatch": "11.0.11", "reportedVulnerabilities": 0 }
+  }
 }

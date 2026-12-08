@@ -60,6 +60,7 @@ test('knowledge report: fourth-grade division trace links evidence, teaching and
   expect(byId.get(foundation)?.prerequisiteIds).toContain(ancestor);
   expect(byId.get(ancestor)?.basis).toBe('curriculum');
   expect(f.report.studyTrace).toBeUndefined();
+  await expect(graph.locator('[data-graph-edge]')).not.toHaveCount(0);
   await expect(graph.getByRole('heading', { name: byId.get(target)!.name, exact: true })).toBeVisible();
   await graph.getByText('先看讲解和示例', { exact: true }).click();
   await expect(graph).toContainText('两位数作除数');
@@ -68,6 +69,9 @@ test('knowledge report: fourth-grade division trace links evidence, teaching and
   await expect(graph).toContainText('当前课程目录');
   await expect(graph).toContainText('本报告尚无这个点的独立测量证据');
   await expect(graph.getByText('两位数作除数时可以估商', { exact: false })).toHaveCount(0);
+  const layerAlignment = await graph.locator('.knowledge-graph-row').evaluateAll(rows =>
+    rows.every(row => new Set([...row.querySelectorAll('button')].map(button => button.offsetTop)).size === 1));
+  expect(layerAlignment).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await graph.screenshot({ path: join(browserEvidence('knowledge-report'), 'division-trace-mobile.png') });
   await graph.getByRole('button', { name: new RegExp(byId.get(foundation)!.name + '.*尚未测量') }).click();
@@ -91,6 +95,31 @@ test('knowledge report: fourth-grade division trace links evidence, teaching and
   await page.goto(home.replace('subject=math', 'subject=english'));
   await expect(page.getByRole('region', { name: '下一步学习' })).toContainText('先确认学到哪里了');
   await expect(companion).toHaveCount(0);
+});
+
+test('knowledge report: assessment graph connects scope targets and keeps node selection on resize and reload', async ({ page }) => {
+  const target = 'core:math:divide2digit', base = 'foundation:math:divisiondigits';
+  const f = await fixture(page, 'skip', { atomIds: [target, base] });
+  const overview = page.getByRole('region', { name: '本组知识图谱' });
+  const link = overview.locator('path[data-graph-edge]');
+  const node = overview.locator('button[data-graph-node="' + base + '"]');
+  await expect(overview.getByRole('button')).toHaveCount(2);
+  await expect(link).toHaveCount(1);
+  await expect(link).toHaveAttribute('d', /^M \d/);
+  const desktopPath = await link.getAttribute('d');
+  await node.press('Enter');
+  await expect(node).toHaveAttribute('aria-pressed', 'true');
+  await expect(node).toContainText('尚未测量');
+  await expect(page).toHaveURL(/reportAtom=foundation%3Amath%3Adivisiondigits/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => link.getAttribute('d')).not.toEqual(desktopPath);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await page.reload();
+  await expect(node).toHaveAttribute('aria-pressed', 'true');
+  await expect(link).toHaveCount(1);
+  await overview.screenshot({ path: join(browserEvidence('knowledge-report'), 'assessment-graph-mobile.png') });
+  const snapshots = await f.call('/diagnostics/sessions?' + new URLSearchParams({ studentId: f.studentId, subject: 'math' }));
+  expect(snapshots).toHaveLength(1);
 });
 
 test('knowledge report: the actual frozen goals, original estimates and self-reports stay together when selecting a point', async ({ page }) => {
