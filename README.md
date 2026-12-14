@@ -1,5 +1,7 @@
 # StudyAgent
 
+从[当前使用与恢复手册](doc/product/237-learning-delivery-and-recovery.md)进入第一课、回看核查或排查服务。2026-12-15 起按该清单补验 232 的 11 个分块。文末历史数量和上线记录只代表所列日期的范围。
+
 在首页选择「我自己 · 独立学习」和「Instant Assistance」，打开「模型连接」。[小九工作台 HTTP、桌面插件、Codex 网页授权和 DeepSeek API 接入说明](doc/product/236-personal-model-connections.md)包含本机配对、独立自检和平台配置步骤。
 
 当前唯一的产品与实施基线是[HyperKnow 外壳与教学闭环整体重设计](doc/product/232-hyperknow-shell-and-teaching-loop-redesign.md)（2026-11-24），以下各段保留为历史。此前开发按[工作台整合与剩余全部开发计划](doc/product/150-integrated-delivery-plan-and-work-ledger.md)推进：[工作台交互整改](doc/product/149-workspace-centered-interaction-restructuring-proposal.md)已纳入计划，先本地提交计划，再统一工作台、接练习/原因指导/日历复测及其余完整范围。原72项与新增12项分开验收；下方日期交付与旧版本说明保留历史。

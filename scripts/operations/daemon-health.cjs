@@ -31,6 +31,10 @@ async function probe(url, kind) {
 }
 
 function restartApp(name) {
+  if (process.platform === 'win32' && !ownershipVerified()) {
+    log('service ownership unresolved, automatic restart suppressed');
+    return;
+  }
   const result = process.platform === 'win32'
     ? spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `& pm2 restart '${name}' --update-env`], {
       cwd: root,
@@ -51,7 +55,19 @@ function restartApp(name) {
   log(`restarted ${name} after repeated health failures`);
 }
 
+function ownershipVerified() {
+  const check = spawnSync(process.execPath, [path.join(__dirname, 'check-service-ownership.cjs'),
+    '--api-port', new URL(apiUrl).port, '--web-port', new URL(webUrl).port, '--ownership-only'],
+    { cwd: root, windowsHide: true, timeout: 35000, encoding: 'utf8' });
+  return check.status === 0;
+}
+
+let lastOwnershipProbe = 0;
 async function checkOnce() {
+  if (process.platform === 'win32' && Date.now() - lastOwnershipProbe >= 300000) {
+    lastOwnershipProbe = Date.now();
+    if (!ownershipVerified()) log('WARNING: listener or managed service identity mismatch. Check service ownership before restarting.');
+  }
   try {
     const status = await probe(apiUrl, 'api');
     apiFailures = 0;

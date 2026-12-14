@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
   [switch]$SkipBuild,
-  [switch]$NoAutostart
+  [switch]$NoAutostart,
+  [switch]$AtLogon
 )
 
 Set-StrictMode -Version Latest
@@ -35,6 +36,17 @@ $envFile = Join-Path $repositoryRoot '.env'
 $webPort = Read-DotEnvPort -Path $envFile -Keys @('WEB_PORT', 'PORT') -Default 3000
 $apiPort = Read-DotEnvPort -Path $envFile -Keys @('API_PORT') -Default 4000
 $logDirectory = Join-Path $repositoryRoot 'output\daemon'
+
+# A cold logon has one launcher. Never resurrect and then reload a second copy.
+if ($env:OS -eq 'Windows_NT') {
+  $checker = Join-Path $scriptDirectory 'check-service-ownership.cjs'
+  & node $checker --api-port $apiPort --web-port $webPort --ownership-only
+  $ownership = $LASTEXITCODE
+  if ($ownership -eq 0 -and $AtLogon) { exit 0 }
+  if ($ownership -ne 0 -and $ownership -ne 3) {
+    throw 'StudyAgent ownership mismatch or unavailable. No build or PM2 command was run.'
+  }
+}
 
 foreach ($target in @(@{ Name = 'Web'; Port = $webPort }, @{ Name = 'API'; Port = $apiPort })) {
   $listener = Get-NetTCPConnection -State Listen -LocalPort $target.Port -ErrorAction SilentlyContinue | Select-Object -First 1
