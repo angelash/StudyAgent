@@ -99,6 +99,9 @@ test('family library adds the rounding template once, confirms grade differences
   await expect(lab.getByRole('img', { name:'放大中点附近，各刻度相差1' })).toBeVisible();
   if (process.env.E2E_LIBRARY_SNAPSHOT) {
     await page.setViewportSize({width:390,height:844});
+    const title = await page.locator('.cl-titlebar .cl-title').boundingBox();
+    const tabs = await page.locator('.cl-mobile-tabs').boundingBox();
+    expect(title && tabs && title.x + title.width < tabs.x).toBe(true);
     await lab.scrollIntoViewIfNeeded();
     await capture(page,'rounding-class');
     await lab.screenshot({path:'data/qa/course-library/rounding-lab.png'});
@@ -115,7 +118,13 @@ test('family library adds the rounding template once, confirms grade differences
   await page.goto(library(different));
   await page.setViewportSize({ width:390, height:844 });
   await expect(add).toBeDisabled();
+  await expect(add).toBeInViewport({ratio:1});
   await capture(page,'add-template');
+  const options = page.getByRole('button',{name:/按年级、类型和来源筛选/});
+  await options.focus(); await page.keyboard.press('Enter');
+  await expect(page.getByLabel('课程年级')).toBeVisible();
+  await page.getByRole('button',{name:/收起筛选/}).click();
+  await expect(page.getByLabel('课程年级')).toBeHidden();
   await templates.getByRole('checkbox', { name:/确认跨年级添加/ }).check();
   await expect(add).toBeEnabled();
   const second = added();

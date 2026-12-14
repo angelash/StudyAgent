@@ -1,7 +1,8 @@
 'use client';
 import * as React from 'react';
 import type { AssistantHistoryMessage, AssistantTurnView, XiaojiuModelOption } from '@study-agent/contracts';
-import { apiBaseUrl, apiRequest } from '../lib/api';
+import { apiBaseUrl } from '../lib/api';
+import { modelTaskFailure, taskRequest } from '../lib/model-task-feedback';
 import type { useXiaojiuModels } from './xiaojiu-model-picker';
 import './assistant-connections.css';
 
@@ -60,6 +61,8 @@ export function assistantReplyLabel(message: AssistantHistoryMessage) {
 }
 
 export function assistantConnectionNotice(turn: AssistantTurnView) {
+  if (turn.status === 'completed') return null;
+  if (turn.task?.state === 'retry_wait') return '任务已保留，服务端会自动继续处理。无需重复发送。';
   if (turn.task?.errorCode === 'assistant_portal_uncertain')
     return '工作台可能已收到问题，但结果尚未确认。请先回到小九工作台核对，避免重复发送。';
   if (turn.task?.errorCode === 'assistant_portal_failed')
@@ -67,7 +70,7 @@ export function assistantConnectionNotice(turn: AssistantTurnView) {
   if (portalModel(turn.modelId) || portalModel(turn.requestedModelId)) {
     if (turn.status === 'cancelled' || turn.status === 'cancelling') return '停止等待不会中止工作台的处理。请先回到小九工作台核对，再决定是否重新提问。';
     if (turn.status === 'failed') return '请先到小九工作台核对本次记录，再决定是否作为新问题编辑。';
-    if (turn.status !== 'completed') return '正在等待小九工作台的回答。停止等待不会撤回问题，也不会中止工作台的操作。';
+    return '正在等待小九工作台的回答。停止等待不会撤回问题，也不会中止工作台的操作。';
   }
   if (turn.modelId === plugin && (turn.status === 'running' || turn.status === 'queued'))
     return '请到小九 AI 的「StudyAgent 对话」插件确认本次提问，完成后回答会显示在这里。';
@@ -76,13 +79,7 @@ export function assistantConnectionNotice(turn: AssistantTurnView) {
     case 'assistant_plugin_timeout': return '等待小九 AI 确认或返回回答超时。请检查插件状态后重试。';
     case 'assistant_plugin_offline': return '小九 AI 插件已离线。请重新打开「StudyAgent 对话」插件并刷新连接状态。';
     case 'assistant_connection_failed': return '模型连接失败。请检查连接与授权状态后重试。';
-    case 'assistant_api_rejected': return '模型 API 拒绝了请求。请检查密钥、模型权限和剩余额度。';
-    case 'assistant_api_rate_limited': return '模型 API 已达到调用频率限制，请稍后再试。';
-    case 'assistant_api_timeout': return '等待模型 API 回答超时。请稍后重试或缩短问题。';
-    case 'assistant_api_unavailable': return '模型 API 暂时无法连接，请稍后重试或切换模型。';
-    case 'assistant_api_invalid_output': return '模型 API 回答不完整或未通过校验。请调整问题或切换模型。';
-    case 'assistant_api_configuration': return '模型 API 配置不可用。请刷新模型列表并重新选择。';
-    default: return null;
+    default: return turn.status === 'failed' ? modelTaskFailure(turn.task?.errorCode) : null;
   }
 }
 
@@ -125,13 +122,13 @@ export function useAssistantConnections(owner: string | null, platform: Platform
     setBusy(true); setError(''); setNotice('');
     try {
       if (key !== undefined) {
-        const saved = await apiRequest<{ configured: boolean }>(endpoint + '/deepseek', {
+        const saved = await taskRequest<{ configured: boolean }>(endpoint + '/deepseek', {
           ...options, method: 'POST', body: JSON.stringify({ key }),
         });
         if (signal.aborted) return;
         if (saved.configured !== Boolean(key)) throw Error();
       }
-      const value = await apiRequest<Connections>(endpoint, options);
+      const value = await taskRequest<Connections>(endpoint, options);
       if (signal.aborted) return;
       if (!Array.isArray(value?.models) || !/^[a-f0-9]{32}$/.test(value.pairCode)) throw Error();
       setRead({ owner, data: value });

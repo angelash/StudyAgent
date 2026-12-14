@@ -45,7 +45,7 @@ test('course classroom supports teaching, executable examples, learning checks a
   if (!process.env.CI) await page.screenshot({ path: evidenceDirectory + '/classroom-board.png', fullPage: true });
   await page.getByRole('button', { name: '课堂设置', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '课堂设置' })).toBeVisible(); await page.getByRole('button', { name: '1.5×', exact: true }).click();
-  await page.getByRole('switch', { name: /Background dots/ }).click();
+  await page.getByRole('switch', { name: /背景点阵/ }).click();
   if (!process.env.CI) await page.screenshot({ path: evidenceDirectory + '/classroom-settings.png', fullPage: true });
   await page.getByRole('button', { name: '关闭课堂设置' }).click();
   await page.getByRole('tab', { name: '课堂练习' }).click(); await page.locator('.cl-practice-options input[type=radio]').first().check();

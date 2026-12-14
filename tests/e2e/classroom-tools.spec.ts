@@ -17,7 +17,7 @@ async function enter(page: Page, firstTour = false) {
 }
 async function replay(page: Page) {
   await page.getByRole('button', { name: '课堂设置', exact: true }).click();
-  await page.getByRole('button', { name: /Replay the tour/ }).click();
+  await page.getByRole('button', { name: /重新查看引导/ }).click();
   await expect(page.getByRole('dialog', { name: '课堂新手引导' })).toBeVisible();
 }
 async function screen(page: Page, name: string) { if (!process.env.CI) { mkdirSync(evidence, { recursive: true }); await page.screenshot({ path: evidence + '/' + name + '.png' }); } }
@@ -68,6 +68,8 @@ test('phone tour exposes the real chat controls then restores the original board
   await tour.getByRole('button', { name: '开始导览' }).click();
   for (let n = 0; n < 4; n++) await tour.getByRole('button', { name: '下一步 →', exact: true }).click();
   await expect(room).toHaveAttribute('data-mobile', 'chat'); await expect(page.locator('.cl-tour-target')).toHaveAttribute('data-anchor', 'microphone');
+  await expect(tour).toContainText('语音识别成功会自动发送');
+  await expect(tour).toContainText('按 Esc 可取消');
   await fittedCard(page); await screen(page, 'tour-microphone-390');
   await page.keyboard.press('Tab'); await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.cl-guided-tour'))).toBe(true);
   await page.keyboard.press('Escape'); await expect(tour).toHaveCount(0); await expect(room).toHaveAttribute('data-mobile', 'board');

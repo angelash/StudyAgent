@@ -9,7 +9,7 @@ const classroomSteps = [
   { anchor: 'notes', location: '白板工具栏', title: '笔记与回顾', text: '导出已讲内容和插问笔记。参考图可以随笔记离线保存，也可以在设置中打印为 PDF。' },
   { anchor: 'settings', location: '白板工具栏', title: '音色与倍速', text: '设置里可以调整音色、语速、字体和点阵。音色从下一句生效，倍速同步当前声音。' },
   { anchor: 'sound', location: '白板左下角', title: '静音阅读', text: '静音后仍会按整句、整项展示讲解和板书。也可以用下一步按自己的节奏阅读。' },
-  { anchor: 'microphone', location: '对话输入栏', title: '随时插问', text: '输入问题会暂停讲解。只有主动打开麦克风才开始转写，转写后仍由你确认发送。' },
+  { anchor: 'microphone', location: '对话输入栏', title: '随时插问', text: '输入问题会暂停讲解。点麦克风后，语音识别成功会自动发送。按 Esc 可取消语音提问，也可以直接打字。' },
   { anchor: 'playback', location: '对话输入栏', title: '暂停与继续', text: '暂停会停止当前声音和自动步进。继续时从原句开始；有疑问时可以先留下自己的问题。' },
   { anchor: 'history', location: '对话面板', title: '对话历史', text: '已讲内容和插问保存在这里。点击板书标题可回到对应位置，回看不改变原来的作答记录。' },
 ];

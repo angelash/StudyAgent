@@ -47,6 +47,37 @@ async function fixture(page: Page, disposition: 'dont_know' | 'skip' = 'dont_kno
   return { call, report, session, studentId, atomIds, href };
 }
 
+test('knowledge report: mobile first screen shows this attempt and keyboard opens original evidence in at most two steps', async ({ page }) => {
+  await page.setViewportSize({ width:390, height:844 });
+  const target = 'core:math:divide2digit';
+  const f = await fixture(page, 'skip', { atomIds:[target, 'foundation:math:divisiondigits'], targetAtomIds:[target], submitWrongNumber:true });
+  const card = page.getByRole('region', { name:'本次结论与依据' });
+  const primary = card.getByText('回看原题与评分依据', { exact:true });
+  await expect(card.locator('.report-highlight-title')).toBeInViewport({ ratio:1 });
+  await expect(primary).toBeInViewport({ ratio:1 });
+  await expect(card).toContainText('独立作答 1 道新题，答对 0 道');
+  await expect(card).toContainText('跳过 ' + (f.report.evidence.length - 1) + ' 题');
+  if (!process.env.CI) await page.screenshot({ path:join(browserEvidence('knowledge-report'),'report-first-screen-390.png') });
+  const wrong = f.report.evidence.find((row: any) => row.disposition === 'answered');
+  const original = await f.call('/diagnostics/students/' + f.studentId + '/evidence/' + encodeURIComponent(wrong.id));
+  await primary.focus();
+  await page.keyboard.press('Enter');
+  const direct = card.locator('.report-highlight-action');
+  await expect(direct).toContainText(original.stem);
+  await expect(direct).toContainText(wrong.gradingReason);
+  await primary.press('Enter');
+  const list = card.getByText(/本次逐题依据 ·/);
+  await list.press('Enter');
+  const second = card.locator('.report-highlight-links .diagnostic-evidence').nth(1);
+  await second.locator('summary').first().press('Enter');
+  await expect(second.getByRole('heading', { name:'孩子提交的回答' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await card.getByRole('button', { name:'查看本点复测安排' }).press('Enter');
+  const plan = page.getByRole('region', { name:'本点指导与复测' });
+  await expect(plan).toBeFocused();
+  await expect(plan).toContainText('家长可在报告下方制定计划');
+});
+
 test('knowledge report: fourth-grade division trace links evidence, teaching and a fresh prerequisite preview', async ({ page }) => {
   const target = 'core:math:divide2digit', foundation = 'foundation:math:divisiondigits', ancestor = 'foundation:math:placevalue';
   await page.setViewportSize({ width: 390, height: 844 });

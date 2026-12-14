@@ -38,7 +38,8 @@ export function ReportPlanPath({ ownerId, report, atomId, plans, currentPlan, re
   }, [scope, retry]);
   const current = reviews.scope === scope ? reviews : { phase: 'loading', rows: [] as ReviewTask[], error: '', unavailable: false };
   const actions = plan?.actions.filter(row => row.atomId === atomId) ?? [], tasks = current.rows.filter(row => row.atomId === atomId);
-  return <section className="kr-plan" aria-label="本点指导与复测" data-plan-id={plan?.id}><h4>指导之后，怎样再验证</h4>
+  return <section className="kr-plan" aria-label="本点指导与复测" id={'report-plan-' + report.sessionId} tabIndex={-1}
+    data-plan-id={plan?.id}><h4>指导之后，怎样再验证</h4>
     {phase === 'loading' ? <p role="status">正在核对这份报告的指导记录…</p> : phase === 'error' ? <div role="alert"><p>指导记录暂时未能读取，还不能判断是否已有对应计划。</p><button className="studio-secondary" onClick={onRetry}>重新读取指导安排</button></div> : !plan ? <p>这份报告尚无对应的指导计划。家长可在报告下方制定计划，再确认指导活动与复测安排。</p> : current.unavailable ? <div role="alert"><p>这份计划当前无法读取，请重新核对指导记录。</p><button className="studio-secondary" onClick={onRetry}>重新读取指导安排</button></div> : <>
       <p><strong>{statuses[plan.status]}</strong> · 依据本报告第 {plan.baselineReportVersion ?? plan.impact.baselineReportVersion} 版制定{(plan.baselineReportVersion ?? plan.impact.baselineReportVersion) !== (report.version ?? 1) && `，当前报告为第 ${report.version ?? 1} 版`}</p>
       {plan.impact.needsReview && <p className="kr-caution">{plan.impact.message} 请先核对计划，再继续指导。</p>}

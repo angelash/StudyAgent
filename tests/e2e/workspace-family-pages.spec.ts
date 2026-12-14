@@ -2,7 +2,8 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { syntheticFamilyHeaders } from './synthetic-family';
 
 const api = 'http://localhost:' + (process.env.E2E_API_PORT ?? '4107') + '/api';
-const admin = { principal: 'browser-admin', credential: 'Browser-admin-only-20261021' };
+const admin = { principal: process.env.E2E_ADMIN_PRINCIPAL || 'browser-admin',
+  credential: process.env.E2E_ADMIN_PASSWORD || 'Browser-admin-only-20261021' };
 
 async function call(path: string, body: unknown, headers: Record<string, string>, token?: string, method = body === undefined ? 'GET' : 'POST') {
   const response = await fetch(api + path, { method, headers: { ...headers, ...(token ? { authorization: 'Bearer ' + token } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });

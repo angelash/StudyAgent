@@ -9,6 +9,7 @@ import { StudentsService } from '../students/students.service';
 import { SpeechService } from '../ai/speech.service';
 import { XiaojiuChatService } from '../ai/xiaojiu-chat.service';
 import { classroomAnswerKey, classroomCourse, classroomFingerprint, classroomHintKeys, classroomLesson, classroomTeachingFingerprint, curriculumClassroomLesson } from './classroom-curriculum';
+import { classroomMaterialNotice } from './course-origin';
 import { sourceCourseLesson, sourceCourseAnswerKeys } from './source-course-content';
 import { chemistryTutorialKeys } from './chemistry-tutorial';
 import { assertSourceCourseAccess } from './source-course.service';
@@ -102,8 +103,13 @@ export class ClassroomService {
     const projectUnit = row.studioCourseId ? this.store.find('studioCourses', { id: row.studioCourseId })?.units
       .find(unit => unit.lessons.some(lesson => lesson.id === row.lessonId) && unit.lessons.some(lesson => lesson.kind === 'project'))?.id :
       classroomCourse().units.find(unit => row.lessonId === 'unit-exam:' + unit.id || unit.lectures.some(lecture => lecture.lessons.some(lesson => lesson.id === row.lessonId)))?.id;
-    const navigationCourse = row.sourceCourseId ? this.store.find('sourceCourses', { id: row.sourceCourseId }) : row.studioCourseId ? this.store.find('studioCourses', { id: row.studioCourseId }) : undefined;
-    return { ...safe, navigationContext: activityNavigationContext(row.studentId, navigationCourse, row.lesson.verificationHref), speech: this.speech.capabilities(),
+    const source = row.sourceCourseId ? this.store.find('sourceCourses',{id:row.sourceCourseId}) : undefined;
+    const navigationCourse = source ?? (row.studioCourseId ? this.store.find('studioCourses', { id: row.studioCourseId }) : undefined);
+    const family = source?.versioning?.familyId;
+    const revised = !!family && family!==source?.id;
+    const materialNotice = source && !row.sourceCheckId ? classroomMaterialNotice(source,
+      revised ? this.store.find('sourceCourses',{id:family}) ?? null : source, revised) : undefined;
+    return { ...safe, ...(materialNotice ? {materialNotice} : {}), navigationContext: activityNavigationContext(row.studentId, navigationCourse, row.lesson.verificationHref), speech: this.speech.capabilities(),
       ...(projectUnit ? { projectHref: '/studio/projects?' + new URLSearchParams({ unitId: projectUnit, legacy: row.id, ...(row.studioCourseId ? { studioCourseId: row.studioCourseId } : {}) }) } : {}),
       contentStatus: current ? classroomFingerprint(current) === row.contentFingerprint ? 'current' : 'archived' : archivedCourseVersion?'archived':'unavailable' };
   }

@@ -25,4 +25,4 @@ export type CourseCraftView = { id: string; prompt: string; modelId: string; mod
   blueprint?: { fingerprint:string; title:string; overview:string; scopeNote:string; units?:Array<{title:string;objective:string;lessonIndices:number[]}>; lessons:Array<{title:string;objective:string}>;
     /** Formal results the blueprint was planned from: atom names by status only. Absent when nothing was measured. */
     learnerResults?: CourseCraftLearnerResults; needsReplan?: boolean };
-  courseId: string | null; error: string | null; createdAt: string; updatedAt: string };
+  courseId: string | null; error: string | null; errorCode?: string; createdAt: string; updatedAt: string };

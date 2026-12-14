@@ -20,6 +20,8 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
   const[sourceError,setSourceError]=React.useState(''),[sourceRefresh,setSourceRefresh]=React.useState(0);
   const [readingSources, setReadingSources] = React.useState(true);
   const newCourseFocus = React.useRef<string | null>(null);
+  const optionsId = React.useId();
+  const [expandedFor,setExpandedFor] = React.useState('');
   const [templateListed, setTemplateListed] = React.useState(false);
   const [added, setAdded] = React.useState('');
   function templateAdded(course: SourceCourseSummary, focus: boolean) {
@@ -95,9 +97,14 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
   const days = Array.from({ length: 7 }, (_, index) => { const day = new Date(reference); day.setDate(day.getDate() + index); return day; });
   const dayCounts = days.map(day => reading.filter(row => row.completed && lessonList.some(lesson => lesson.id === row.lessonId) && new Date(row.updatedAt).toDateString() === day.toDateString()).length);
   const filtered = Object.keys(filters).some(key => filters[key as keyof CourseFilters] !== defaultCourseFilters[key as keyof CourseFilters]);
+  const emptyScope = studentId && !rows.length && !filtered && !sourceError ? studentId + '/' + subject : '';
+  const expanded = !emptyScope || expandedFor===emptyScope;
   return <section className="ws-courses"><div className="ws-course-main"><header className="ws-page-title"><h1>我的课程</h1><Link className="ws-source-course-entry" href={link('/studio/source-courses?new=1')}>从资料创建 →</Link><button onClick={onCreate}>＋ 创建课程</button></header>
     <div className="ws-course-filters"><div role="tablist" aria-label="课程状态">{(['all', 'new', 'active', 'complete'] as const).map((value, index) => <button key={value} role="tab" aria-selected={filters.state === value} onClick={() => update({ state: value })}>{['全部', '未开始', '进行中', '已完成'][index]}</button>)}</div>
       <label>⌕<input aria-label="搜索课程" maxLength={180} placeholder="搜索名称、目标、教材…" value={filters.query} onChange={event => update({ query: event.target.value }, true)}/></label></div>
+    {emptyScope && <button type="button" className="ws-filter-toggle" aria-controls={optionsId} aria-expanded={expanded}
+      onClick={()=>setExpandedFor(expanded ? '' : emptyScope)}>{expanded ? '收起筛选' : '按年级、类型和来源筛选'} {expanded ? '⌃' : '⌄'}</button>}
+    <div id={optionsId} className={expanded ? '' : 'ws-filters-compact'}>
     <div className="ws-library-options">
       <label>课程类型<select aria-label="课程类型" value={filters.type} onChange={event => update({ type: event.target.value as CourseFilters['type'] })}>
         <option value="all">全部类型</option>{studentId ? <option value="primary">学生学习课</option> : <option value="adult">成人独立课</option>}
@@ -114,6 +121,7 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
     <div className="ws-library-result"><p role="status">显示 {visible.length} / {rows.length} 门课程</p>{filtered && <button onClick={() => update(defaultCourseFilters)}>清除筛选</button>}</div>
     {studentId && <p className="ws-library-meaning">课程年级按教材或课程记录筛选，未标年级的资料课可单独查看。切换年级不会修改学习档案。</p>}
     <p className="ws-library-meaning">“已完成”指本课程讲解已读；课堂练习、项目和独立测量分别保留记录。</p>
+    </div>
     {sourceError&&<p role="alert" className="ws-library-source-error">资料课程暂未读取，尚未计入上面的列表。{sourceError}<button onClick={()=>setSourceRefresh(value=>value+1)}>重试读取资料课程</button></p>}
     {canAddTemplate && studentId && subject === 'math' && <StudyTemplates key={studentId} studentId={studentId} filters={filters}
       onAdded={templateAdded} onVisibility={setTemplateListed} reading={readingSources} courses={sourceCourses} link={link} />}
@@ -154,7 +162,7 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
     })}
       {!visible.length && readingSources && <p role="status">正在读取资料课程…</p>}
       {!visible.length && !readingSources && !sourceError && (studentId && !filtered
-        ? <div className="ws-empty ws-add-course"><h2>这门学科还没有课程</h2>
+        ? <div className="ws-empty ws-add-course"><h2>{templateListed ? '也可以按已学范围选课' : '这门学科还没有课程'}</h2>
           <p>先确认教材和已学范围，再选择要学习的课时或知识点。</p>
           <div>
             <Link href={workspaceHref('assessment', { studentId, subject })}>确认已学范围</Link>

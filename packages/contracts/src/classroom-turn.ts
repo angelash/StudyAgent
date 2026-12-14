@@ -20,6 +20,6 @@ export type ClassroomTurnView = { id: string; sessionId: string; requestKey: str
   draft?: string;
   revision: number; createdAt: string; updatedAt: string; userMessageId?: string; assistantMessageId?: string;
   task: { state: string; generation: number; version: number; errorCode: string | null } | null };
-export const classroomTurnStages = ['reading', 'explaining', 'checking'] as const;
+export const classroomTurnStages = ['reading', 'explaining', 'checking', 'saving'] as const;
 export type ClassroomTurnStage = typeof classroomTurnStages[number];
-export const classroomTurnStageLabels: Record<ClassroomTurnStage, string> = { reading: '读取当前讲解', explaining: '组织讲解', checking: '检查回答' };
+export const classroomTurnStageLabels: Record<ClassroomTurnStage, string> = { reading: '读取当前讲解', explaining: '组织讲解', checking: '检查回答', saving: '保存回答' };

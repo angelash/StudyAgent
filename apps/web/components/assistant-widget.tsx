@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { AssistantDock } from '@study-agent/ui';
 import type { AssistantHistorySearch,AssistantTurnView,AssistantTeachingSelection } from '@study-agent/contracts';
-import { apiRequest } from '../lib/api';
+import { taskErrorText, taskRequest } from '../lib/model-task-feedback';
 import { useSessionUser } from '../lib/session-user';
 import { useAssistantConversation } from '../lib/assistant-conversation';
 import { XiaojiuModelPicker,useXiaojiuModels } from './xiaojiu-model-picker';
@@ -73,16 +73,16 @@ export function AssistantWidget(props:AssistantWidgetProps){
   React.useEffect(()=>{if(conversation.messageAnchor){const target=log.current?.querySelector<HTMLElement>('[data-message-id="'+CSS.escape(conversation.messageAnchor)+'"]');target?.focus({preventScroll:true});target?.scrollIntoView({block:'center',behavior:'instant'});}},[conversation.messages.length,conversation.messageAnchor]);
   async function searchHistory(page=1){
     const revision=++historyEpoch.current;historyAbort.current?.abort();const c=new AbortController();historyAbort.current=c;setHistoryBusy(true);setHistoryError('');
-    try{const result=await apiRequest<AssistantHistorySearch>('/ai/assistant/history?query='+encodeURIComponent(historyQuery)+'&page='+page,{signal:c.signal});if(revision===historyEpoch.current)setHistory(result);}
-    catch(e){if(revision===historyEpoch.current&&!c.signal.aborted)setHistoryError((e as Error).message);}
+    try{const result=await taskRequest<AssistantHistorySearch>('/ai/assistant/history?query='+encodeURIComponent(historyQuery)+'&page='+page,{signal:c.signal});if(revision===historyEpoch.current)setHistory(result);}
+    catch(e){if(revision===historyEpoch.current&&!c.signal.aborted)setHistoryError(taskErrorText(e));}
     finally{if(revision===historyEpoch.current)setHistoryBusy(false);}
   }
   function toggleHistory(){setHistoryOpen(v=>!v);if(!historyOpen)void searchHistory();}
   async function locate(){
     if(!locationSessionId)return;setHistoryError('');const owner=identity?.id,revision=++locateEpoch.current,boundary=locationBoundary.current.version;
-    try{const page=await apiRequest<{location:{href:string|null}}>('/ai/assistant/sessions/'+locationSessionId+'/messages/page?pageSize=1');
+    try{const page=await taskRequest<{location:{href:string|null}}>('/ai/assistant/sessions/'+locationSessionId+'/messages/page?pageSize=1');
       const href=internalAssistantHref(page.location.href);if(owner!==currentIdentity.current||revision!==locateEpoch.current||boundary!==locationBoundary.current.version)return;if(href)window.location.assign(href);else setHistoryError('这段对话没有可直接打开的学习活动。');
-    }catch(e){if(owner===currentIdentity.current&&revision===locateEpoch.current&&boundary===locationBoundary.current.version)setHistoryError((e as Error).message);}
+    }catch(e){if(owner===currentIdentity.current&&revision===locateEpoch.current&&boundary===locationBoundary.current.version)setHistoryError(taskErrorText(e));}
   }
   const t=conversation.turn,canCancel=!!t&&['queued','running','validating'].includes(t.status);
   const inPortal=!!t&&portalTurn(t);
@@ -172,7 +172,7 @@ export function AssistantWidget(props:AssistantWidgetProps){
       {conversation.storageNotice&&<p className="assistant-storage-notice" role="status">{conversation.storageNotice}</p>}
       {conversation.notice&&<p className="assistant-notice" role="status">{conversation.notice}</p>}{conversation.error&&<p className="assistant-error" role="alert">{conversation.error}</p>}
       {(conversation.busy||conversation.waiting)&&!conversation.suspended&&<button className="assistant-stop-waiting" onClick={conversation.stopWaiting}>{inPortal?'暂停刷新状态':'停止等待'}</button>}
-      {(conversation.suspended||conversation.error)&&<button className="assistant-stop-waiting" disabled={conversation.busy} onClick={()=>void conversation.resume()}>读取最新状态</button>}
+      {(conversation.suspended||conversation.error)&&<button className="assistant-stop-waiting" disabled={conversation.busy||conversation.loading} onClick={()=>void conversation.resume()}>读取最新状态</button>}
       {connectionOwner&&!conversation.historical&&<AssistantConnections key={connectionOwner} state={connections} question={conversation.input}/>}
       {!conversation.historical&&(props.renderComposer?props.renderComposer({conversation,models,blocked}):<form onSubmit={e=>{e.preventDefault();if(!blocked)void conversation.submit(modelId);}}>
         <label>想一起看看什么<textarea aria-label="想一起看看什么" value={conversation.input} onChange={e=>conversation.change(e.target.value)} rows={3}

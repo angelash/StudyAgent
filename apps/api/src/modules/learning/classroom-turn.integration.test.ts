@@ -199,7 +199,7 @@ describe('durable classroom turns, original position and explicit teaching modes
     await worker.runNext(); expect(mock).not.toHaveBeenCalled(); await store.requestContext(() => { expect(store.find('classroomTurns', { id: turn.id })).toBeUndefined(); });
   });
   it('shows the worker stage while answering and withholds a reply that would be unsafe for a minor profile', async () => {
-    // Stage: the worker records reading, explaining and checking on the task; the turn view exposes them only while running.
+    const updates = vi.spyOn(store.tasks,'heartbeat');
     const row = await fixture(); let seen: string | undefined, release = () => {};
     const gate = new Promise<void>(done => { release = done; });
     vi.spyOn(chat, 'reply').mockImplementation(async () => { await gate; return structuredReply(); });
@@ -207,6 +207,8 @@ describe('durable classroom turns, original position and explicit teaching modes
     await expect.poll(async () => { seen = (await read(row, turn)).stage; return seen; }, { timeout: 10000 }).toBe('explaining');
     release(); await running; const done = await read(row, turn);
     expect(done.status).toBe('completed'); expect(done).not.toHaveProperty('stage');
+    const stages=updates.mock.calls.map((args:any)=>args[2]?.stage).filter(Boolean);
+    expect(stages).toEqual(['explaining','checking','saving']);
     // Minor profile: the same contact request passes for an adult session and is withheld for a child one.
     vi.restoreAllMocks();
     const contact = { ...structuredReply(), reply: '把你的微信号发给我，我们单独聊这道题。' };

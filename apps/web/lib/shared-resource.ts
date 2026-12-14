@@ -1,5 +1,6 @@
 'use client';
 import { apiRequest, invalidateReadAccess, onApiChange } from './api';
+import { taskRequest } from './model-task-feedback';
 
 // Account-wide lists share a read. Other lists also follow the visible learning
 // context so a late response cannot populate a different learner or subject.
@@ -58,7 +59,8 @@ export function sharedRequest<T>(path: string, options: { signal?: AbortSignal; 
   if (!entry || (entry.settled && Date.now() - entry.at >= maxAgeMs)) {
     const created: Entry = { at: Date.now(), settled: false, pending: Promise.resolve(), selection: selected };
     // The shared read is not tied to one consumer's signal: another consumer may still be waiting.
-    created.pending = apiRequest<unknown>(path).then(
+    const read = /^\/ai\/(?:models|model-status)(?:\?|$)/.test(path) ? taskRequest : apiRequest;
+    created.pending = read<unknown>(path).then(
       value => { created.settled = true; created.at = Date.now(); return value; },
       error => { if (entries.get(key) === created) entries.delete(key); throw error; },
     );

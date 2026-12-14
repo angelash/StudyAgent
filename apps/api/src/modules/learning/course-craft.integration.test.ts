@@ -37,6 +37,20 @@ describe('model course crafting with real SQLite transactions and source-course 
   it('lets the model revise a saved blueprint, preserves the prior outline and requires new confirmation',async()=>{const run=await prepared(),building=await call('post',base+'/'+run.id+'/answers',answer(run));await sourceWorker.runNext();const first=await call('get',base+'/'+run.id);expect(first.status).toBe('awaiting_blueprint');const command={expectedRevision:first.revision,fingerprint:first.blueprint.fingerprint,instruction:'从生活中的例子开始，先讲清观察再讲解释',requestKey:randomUUID()};await call('post',base+'/'+run.id+'/outline-revision',command);await call('post',base+'/'+run.id+'/outline-revision',command);await sourceWorker.runNext();const next=await call('get',base+'/'+run.id);expect(next.status).toBe('awaiting_blueprint');expect(next.blueprint.units).toHaveLength(1);await store.requestContext(()=>{const row=store.find('sourceCourses',{id:building.courseId});expect(row.craft.adjustments).toEqual([command.instruction]);expect(row.edits.filter((entry:any)=>entry.changes.kind==='craft-outline')).toHaveLength(1);expect(row.generation.lessons).toHaveLength(0);});});
   it('cancels queued preparation and restarts the same task explicitly',async()=>{const run=await start(),cancelled=await call('post',base+'/'+run.id+'/cancel',{expectedRevision:run.revision,requestKey:randomUUID()});expect(cancelled.status).toBe('cancelled');expect(await worker.runNext()).toBe(false);const retry=await call('post',base+'/'+run.id+'/retry',{expectedRevision:cancelled.revision,requestKey:randomUUID()});expect(retry.id).toBe(run.id);await worker.runNext();expect((await call('get',base+'/'+run.id)).status).toBe('awaiting_answers');});
   it('retains search checkpoints when question generation fails and retries without searching again',async()=>{const run=await start();(chat.structured as any).mockRejectedValueOnce(Error('synthetic provider failure'));await worker.runNext();const row=await call('get',base+'/'+run.id);expect(row.status).toBe('failed');expect(row.sources).toHaveLength(1);const before=(research.search as any).mock.calls.length;await call('post',base+'/'+run.id+'/retry',{expectedRevision:row.revision,requestKey:randomUUID()});await worker.runNext();expect((research.search as any).mock.calls.length).toBe(before);expect((await call('get',base+'/'+run.id)).status).toBe('awaiting_answers');});
+  it('distinguishes authorization from throttling without returning provider text in either stage',async()=>{
+    const {GatewayError}=require('../../../dist/apps/api/src/modules/ai/gateway-error.js');
+    vi.mocked(chat.structured).mockRejectedValueOnce(new GatewayError('client','private provider text'));
+    const failed=await prepared('用生活实例理解平均数');
+    expect(failed).toMatchObject({status:'failed',errorCode:'gateway_client'});
+    expect(JSON.stringify(failed)).not.toContain('private provider text');
+    const run=await prepared('用生活实例理解平均数');
+    await call('post',base+'/'+run.id+'/answers',answer(run));
+    vi.mocked(chat.structured).mockRejectedValueOnce(new GatewayError('rate','private provider text'));
+    await sourceWorker.runNext();
+    const response=await call('get',base+'/'+run.id);
+    expect(response).toMatchObject({status:'failed',errorCode:'gateway_rate'});
+    expect(JSON.stringify(response)).not.toContain('private provider text');
+  });
   it('withholds a split contact request before a learner can see the blueprint', async () => {
     const run = await prepared('观察与比较的条件', { studentId, subject: 'math' });
     const building = await call('post', base + '/' + run.id + '/answers', answer(run));

@@ -3,7 +3,8 @@ import { LoginLink } from '../../../components/login-link';
 import * as React from 'react';
 import Link from 'next/link';
 import type { CourseSourceSnapshot, SourceCoursePreflight, SourceCoverage, SourceCourseAuthoring, SourceCourseContent, SourceCourseSummary, SourceCourseView, StudioSourceMaterial, StudioSubject } from '@study-agent/contracts';
-import { apiBaseUrl, apiRequest, getAuthToken } from '../../../lib/api';
+import { apiBaseUrl, getAuthToken } from '../../../lib/api';
+import { modelTaskFailure, taskErrorText, taskRequest } from '../../../lib/model-task-feedback';
 import { refusedCourseWrite } from '../../../lib/course-craft-recovery';
 import { loadLearners } from '../../../lib/learners';
 import { useSessionUser } from '../../../lib/session-user';
@@ -59,6 +60,7 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
   const scopeKey=scopeRef.current;
   const [uncertain,setUncertain]=React.useState<Record<string,Record<string,unknown>>>({});
   const original=uncertain[scopeKey];
+  const [pollRevision,setPollRevision]=React.useState(0);
   function resetCreation(){
     setTitle('');setGoal('');setSourceTitle('');setSourceText('');setTextOpen(false);
     setPagePreview(null);setPreflight(null);preflightInput.current=null;setError('');setNotice('');
@@ -81,13 +83,13 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
   React.useEffect(()=>{if(!authorDirty)return;const guard=(event:MouseEvent)=>{if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;const anchor=(event.target as Element)?.closest?.('a[href]') as HTMLAnchorElement|null;if(!anchor||anchor.target==='_blank'||anchor.hasAttribute('download'))return;
     event.preventDefault();event.stopPropagation();const href=anchor.href;setLeave(()=>()=>{window.location.assign(href);});};document.addEventListener('click',guard,true);return()=>document.removeEventListener('click',guard,true);},[authorDirty]);
   async function beginContent(lessonId?:string,selected?:SourceCourseView){const target=selected??row;if(!target||busy)return;setBusy('authoring');setError('');const version=++generation.current;
-    try{const value=await apiRequest<SourceCourseAuthoring>('/learning/source-courses/'+target.id+(target.compilation?'/lessons/'+encodeURIComponent(lessonId??target.lessons[0].id)+'/authoring':'/authoring'),{method:'POST',body:'{}'});if(mounted.current&&version===generation.current){authorBaseline.current=JSON.stringify(value.content);setAuthor(value);setNotice('');}}
-    catch(caught){if(mounted.current)setError((caught as Error).message);}finally{if(mounted.current)setBusy('');}}
+    try{const value=await taskRequest<SourceCourseAuthoring>('/learning/source-courses/'+target.id+(target.compilation?'/lessons/'+encodeURIComponent(lessonId??target.lessons[0].id)+'/authoring':'/authoring'),{method:'POST',body:'{}'});if(mounted.current&&version===generation.current){authorBaseline.current=JSON.stringify(value.content);setAuthor(value);setNotice('');}}
+    catch(caught){if(mounted.current)setError(taskErrorText(caught));}finally{if(mounted.current)setBusy('');}}
   async function saveContent(content:SourceCourseContent){if(!author)return;const path='/learning/source-courses/'+author.courseId+(author.lessonId?'/lessons/'+encodeURIComponent(author.lessonId)+'/content':'/content'),body=author.lessonId?{expectedRevision:author.revision,title:content.title,overview:content.overview,content:content.lessons[0]}:{expectedRevision:author.revision,content};const value=await write<SourceCourseView>('content-edit',path,body,'PATCH');if(value){setRow(value);setAuthor(null);setLeave(null);setNotice('完整教学稿已保存。请重新审阅后确认课程。');}}
   function closeContent(){if(authorDirty)setLeave(()=>()=>setAuthor(null));else setAuthor(null);}
   async function refresh(context=scope){
     const signature=JSON.stringify([identity?.id,context.studentId??'',context.studentId?context.subject:null]);
-    const filters=new URLSearchParams(context),[files,list]=await Promise.all([apiRequest<Material[]>('/learning/source-courses/materials?view=catalog&'+filters),apiRequest<SourceCourseSummary[]>('/learning/source-courses?'+filters)]);
+    const filters=new URLSearchParams(context),[files,list]=await Promise.all([taskRequest<Material[]>('/learning/source-courses/materials?view=catalog&'+filters),taskRequest<SourceCourseSummary[]>('/learning/source-courses?'+filters)]);
     if(mounted.current&&scopeRef.current===signature){setMaterials(files);setCourses(list);}
   }
   React.useEffect(()=>{
@@ -101,7 +103,7 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
         const issue=learningContextIssue(window.location.search);if(issue)throw new Error(issue);
         const independent=params.get('courseScope')==='adult'||params.get('audience')==='independent';
         if(independent&&identity.role==='student')throw new Error('学生学习身份不能进入成人独立资料，请返回自己的学习资料。');
-        const [available,course]=await Promise.all([loadLearners(controller.signal),params.get('course')?apiRequest<SourceCourseView>('/learning/source-courses/'+encodeURIComponent(params.get('course')!),{signal:controller.signal}):Promise.resolve(null)]);
+        const [available,course]=await Promise.all([loadLearners(controller.signal),params.get('course')?taskRequest<SourceCourseView>('/learning/source-courses/'+encodeURIComponent(params.get('course')!),{signal:controller.signal}):Promise.resolve(null)]);
         if(version!==generation.current||controller.signal.aborted)return;
         const requested=params.get('studentId')??params.get('student'),selected=requested??course?.studentId??(identity.role==='student'?available[0]?.id??'':'');
         const requestedSubject=params.get('subject'),nextSubject=(requestedSubject??course?.subject??'math') as StudioSubject;
@@ -109,7 +111,7 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
         if(course&&((requested!==null&&course.studentId!==(selected||null))||(independent&&course.studentId)||(course.studentId&&requestedSubject&&course.subject!==requestedSubject)))throw new Error('课程与链接中的学习档案或学科不一致，请从原资料重新选择。');
         if(scopeRef.current!==JSON.stringify([identity.id,selected,selected?nextSubject:null]))resetCreation();
         setProfiles(available);setStudentId(selected);setSubject(nextSubject);
-        const filters=new URLSearchParams(selected?{studentId:selected,subject:nextSubject}:{}),[files,list]=await Promise.all([apiRequest<Material[]>('/learning/source-courses/materials?view=catalog&'+filters,{signal:controller.signal}),apiRequest<SourceCourseSummary[]>('/learning/source-courses?'+filters,{signal:controller.signal})]);
+        const filters=new URLSearchParams(selected?{studentId:selected,subject:nextSubject}:{}),[files,list]=await Promise.all([taskRequest<Material[]>('/learning/source-courses/materials?view=catalog&'+filters,{signal:controller.signal}),taskRequest<SourceCourseSummary[]>('/learning/source-courses?'+filters,{signal:controller.signal})]);
         if(version!==generation.current||controller.signal.aborted)return;
         const scopedFiles=files.filter(item=>(item.material.studentId??null)===(selected||null)&&(item.material.subject??null)===(selected?nextSubject:null));
         const material=params.get('material'),page=Number(params.get('page')??1),match=scopedFiles.find(item=>item.material.id===material);
@@ -117,42 +119,49 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
         setMaterials(scopedFiles);setCourses(list);setRow(course);setCreating(!course&&params.get('new')==='1');setSourceKey(params.get('source')??'');
         if(match){if(!match.material.pages.some(item=>item.page===page))throw new Error('所选原文页不在这份资料中，请返回原资料重新核对。');setChoices({[match.material.id]:{version:match.version,pages:[page]}});}
         if(course?.studentId&&requested===null){params.set('studentId',course.studentId);params.set('subject',course.subject??nextSubject);route(params,false);}
-      }catch(caught){if(!controller.signal.aborted&&version===generation.current)setError((caught as Error).message);}finally{if(!controller.signal.aborted&&version===generation.current)setLoading(false);}
+      }catch(caught){if(!controller.signal.aborted&&version===generation.current)setError(taskErrorText(caught));}finally{if(!controller.signal.aborted&&version===generation.current)setLoading(false);}
     };
     void restore(true);window.addEventListener('popstate',restore);return()=>{mounted.current=false;generation.current++;controller.abort();window.removeEventListener('popstate',restore);};
   },[identity]);
   React.useEffect(()=>{if(!row||!['queued','generating'].includes(row.status)&&row.task?.state!=='cancel_requested')return;const controller=new AbortController();let inFlight=false;
-    const poll=async()=>{if(inFlight)return;inFlight=true;try{let value=await apiRequest<SourceCourseView>('/learning/source-courses/'+row.id+(row.compilation?'/progress':''),{signal:controller.signal});if(row.compilation&&!['queued','generating'].includes(value.status))value=await apiRequest<SourceCourseView>('/learning/source-courses/'+row.id,{signal:controller.signal});if(!controller.signal.aborted){setRow(value);setError('');}}
-      catch(caught){if(!controller.signal.aborted)setError((caught as Error).message);}finally{inFlight=false;}};const timer=setInterval(()=>void poll(),1500);return()=>{controller.abort();clearInterval(timer);};
-  },[row?.id,row?.status,row?.task?.state]);
+    const poll=async()=>{if(inFlight)return;inFlight=true;try{let value=await taskRequest<SourceCourseView>('/learning/source-courses/'+row.id+(row.compilation?'/progress':''),{signal:controller.signal});if(row.compilation&&!['queued','generating'].includes(value.status))value=await taskRequest<SourceCourseView>('/learning/source-courses/'+row.id,{signal:controller.signal});if(!controller.signal.aborted){setRow(value);setError('');}}
+      catch(caught){
+        if(!controller.signal.aborted){
+          clearInterval(timer);
+          setError(taskErrorText(caught)+' 已暂停刷新，请读取已保存状态。');
+        }
+      }finally{inFlight=false;}};
+    const timer=setInterval(()=>void poll(),1500);
+    return()=>{controller.abort();clearInterval(timer);};
+  },[row?.id,row?.status,row?.task?.state,pollRevision]);
 
   React.useEffect(()=>{if(error)document.querySelector('.sc-error')?.scrollIntoView({block:'center'});},[error]);
   async function write<T>(kind:string,path:string,body:object,method='POST'):Promise<T|undefined>{
     if(busy)return;const signature=kind+JSON.stringify(body),requestKey=pending.current?.signature===signature?pending.current.key:crypto.randomUUID();pending.current={signature,key:requestKey};setBusy(kind);setError('');setNotice('');
-    try{const value=await apiRequest<T>(path,{method,body:JSON.stringify({...body,requestKey})});if(!mounted.current)return;pending.current=null;return value;}
-    catch(caught){if(mounted.current)setError((caught as Error).message);}finally{if(mounted.current)setBusy('');}
+    try{const value=await taskRequest<T>(path,{method,body:JSON.stringify({...body,requestKey})});if(!mounted.current)return;pending.current=null;return value;}
+    catch(caught){if(mounted.current)setError(taskErrorText(caught));}finally{if(mounted.current)setBusy('');}
   }
   function contextParams(){const params=copyCourseFilters(search,new URLSearchParams(studentId?{studentId,subject}:{}));if(materialBack)params.set('materialsReturn',materialBack);return params;}
-  function open(value:{id:string}){const version=++generation.current,params=contextParams();params.set('course',value.id);route(params);setLoading(true);setRow(null);setEditing(false);setCreating(false);void apiRequest<SourceCourseView>('/learning/source-courses/'+value.id).then(row=>{if(version===generation.current)setRow(row);}).catch(caught=>{if(version===generation.current)setError(caught.message);}).finally(()=>{if(version===generation.current)setLoading(false);});}
+  function open(value:{id:string}){const version=++generation.current,params=contextParams();params.set('course',value.id);route(params);setLoading(true);setRow(null);setEditing(false);setCreating(false);void taskRequest<SourceCourseView>('/learning/source-courses/'+value.id).then(row=>{if(version===generation.current)setRow(row);}).catch(caught=>{if(version===generation.current)setError(taskErrorText(caught));}).finally(()=>{if(version===generation.current)setLoading(false);});}
   function startNew(){generation.current++;setRow(null);setCreating(true);setEditing(false);setError('');setNotice('');const params=contextParams();params.set('new','1');route(params);}
   function changeScope(value:string,nextSubject=subject){
     resetCreation();
-    generation.current++;setRow(null);setAuthor(null);setEditing(false);preflightOperation.current?.abort();setPreflightOpen(false);setBusy(value=>value==='preflight'?'':value);setStudentId(value);setSubject(nextSubject);setChoices({});setMaterials([]);setCourses([]);const params=copyCourseFilters(search,new URLSearchParams(value?{studentId:value,subject:nextSubject}:{}));if(creating)params.set('new','1');if(materialBack)params.set('materialsReturn',materialBack);route(params);void refresh(value?{studentId:value,subject:nextSubject}:{}).catch(caught=>setError(caught.message));}
+    generation.current++;setRow(null);setAuthor(null);setEditing(false);preflightOperation.current?.abort();setPreflightOpen(false);setBusy(value=>value==='preflight'?'':value);setStudentId(value);setSubject(nextSubject);setChoices({});setMaterials([]);setCourses([]);const params=copyCourseFilters(search,new URLSearchParams(value?{studentId:value,subject:nextSubject}:{}));if(creating)params.set('new','1');if(materialBack)params.set('materialsReturn',materialBack);route(params);void refresh(value?{studentId:value,subject:nextSubject}:{}).catch(caught=>setError(taskErrorText(caught)));}
   function toggle(item:Material,page:number,checked:boolean){setChoices(current=>{const pages=checked?[...new Set([...(current[item.material.id]?.pages??[]),page])]:current[item.material.id]?.pages.filter(value=>value!==page)??[];const next={...current};if(pages.length)next[item.material.id]={version:item.version,pages:pages.sort((a,b)=>a-b)};else delete next[item.material.id];return next;});}
   async function addText(event:React.FormEvent){event.preventDefault();const value=await write<Material>('text','/learning/source-courses/materials/text',{title:sourceTitle,sections:sourceText.split(/\n\s*---\s*\n/).map(value=>value.trim()).filter(Boolean),...scope});
     if(value){setTextOpen(false);setSourceText('');setSourceTitle('');await refresh();setChoices(current=>({...current,[value.material.id]:{version:value.version,pages:[1]}}));setNotice('文字资料已保存，已选中第一段。');}}
   async function uploadText(file:File){if(busy)return;if(file.size>1024*1024){setError('文字文件不能超过1MB，正文最多180000字。');return;}setBusy('upload-text');setError('');
     const signature='text:'+JSON.stringify([file.name,file.size,file.lastModified,scope]);if(filePending.current?.signature!==signature)filePending.current={signature,key:crypto.randomUUID()};const data=new FormData();data.append('file',file);data.append('title',file.name.replace(/\.[^.]+$/u,'').slice(0,180)||'文字资料');data.append('requestKey',filePending.current.key);if(studentId){data.append('studentId',studentId);data.append('subject',subject);}const token=getAuthToken();
     try{const response=await fetch(apiBaseUrl+'/api/learning/source-courses/materials/text-file',{method:'POST',credentials:'include',headers:token?{authorization:'Bearer '+token}:{},body:data}),payload=await response.json();if(!response.ok||payload.error)throw new Error(payload.error?.message??'上传未确认，请重选同一文件重试。');const value=payload.data as Material;filePending.current=null;await refresh();setChoices(current=>({...current,[value.material.id]:{version:value.version,pages:value.material.pages.map(page=>page.page)}}));setNotice('原始文字文件已保存，已选中全文的'+value.material.pageCount+'个片段，可以继续调整范围。');}
-    catch(caught){setError((caught as Error).message);}finally{setBusy('');if(textUpload.current)textUpload.current.value='';}}
+    catch(caught){setError(taskErrorText(caught));}finally{setBusy('');if(textUpload.current)textUpload.current.value='';}}
   function acceptPdf(value:Material){if(!mounted.current)return;setMaterials(current=>[value,...current.filter(item=>item.material.id!==value.material.id)]);setNotice('');}
-  async function refreshPdf(id:string){const version=generation.current;try{const value=await apiRequest<Material>('/learning/source-courses/materials/'+id);if(mounted.current&&version===generation.current)setMaterials(current=>current.map(item=>item.material.id===id?value:item));}catch(caught){if(mounted.current&&version===generation.current)setError((caught as Error).message);}}
+  async function refreshPdf(id:string){const version=generation.current;try{const value=await taskRequest<Material>('/learning/source-courses/materials/'+id);if(mounted.current&&version===generation.current)setMaterials(current=>current.map(item=>item.material.id===id?value:item));}catch(caught){if(mounted.current&&version===generation.current)setError(taskErrorText(caught));}}
   function choosePages(item:Material,pages:number[]){setChoices(current=>{const next={...current};if(pages.length)next[item.material.id]={version:item.version,pages};else delete next[item.material.id];return next;});}
   function closePreflight(){if(busy==='generate')return;preflightOperation.current?.abort();setPreflightOpen(false);setBusy(value=>value==='preflight'?'':value);}
   async function generate(event:React.FormEvent){event.preventDefault();if(busy||original)return;
     const input={title,goal,language,minutesPerSession:minutes,modelId:models.modelId,...scope,selections:Object.entries(choices).map(([materialId,selection])=>({materialId,...selection}))},operation=new AbortController();preflightOperation.current?.abort();preflightOperation.current=operation;preflightInput.current=structuredClone(input);preflightScope.current=scopeRef.current;setPreflight(null);setPreflightOpen(true);setBusy('preflight');setError('');
-    try{const value=await apiRequest<SourceCoursePreflight>('/learning/source-courses/preflight',{method:'POST',body:JSON.stringify(input),signal:operation.signal});if(!operation.signal.aborted&&scopeRef.current===preflightScope.current)setPreflight(value);}
-    catch(caught){if(!operation.signal.aborted)setError((caught as Error).message);}finally{if(preflightOperation.current===operation){preflightOperation.current=null;if(!operation.signal.aborted)setBusy('');}}}
+    try{const value=await taskRequest<SourceCoursePreflight>('/learning/source-courses/preflight',{method:'POST',body:JSON.stringify(input),signal:operation.signal});if(!operation.signal.aborted&&scopeRef.current===preflightScope.current)setPreflight(value);}
+    catch(caught){if(!operation.signal.aborted)setError(taskErrorText(caught));}finally{if(preflightOperation.current===operation){preflightOperation.current=null;if(!operation.signal.aborted)setBusy('');}}}
   async function confirmPreflight(){
     if(!preflight?.valid||!preflightInput.current||scopeKey!==preflightScope.current||original)return;
     await submitCourse({...preflightInput.current,...(preflight.requiresLongMode?{mode:'long'}:{}),
@@ -161,13 +170,12 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
   async function submitCourse(command:Record<string,unknown>){
     if(busy||!identity)return;
     const path='/learning/source-courses',version=generation.current;
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
     const current=()=>mounted.current&&generation.current===version&&scopeRef.current===scopeKey;
     setBusy('generate');setError('');
     function clearCommand(){setUncertain(value=>{const next={...value};delete next[scopeKey];return next;});}
     try{
-      const value=await apiRequest<SourceCourseView>(path,{method:'POST',body:JSON.stringify(command),
-        signal:controller.signal,headers:{'X-Study-Actor':identity.id}});
+      const value=await taskRequest<SourceCourseView>(path,{method:'POST',body:JSON.stringify(command),
+        headers:{'X-Study-Actor':identity.id}});
       if(!value?.id||(value.studentId??'')!==studentId||studentId&&value.subject!==subject)throw Error('未收到原课程回执');
       if(!current())return;
       clearCommand();setRow(value);setPreflightOpen(false);setCreating(false);
@@ -175,13 +183,12 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
     }catch(caught){
       if(!current())return;
       if(refusedCourseWrite(caught,path)){
-        clearCommand();setError((caught as Error).message);
+        clearCommand();setError(taskErrorText(caught));
       }else{
         setUncertain(value=>({...value,[scopeKey]:command}));setPreflightOpen(false);
         setError('暂时无法确认资料课程是否已受理，原资料选择和目标已保留。');
       }
     }finally{
-      clearTimeout(timer);
       if(mounted.current)setBusy(value=>value==='generate'?'':value);
     }
   }
@@ -189,7 +196,17 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
   function beginEdit(){if(!row)return;editRevision.current=row.revision;setEditTitle(row.title);setEditGoal(row.goal);setLessons(row.lessons.map(lesson=>({id:lesson.id,title:lesson.title,objective:lesson.objective})));setEditing(true);}
   async function saveEdit(event:React.FormEvent){event.preventDefault();if(!row)return;const value=await write<SourceCourseView>('edit','/learning/source-courses/'+row.id,{expectedRevision:editRevision.current,title:editTitle,goal:editGoal,lessons},'PATCH');if(value){setRow(value);setEditing(false);setNotice('修改已保存，请重新审阅后确认。');}}
   async function control(action:'confirm'|'cancel'|'retry'|'archive'){if(!row)return;const value=await write<SourceCourseView>(action,'/learning/source-courses/'+row.id+'/'+action,{expectedRevision:row.revision,...(action==='confirm'?{fingerprint:row.fingerprint}:action==='archive'?{}:{expectedTaskVersion:row.task?.version})});if(value){setRow(value);setNotice(action==='confirm'?'课程已确认，可以进入课堂。':action==='retry'?'同一任务已重新排队。':action==='archive'?'课程已归档，旧课堂记录仍保留。':'生成已取消，旧任务不能发布课程。');}}
-  async function reload(){if(row){try{setRow(await apiRequest<SourceCourseView>('/learning/source-courses/'+row.id));setError('');}catch(caught){setError((caught as Error).message);}}else{try{await refresh();setError('');}catch(caught){setError((caught as Error).message);}}}
+  async function reload(){
+    const version=generation.current;
+    try{
+      if(row){
+        const current=await taskRequest<SourceCourseView>('/learning/source-courses/'+row.id);
+        if(version!==generation.current||!mounted.current)return;
+        setRow(current);setPollRevision(v=>v+1);
+      }else await refresh();
+      if(version===generation.current)setError('');
+    }catch(caught){if(version===generation.current)setError(taskErrorText(caught));}
+  }
   async function materialAction(item:Material,action:'review'|'retry'){
     const value=await write<StudioSourceMaterial>('material-'+action,`/learning/studio/materials/${item.material.id}/${action==='review'?'structure/review':'process/retry'}`,{expectedUpdatedAt:item.material.updatedAt??item.material.createdAt});if(value){await refresh();setNotice(action==='review'?'识别结构的人工确认已保存。':'资料已重新排队处理。');}
   }
@@ -247,8 +264,23 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
       {learning&&panel==='checks'&&<SourceCourseObjectiveEstimates row={row}/>}
       {shows('materials')&&<GenerationOrigin row={row}/>}{['queued','generating','failed','cancelled'].includes(row.status)&&<GenerationProgress row={row}/>}
       {row.sourceStatus!=='current'&&shows('materials')&&<p className="sc-source-warning">当前资料{row.sourceStatus==='changed'?'已更新':'已不可用'}。下面保留生成时的原文快照；等待审阅的旧预览不能直接确认。</p>}
-      {['queued','generating'].includes(row.status)&&<section className="sc-pending" role="status"><span>◌</span><small>BUILDING YOUR COURSE</small><h2>{row.status==='queued'?'材料已保存，等待开始。':'正在把原文整理成讲解与练习。'}</h2><p>生成会保留来源、概念、示例、误区和检查题。你可以离开页面，回来恢复同一任务。</p>{row.permissions.manage&&<button disabled={Boolean(busy)} onClick={()=>void control('cancel')}>取消这次生成</button>}</section>}
-      {['failed','cancelled'].includes(row.status)&&<section className="sc-pending"><small>{row.status==='cancelled'?'GENERATION CANCELLED':'GENERATION NEEDS ATTENTION'}</small><h2>{row.status==='cancelled'?'这次生成已经停止。':'这次还没有得到可用课程。'}</h2><p>来源和目标已经保存。可以核对后重试，或者调整来源并创建新一轮生成。</p>{row.task?.errorCode&&<details><summary>查看任务原因</summary><p>{row.task.errorCode}</p></details>}{row.permissions.manage&&row.task&&['failed','cancelled'].includes(row.task.state)&&<button disabled={Boolean(busy)||row.sourceStatus!=='current'||row.task.errorCode==='course_checkpoint_incompatible'} onClick={()=>void control('retry')}>重试已保存任务</button>}</section>}
+      {['queued','generating'].includes(row.status)&&<section className="sc-pending" role="status">
+        <span>◌</span><small>课程生成</small>
+        <h2>{row.task?.state==='retry_wait'?'等待服务端自动重试，无需重复提交。':
+          row.status==='queued'?'材料已保存，等待开始。':'正在把原文整理成讲解与练习。'}</h2>
+        <p>生成会保留来源、概念、示例、误区和检查题。你可以离开页面，回来恢复同一任务。</p>
+        {row.permissions.manage&&<button disabled={Boolean(busy)} onClick={()=>void control('cancel')}>取消这次生成</button>}
+      </section>}
+      {['failed','cancelled'].includes(row.status)&&<section className="sc-pending">
+        <small>{row.status==='cancelled'?'已取消生成':'生成未完成'}</small>
+        <h2>{row.status==='cancelled'?'这次生成已经停止。':'这次还没有得到可用课程。'}</h2>
+        {row.task?.state==='cancel_requested'?<p role="status">正在等待服务端确认停止，完成后可重试原任务。</p>:
+          <p>{modelTaskFailure(row.status==='failed'?row.task?.errorCode:null) ??
+            '来源和目标已经保存。可以核对后重试，或者调整来源并创建新一轮生成。'}</p>}
+        {row.permissions.manage&&row.task&&['failed','cancelled'].includes(row.task.state)&&
+          <button disabled={Boolean(busy)||row.sourceStatus!=='current'||row.task.errorCode==='course_checkpoint_incompatible'}
+            onClick={()=>void control('retry')}>重试已保存任务</button>}
+      </section>}
       {row.lessons.length>0&&!author&&shows('materials')&&<GenerationReview row={row}/>}{row.lessons.length>0&&shows('materials')&&<SourceCoveragePanel row={row} onSource={(part:SourceCoverage)=>locateSource(part.sourceKey,part.key)}/>}
       {learning&&panel==='materials'&&sourceAside}
       {row.lessons.length>0&&shows('outline')&&<div className="sc-review-layout" data-editor={Boolean(author)}><section className="sc-outline">{author?<>{author.lessonId&&<div className="sc-long-author-choice"><label>正在核对的课时<select aria-label="长课程审阅课时" value={author.lessonId} disabled={Boolean(busy)} onChange={event=>{const id=event.target.value;if(authorDirty)setLeave(()=>()=>void beginContent(id));else void beginContent(id);}}>{row.lessons.map((lesson,index)=><option key={lesson.id} value={lesson.id}>{index+1}. {lesson.title}</option>)}</select></label></div>}<SourceCourseContentEditor courseId={author.courseId} revision={author.revision} content={author.content} sources={author.sources??row.sources} busy={Boolean(busy)} dirty={authorDirty} generationInfo={author} onChange={content=>setAuthor(current=>current?{...current,content}:null)} onSave={saveContent} onCancel={closeContent}/></>:<><header><div><small>{row.status==='ready'?'03 · REVIEW BEFORE LEARNING':'COURSE OUTLINE'}</small><h2>{row.status==='ready'?'先看一遍这条学习路线。':'从原文走向理解'}</h2></div>{row.status==='ready'&&row.permissions.manage&&!editing&&<div className="sc-author-actions"><button onClick={beginEdit}>修改蓝图</button>{identity.role!=='student'&&<button disabled={Boolean(busy)} onClick={()=>void beginContent()}>编辑讲解与练习</button>}</div>}</header>{row.overview&&<p className="sc-course-overview">{row.overview}</p>}

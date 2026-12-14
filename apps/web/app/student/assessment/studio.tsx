@@ -17,6 +17,7 @@ import '../today/today.css';
 import { StudyNav } from '../../../components/study-nav';
 import { LearningProgressSelector, ProgressSelection } from '../../../components/learning-progress-selector';
 import { ReportHistory } from '../../../components/report-history';
+import { ReportHighlights } from '../../../components/report-highlights';
 import { ReportLinks, SourceReportLink } from '../../../components/report-links';
 import { ReportAnalysisUpdate } from '../../../components/report-analysis-update';
 import { GuidancePlanOperations } from '../../../components/guidance-plan-operations';
@@ -511,7 +512,7 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
   const content = <>
     {!embedded && <StudyNav current={reportOnly || screen === 'report' ? 'reports' : screen === 'plan' ? 'today' : 'assessment'}
       context={{ studentId: studentId || undefined, subject }} />}
-    <div className="studio-layout"><header className="workspace-page-heading"><h1>{screen==='report'?'学习报告':screen==='plan'?'指导计划':'知识诊断'}</h1></header>
+    <div className="studio-layout" data-report={screen === 'report'}><header className="workspace-page-heading"><h1>{screen==='report'?'学习报告':screen==='plan'?'指导计划':'知识诊断'}</h1></header>
       {(session?.teachingOrigin||blueprint?.teachingOrigin||teachingLocation?.kind==='teaching')&&<div className="workspace-page-controls"><Link className="workspace-button" href={teachingPracticeCourseHref((session?.teachingOrigin??blueprint?.teachingOrigin??(teachingLocation?.kind==='teaching'?teachingLocation.origin:undefined))!,studentId,subject)}>返回原课程</Link></div>}
       {(reportOnly || returnReport) && <div className="workspace-page-controls">{reportOnly && <Link className="workspace-button" href={'/studio/reports?' + new URLSearchParams({ studentId, subject })}>返回报告列表</Link>}{returnReport && <Link className="workspace-button" href={reportLocation(returnReport)}>返回来源报告</Link>}</div>}
       <aside className="studio-rail"><span className="studio-eyebrow">LEARNING / INSIGHT</span><h1>把知识<br /><em>学扎实。</em></h1>
@@ -589,7 +590,8 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
             <p className="studio-footnote">首次提交会保留为测量证据；提示记录会单独计入。随时可以离开，回来继续。</p>
           </>}
           {!locatedItem && screen === 'report' && report && <>
-            <div className="studio-section-head"><span className="studio-eyebrow">03 / 知道表现，也知道依据</span><h2>从知识点看清下一步。</h2><p>{report.summary}</p></div>
+            <ReportHighlights report={report} key={report.sessionId + ':' + (report.version ?? 1)} onStart={() => void leaveBlueprint()} />
+            <details className="studio-report-scope"><summary>查看报告原摘要</summary><p>{report.summary}</p></details>
             {report.scopeSnapshot && <details className="studio-report-scope"><summary>本次范围：{report.scopeSnapshot.grade}年级 · {report.scopeSnapshot.term === 'upper' ? '上学期' : '下学期'} · {report.scopeSnapshot.textbookVersion}</summary><p>按评测开始时确认的范围测量：{report.scopeSnapshot.learnedAtomIds.length} 个知识点，{report.scopeSnapshot.selectedLessonIds?.length ?? 0} 个已学课时。</p>{(report.scopeSnapshot.uncoveredLessonIds?.length ?? 0) > 0 && <p>其中 {report.scopeSnapshot.uncoveredLessonIds!.length} 个课时尚缺已审核的知识映射，报告不评价这些课时。</p>}{report.scopeSnapshot.selectedLessonSnapshots?.map((lesson) => <p key={lesson.id}>{lesson.chapterName} / {lesson.name}{report.scopeSnapshot!.uncoveredLessonIds?.includes(lesson.id) && ' · 尚未覆盖'}</p>)}</details>}
             {report.status === 'aborted' && <div className="assessment-partial" role="status"><strong>本组提前结束，仅记录已答部分。</strong><p>未作答的内容保持未知。可查看当时的具体表现，重新评测后再建立指导计划。</p></div>}
             <ReportAnalysisUpdate key={JSON.stringify([identity?.id, identity?.role, report.studentId, report.sessionId, report.version ?? 1,

@@ -47,7 +47,7 @@ export function VisualImage({ row, compact = false }: {
         setError(error.message); }); return () => { active = false; if (owned)
         URL.revokeObjectURL(owned); }; }, [row.id, row.sha256, attempt]);
     return <figure className="cl-generated-figure" data-visual-id={row.id} data-compact={compact}>{url ? <button type="button" className="cl-generated-open" aria-label={'放大参考图：' + row.stepTitle} onClick={() => setExpanded(true)}><img src={url} alt={row.stepTitle + ' · ' + purposeNames[row.purpose]}/><span>↗</span></button> : error ? <div className="cl-visual-error" role="alert">{error}<button type="button" onClick={() => setAttempt(value => value + 1)}>重新读取图片</button></div> : <div className="cl-visual-loading" role="status">正在读取图片…</div>}<figcaption>{row.selected ? '已选作课堂参考 · ' : 'AI生成参考图 · '}{row.stepTitle} · 标注仍需核对</figcaption>
-    {expanded && url && <WorkspaceDialog onClose={() => setExpanded(false)}><div className="cl-visual-backdrop" onClick={() => setExpanded(false)}><section className="cl-visual-lightbox" role="dialog" aria-modal="true" aria-label="讲解参考图大图" onClick={event => event.stopPropagation()}><header><div><small>CLASSROOM REFERENCE</small><h2>{row.stepTitle}</h2></div><button aria-label="关闭参考图大图" onClick={() => setExpanded(false)}>×</button></header><img src={url} alt={row.stepTitle + ' · ' + purposeNames[row.purpose]}/><p>AI生成 · {row.modelId} · 标注仍需核对</p></section></div></WorkspaceDialog>}
+    {expanded && url && <WorkspaceDialog onClose={() => setExpanded(false)}><div className="cl-visual-backdrop" onClick={() => setExpanded(false)}><section className="cl-visual-lightbox" role="dialog" aria-modal="true" aria-label="讲解参考图大图" onClick={event => event.stopPropagation()}><header><div><small>课堂参考图</small><h2>{row.stepTitle}</h2></div><button aria-label="关闭参考图大图" onClick={() => setExpanded(false)}>×</button></header><img src={url} alt={row.stepTitle + ' · ' + purposeNames[row.purpose]}/><p>AI生成 · {row.modelId} · 标注仍需核对</p></section></div></WorkspaceDialog>}
   </figure>;
 }
 export function VisualPanel({ session, visuals, onClose }: {
@@ -88,7 +88,7 @@ export function VisualPanel({ session, visuals, onClose }: {
     } }
     const generating = rows.some(row => ['queued', 'generating', 'cancelling'].includes(row.status));
     return <WorkspaceDialog onClose={onClose} busy={busy}><div className="cl-visual-backdrop" onClick={() => { if (!busy)
-        onClose(); }}><section className="cl-visual-panel" role="dialog" aria-modal="true" aria-label="当前讲解参考图" onClick={event => event.stopPropagation()}><header><div><small>MAKE IT VISIBLE</small><h2>为这个环节补一张图。</h2><p>{step.title}</p></div><button aria-label="关闭讲解参考图" disabled={busy} onClick={onClose}>×</button></header>
+        onClose(); }}><section className="cl-visual-panel" role="dialog" aria-modal="true" aria-label="当前讲解参考图" onClick={event => event.stopPropagation()}><header><div><small>补充讲解图</small><h2>为这个环节补一张图。</h2><p>{step.title}</p></div><button aria-label="关闭讲解参考图" disabled={busy} onClick={onClose}>×</button></header>
     <div className="cl-visual-context"><small>围绕当前讲解</small><p>{step.narration}</p></div>
     {(error || visuals.error) && <div className="cl-visual-error" role="alert"><p>{error || visuals.error}</p><button disabled={busy} onClick={() => void visuals.refresh().then(() => { keys.current.clear(); setError(''); }).catch(error => setError(error.message))}>读取已保存状态</button></div>}
     {visuals.capabilities && !visuals.capabilities.available && <p className="cl-visual-unavailable">{visuals.capabilities.message}</p>}

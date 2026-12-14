@@ -83,6 +83,23 @@ describe('guardian-managed finite student learning identity', () => {
     expect((await call('get', `/learning/feedback?studentId=${child.id}`, undefined, student)).rows[0].id).toBe(feedback.id);
   });
 
+  it('limits learners to their own report links and public model status until revocation', async () => {
+    const student = await learner();
+    const own = await assessment(), other = await assessment(parent, { studentId: sibling.id });
+    const links = (id: string) => `/diagnostics/sessions/${id}/report-links`;
+    expect(await call('get', links(own.session.id), undefined, student)).toEqual({
+      sessionId: own.session.id, studentId: child.id, subject: 'math', followUps: [],
+    });
+    await call('get', links(other.session.id), undefined, student, 403);
+    const status = await call('get', '/ai/model-status', undefined, student);
+    expect(Object.keys(status).sort()).toEqual(['apiConfigured', 'blockedModels', 'checkedAt', 'gateway']);
+    expect(['disabled', 'unknown', 'blocked', 'rate-limited', 'unavailable', 'ready']).toContain(status.gateway);
+    await call('get', '/ai/model-usage', undefined, student, 403);
+    await call('post', `/students/${child.id}/learning-access`, identity(false, 1, 'disable-report-access'));
+    await call('get', links(own.session.id), undefined, student, 401);
+    await call('get', '/ai/model-status', undefined, student, 401);
+  });
+
   it('denies every management route even for this child while allowing authorized practice', async () => {
     const student = await learner(), { session } = await assessment();
     const plan = await call('post', `/diagnostics/students/${child.id}/plans`, { baselineSessionId: session.id, minutesPerDay: 10, useAi: false });

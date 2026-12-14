@@ -81,6 +81,7 @@ export class ClassroomTurnWorkerService implements OnApplicationBootstrap, OnMod
         this.logger.warn(`Classroom reply withheld by teaching output guard ${inspection.version}: ${inspection.reason}`);
         throw new Error('turn_policy_withheld');
       }
+      if (!await this.store.tasks.heartbeat(task.id, task.leaseToken!, { stage: 'saving' })) throw Error('turn_stopped');
       await this.store.transaction(() => {
         const turn = this.store.find('classroomTurns', { id, taskId: task.id, ownerUserId: task.ownerUserId });
         if (!turn || turn.status !== 'running' || turn.inputHash !== snapshot.inputHash) throw new Error('turn_unavailable');

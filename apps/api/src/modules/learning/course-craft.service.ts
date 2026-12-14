@@ -14,6 +14,11 @@ import { craftTaskKind, courseCraftPublic, type CourseCraftRecord } from './cour
 import { DiagnosticsService } from '../diagnostics/diagnostics.service';
 import { craftDiagnosisCurrent, readCraftDiagnosis, learnerResults } from './course-craft-diagnosis';
 
+function publicFailure(code?:string|null) {
+  return code && /^(?:gateway_(?:client|model|rate|timeout|upstream|invalid_output)|assistant_api_(?:rejected|rate_limited|configuration|timeout|unavailable|invalid_output))$/.test(code)
+    ? code : undefined;
+}
+
 export function craftAuthority(store:InMemoryStoreService,students:StudentsService,row:CourseCraftRecord) {
   const user=store.find('users',{id:row.ownerUserId,status:'active',role:row.authorization.role}),session=store.find('sessions',{userId:row.ownerUserId,tokenHash:row.authorization.sessionTokenHash});
   if(!user||!session||generationDigest(captureWhiteboardActorAuthorization(store,students,user,row.studentId,session))!==generationDigest(row.authorization))throw new ForbiddenException('原课程生成授权已变化，请重新登录后明确重试。');
@@ -25,7 +30,11 @@ export class CourseCraftService {
   constructor(private readonly store:InMemoryStoreService,private readonly students:StudentsService,private readonly chat:XiaojiuChatService,private readonly models:XiaojiuModelsService,private readonly diagnostics:DiagnosticsService){}
   private record(user:InMemoryUserAccount,id:string){const row=this.store.find('courseCraftRuns',{id,ownerUserId:user.id});if(!row)throw new NotFoundException('这次课程生成不存在或无法访问');if(row.studentId)this.students.assertCanAccessStudent(user,row.studentId);return row;}
   private async view(row:CourseCraftRecord):Promise<CourseCraftView>{const result=courseCraftPublic(row),task=await this.store.tasks.get(row.taskId);
-    if(!['building','completed','cancelled'].includes(row.status)&&task&&['failed','cancelled'].includes(task.state)) {result.status=task.state==='failed'?'failed':'cancelled';result.error=task.state==='failed'?'这次生成未完成，已保存来源和进度。可以重试。':null;}
+    if(!['building','completed','cancelled'].includes(row.status)&&task&&['failed','cancelled'].includes(task.state)) {
+      result.status=task.state==='failed'?'failed':'cancelled';
+      result.error=task.state==='failed'?'这次生成未完成，已保存来源和进度。可以重试。':null;
+      if (result.status==='failed') result.errorCode=publicFailure(task.errorCode);
+    }
     if (row.courseId) {
       const course = this.store.find('sourceCourses', { id: row.courseId, ownerUserId: row.ownerUserId });
       if (course && course.studentId === row.studentId && course.subject === row.subject && course.craft?.runId === row.id) {
@@ -40,7 +49,10 @@ export class CourseCraftService {
             ? { ...outline, fingerprint, lessons: outline.lessons.map(({ title, objective }) => ({ title, objective })), ...learnerResults(course.craft.diagnosis) }
             : { fingerprint, needsReplan: true, title: '需要重新规划', overview: '原蓝图参考的学习范围已变化或无法核对。', scopeNote: '', lessons: [] };
         }
-        if (result.status === 'failed') result.error = '课程编写暂未完成，已写课时保留。可以从断点重试。';
+        if (result.status === 'failed') {
+          result.error = '课程编写暂未完成，已写课时保留。可以从断点重试。';
+          result.errorCode = publicFailure(work?.errorCode);
+        }
       }
     }
     return result;

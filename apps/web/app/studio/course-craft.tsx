@@ -3,7 +3,8 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { CourseCraftAnswer, CourseCraftView, SourceCourseView, StudioSubject, XiaojiuModelCatalog } from '@study-agent/contracts';
-import { ApiRequestError, apiRequest } from '../../lib/api';
+import { ApiRequestError } from '../../lib/api';
+import { modelTaskFailure, taskErrorText, taskRequest } from '../../lib/model-task-feedback';
 import { craftCommandRun, craftPath, readCraftCommand, refusedCourseWrite, type CraftCommand } from '../../lib/course-craft-recovery';
 import { XiaojiuModelPicker } from '../../components/xiaojiu-model-picker';
 import './course-craft.css';
@@ -21,6 +22,7 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
   const [busy,setBusy]=React.useState(false),[error,setError]=React.useState(''),[refresh,setRefresh]=React.useState(0);
   const generation=React.useRef(0),operation=React.useRef<AbortController|null>(null),runId=React.useRef<string|null>(linked);
   const [pending,setPending]=React.useState<CraftCommand|null>(null);
+  const [restoreAttempt, setRestoreAttempt] = React.useState(0);
   const blocked=busy||Boolean(pending);
   const storageKey='study.course-craft.pending:'+JSON.stringify([actorId,studentId,studentId?subject:null]);
   const localDraft=React.useRef<string|null>(null);
@@ -37,13 +39,13 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
     const instruction=saved&&craftCommandRun(saved)===linked?saved.body.instruction:null;
     setAdjustment(typeof instruction==='string'?instruction:'');setEditingBlueprint(Boolean(instruction));
     const historyScope = new URLSearchParams(studentId ? { studentId, subject } : { audience: 'self' });
-    void apiRequest<CourseCraftView[]>('/learning/course-craft?' + historyScope, { signal: controller.signal }).then(list => {
+    void taskRequest<CourseCraftView[]>('/learning/course-craft?' + historyScope, { signal: controller.signal }).then(list => {
       if (epoch !== generation.current) return;
       setHistory(list.filter(v => v.studentId === (studentId || null) && (!studentId || v.subject === subject)));
-    }).catch(caught => { if (!controller.signal.aborted) setError(caught.message); });
-    if(linked)void apiRequest<CourseCraftView>('/learning/course-craft/'+encodeURIComponent(linked),{signal:controller.signal}).then(value=>{if(epoch!==generation.current)return;if(value.studentId!==(studentId||null)||studentId&&value.subject!==subject)throw Error('这次生成属于另一个学习范围，请从原范围打开。');accept(value);setScale(value.scale??'standard');if(value.answers)setAnswers(Object.fromEntries(value.answers.map(a=>[a.questionId,a])));}).catch(caught=>{if(!controller.signal.aborted)setError(caught.message);});
+    }).catch(caught => { if (!controller.signal.aborted) setError(taskErrorText(caught)); });
+    if(linked)void taskRequest<CourseCraftView>('/learning/course-craft/'+encodeURIComponent(linked),{signal:controller.signal}).then(value=>{if(epoch!==generation.current)return;if(value.studentId!==(studentId||null)||studentId&&value.subject!==subject)throw Error('这次生成属于另一个学习范围，请从原范围打开。');accept(value);setScale(value.scale??'standard');if(value.answers)setAnswers(Object.fromEntries(value.answers.map(a=>[a.questionId,a])));}).catch(caught=>{if(!controller.signal.aborted)setError(taskErrorText(caught));});
     return()=>{controller.abort();operation.current?.abort();generation.current++;};
-  },[linked,actorId,studentId,subject,storageKey]);
+  },[linked,actorId,studentId,subject,storageKey,restoreAttempt]);
   React.useEffect(() => {
     if (!studentId || run?.status !== 'awaiting_blueprint') return;
     const restore = () => {
@@ -57,15 +59,27 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
   }, [studentId, run?.status]);
   React.useEffect(()=>{if(run?.id)document.querySelector('.sa-craft-conversation')?.scrollIntoView({block:'start',behavior:'smooth'});},[run?.id]);
   React.useEffect(()=>{if(!run?.id)return;const id=run.id,controller=new AbortController(),epoch=generation.current;let timer:ReturnType<typeof setTimeout>;
-    const poll=async()=>{try{const current=await apiRequest<CourseCraftView>('/learning/course-craft/'+encodeURIComponent(id),{signal:controller.signal});if(epoch!==generation.current||runId.current!==id)return;accept(current);
-      if(current.courseId){const result=await apiRequest<SourceCourseView>('/learning/source-courses/'+encodeURIComponent(current.courseId)+(current.status==='completed'?'':'/progress'),{signal:controller.signal});if(epoch===generation.current&&runId.current===id)setCourse(result);}
+    const poll=async()=>{try{
+      const current=await taskRequest<CourseCraftView>('/learning/course-craft/'+encodeURIComponent(id),{signal:controller.signal});
+      if(controller.signal.aborted||epoch!==generation.current||runId.current!==id)return;
+      if(current.id!==id||current.studentId!==(studentId||null)||studentId&&current.subject!==subject)
+        throw Error('请从原学习范围读取生成记录。');
+      accept(current);
+      if(current.courseId){
+        const result=await taskRequest<SourceCourseView>('/learning/source-courses/'+encodeURIComponent(current.courseId)+
+          (current.status==='completed'?'':'/progress'),{signal:controller.signal});
+        if(controller.signal.aborted||epoch!==generation.current||runId.current!==id)return;
+        if(result.id!==current.courseId||result.studentId!==current.studentId||result.subject!==current.subject)
+          throw Error('课程与当前生成记录不一致，请重新读取进度。');
+        setCourse(result);
+      }
       if(pendingStates.includes(current.status))timer=setTimeout(()=>void poll(),1500);
     } catch (caught) {
       if (controller.signal.aborted || epoch !== generation.current) return;
       if (caught instanceof ApiRequestError && [401,403,404].includes(caught.status)) {
         setRun(null); setCourse(null); setHistory([]);
       }
-      setError((caught as Error).message);
+      setError(taskErrorText(caught));
     }};void poll();return()=>{controller.abort();clearTimeout(timer);};
   },[run?.id,run?.status,refresh]);
   function remember(command:CraftCommand|null){
@@ -81,9 +95,8 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
     operation.current=controller;setBusy(true);setError('');
     const command={path,body};
     remember(command);
-    const timeout=setTimeout(()=>controller.abort(),30000);
     try{
-      const result=await apiRequest<CourseCraftView>(path,{method:'POST',body:JSON.stringify(body),
+      const result=await taskRequest<CourseCraftView>(path,{method:'POST',body:JSON.stringify(body),
         signal:controller.signal,headers:{'X-Study-Actor':actorId}});
       if(epoch!==generation.current)return;
       const expected=craftCommandRun(command);
@@ -100,13 +113,13 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
         } else if (caught instanceof ApiRequestError && caught.status === 409 && run?.blueprint) {
           setRun({ ...run, blueprint: undefined }); setRefresh(v => v + 1);
         }
-        const reason=(caught as Error).message;
-        setError(path===craftPath?'建课请求未受理，主题已保留。请检查模型连接或修改主题后重新提交。'+reason:reason);
+        const reason=taskErrorText(caught);
+        setError(path===craftPath?'建课请求未受理，主题已保留。'+reason:reason);
       }else{
         setError('暂时无法确认请求是否已受理。请用同一请求恢复，避免重复建课。');
       }
     }
-    finally{clearTimeout(timeout);if(operation.current===controller){operation.current=null;if(epoch===generation.current)setBusy(false);}}
+    finally{if(operation.current===controller){operation.current=null;if(epoch===generation.current)setBusy(false);}}
   }
   function start(event:React.FormEvent){
     event.preventDefault();
@@ -116,13 +129,19 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
   function replay(){
     if(!pending||busy)return;
     const expected=craftCommandRun(pending);
-    if(expected&&run?.id!==expected){route(expected);return;}
+    if(expected&&run?.id!==expected){
+      if (linked===expected) setRestoreAttempt(v=>v+1); else route(expected);
+      return;
+    }
     void send(pending.path,pending.body,true);
   }
   function submitAnswers(skipAll=false){if(!run)return;const response=run.questions.map(question=>({questionId:question.id,...(skipAll?{selected:[],text:'',skipped:true}:answers[question.id]??{selected:[],text:'',skipped:true})}));void send('/learning/course-craft/'+run.id+'/answers',{expectedRevision:run.revision,requestKey:crypto.randomUUID(),scale,answers:response});}
   function control(action:'cancel'|'retry'){if(run)void send('/learning/course-craft/'+run.id+'/'+action,{expectedRevision:run.revision,requestKey:crypto.randomUUID()});}
   function choice(questionId:string,optionId:string,single:boolean){setAnswers(current=>{const prior=current[questionId]??{selected:[],text:'',skipped:false};return{...current,[questionId]:{...prior,skipped:false,selected:single?[optionId]:prior.selected.includes(optionId)?prior.selected.filter(v=>v!==optionId):[...prior.selected,optionId]}};});}
-  const remaining=course?.generation;
+  const linkedCourse = run?.courseId && run.courseId === course?.id ? course : null;
+  const remaining=linkedCourse?.generation;
+  const task = linkedCourse?.task;
+  const failure = modelTaskFailure(run?.errorCode) ?? modelTaskFailure(task?.state==='failed'?task.errorCode:null);
   return <div className="sa-craft-workspace">
     <form className="sa-composer" onSubmit={start}><textarea aria-label="课程主题" maxLength={2000} value={prompt} onChange={event=>setPrompt(event.target.value)} rows={3} placeholder="告诉我想学什么，我来规划课程，例如：小学数学六年级上学期"/>
       <div><Link className="sa-craft-materials" href={'/studio/source-courses?'+new URLSearchParams({new:'1',...scope})}>＋ 资料</Link><button type="button" onClick={onAdvanced}>高级课程蓝图</button><span className="sa-spacer"/><XiaojiuModelPicker catalog={catalog} value={modelId} onChange={setModelId} error={modelError} onRetry={reloadModels} compact disabled={blocked}/><button type="submit" aria-label="创建课程" disabled={blocked||!prompt.trim()||!catalog||Boolean(run&&pendingStates.includes(run.status))}>{busy?'…':'↑'}</button></div>
@@ -133,6 +152,7 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
         {craftCommandRun(pending)&&craftCommandRun(pending)!==run?.id?'打开原生成记录':'用同一请求恢复'}
       </button>}
       {!pending&&run&&<button disabled={busy} onClick={()=>{setError('');setRefresh(v=>v+1);}}>刷新已保存进度</button>}
+      {!pending&&!run&&<button disabled={busy} onClick={()=>setRestoreAttempt(v=>v+1)}>重新读取生成记录</button>}
     </div>}
     {pending&&!busy&&pending.path===craftPath&&pending.body.prompt!==prompt.trim()&&
       <p>将按原主题「{String(pending.body.prompt)}」恢复，当前编辑的主题不会随这次请求发送。</p>}
@@ -191,9 +211,14 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
             expectedRevision:run.revision, fingerprint:run.blueprint!.fingerprint, requestKey:crypto.randomUUID()
           })}>看起来不错，继续生成详情</button>
         </section>}
-      {run.status==='building'&&<div className="sa-craft-writing" role="status"><strong>{remaining?.stage==='planning'?'正在规划学习路线':remaining?.stage==='reviewing'?'正在复核讲解与练习':'正在逐课编写'}</strong>{remaining&&<p>已编写 {remaining.draftedLessons} / {remaining.plannedLessons??'—'} 节 · 已复核 {remaining.reviewedLessons} 节</p>}<p>你可以离开页面，稍后从生成记录接着查看。</p></div>}
-      {run.status==='failed'&&<p role="alert">{run.error}</p>}
-      {run.status==='completed'&&course&&<div className="sa-craft-result"><h3>{course.title}</h3><p>{course.lessonCount} 节课已生成，可以直接审阅后开始学习。</p><ol>{course.lessons.map(lesson=><li key={lesson.id}>{lesson.title}</li>)}</ol><Link className="sa-craft-primary" href={'/studio/source-courses?'+new URLSearchParams({course:course.id,...scope})}>打开课程 →</Link></div>}
+      {run.status==='building'&&<div className="sa-craft-writing" role="status">
+        <strong>{task?.state==='retry_wait'?'服务端正在等待重试，无需重复提交':task?.state==='queued'?'生成任务已排队':
+          task?.state==='cancel_requested'?'正在停止生成':!remaining?'正在读取生成进度':remaining.stage==='planning'?'正在规划学习路线':
+          remaining.stage==='reviewing'?'正在复核讲解与练习':remaining.stage==='integrating'?'正在整合课程':'正在逐课编写'}</strong>
+        {remaining&&<p>已编写 {remaining.draftedLessons} / {remaining.plannedLessons??'—'} 节 · 已复核 {remaining.reviewedLessons} 节</p>}
+        <p>你可以离开页面，稍后从生成记录接着查看。</p></div>}
+      {run.status==='failed'&&<p role="alert">{failure ?? run.error ?? '这次生成未完成，请稍后从已保存进度重试。'}</p>}
+      {run.status==='completed'&&course&&course.id===run.courseId&&<div className="sa-craft-result"><h3>{course.title}</h3><p>{course.lessonCount} 节课已生成，可以直接审阅后开始学习。</p><ol>{course.lessons.map(lesson=><li key={lesson.id}>{lesson.title}</li>)}</ol><Link className="sa-craft-primary" href={'/studio/source-courses?'+new URLSearchParams({course:course.id,...scope})}>打开课程 →</Link></div>}
       <footer className="sa-craft-controls">{(['failed','cancelled'].includes(run.status))&&<button disabled={blocked} onClick={()=>control('retry')}>从已保存进度重试</button>}{([...pendingStates,'awaiting_answers','awaiting_blueprint'].includes(run.status))&&<button disabled={blocked} onClick={()=>control('cancel')}>停止生成</button>}<button disabled={blocked} onClick={()=>{route(null);setRun(null);setCourse(null);setAnswers({});}}>另起一个学习主题</button></footer>
     </section>}
     {history.length > 0 && <details className="sa-craft-history">

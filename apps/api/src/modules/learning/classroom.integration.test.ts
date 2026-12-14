@@ -203,7 +203,7 @@ describe('classroom teaching sessions and persistent isolation', () => {
     try {
       await request(app.getHttpServer()).post('/api' + base + '/sessions/' + session.id + '/narration/' + step.id)
         .set('Authorization', 'Bearer ' + parent.token).send({ sentenceIndex: 1,presentationVersion:session.presentation.version,unitId:units[1].id }).expect(201);
-      expect(synthesize).toHaveBeenCalledWith(sentences[1], undefined,expect.any(AbortSignal));
+      expect(synthesize).toHaveBeenCalledWith(sentences[1], undefined, expect.any(AbortSignal), 'adult');
       await call('post', base + '/sessions/' + session.id + '/narration/' + step.id, { sentenceIndex: sentences.length }, parent, 400);
       expect(synthesize).toHaveBeenCalledTimes(1);
       await call('patch', base + '/sessions/' + session.id, { expectedRevision: 0, cursor: 0, revealed: 1, sentenceCursor: sentences.length }, parent, 400);

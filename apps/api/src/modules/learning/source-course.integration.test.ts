@@ -300,6 +300,7 @@ describe('source-backed courses, real durable tasks and frozen classroom evidenc
     const sessions = '/learning/classroom/sessions', open = { sourceCourseId: active.id, lessonId: childCourse.lessons[0].id };
     const session = await call('post', sessions, open, learner), sessionPath = sessions + '/' + session.id;
     expect(session.lesson.questions).toHaveLength(3);
+    expect(session.materialNotice).toContain('StudyAgent 自编课');
     expect(session).not.toHaveProperty('answerKeys');
     const step = session.lesson.steps[1], draft = '合成学习者自己的课堂笔记，仅保留在本人课堂。';
     const progress = await call('patch', sessionPath, { expectedRevision: session.revision, cursor: 1, revealed: 2, projectDraft: draft,

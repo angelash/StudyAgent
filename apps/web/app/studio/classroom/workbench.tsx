@@ -220,8 +220,8 @@ function ClassroomWorkspace({identity}:{identity:ReturnType<typeof useSessionUse
               <button className="cl-practice" disabled={loading} onClick={() => void open(lesson.id, 'practice')}>♧ 练习{Boolean(progress.get(lesson.id)?.answered) && <span title="已有练习记录"> ·</span>}</button><Ring state={state(lesson.id)}/>
             </div>)}</div>}
           </article>)}
-          <article className="cl-lecture cl-project"><span className="cl-timeline-icon">▣</span><small>PROJECT · {unitIndex + 1} / 5</small><h3>{unit.project.title}</h3><p>{unit.project.brief}</p><Link className="ws-open-activity" href={'/studio/projects?'+copyCourseFilters(libraryHref,new URLSearchParams({unitId:unit.id,returnUnit:String(unitIndex),returnPanel:panel}))}>开始项目 →</Link></article>
-          <article className="cl-lecture cl-exam"><span className="cl-timeline-icon">♙</span><small>UNIT CHECK</small><h3>{unit.title}综合核查</h3><p>覆盖本单元的 12 个主题，12 道新情境题保留首次作答、跳过与提示记录。</p><button onClick={() => void open('unit-exam:' + unit.id, 'practice')}>Start →</button></article>
+          <article className="cl-lecture cl-project"><span className="cl-timeline-icon">▣</span><small>项目 · {unitIndex + 1} / 5</small><h3>{unit.project.title}</h3><p>{unit.project.brief}</p><Link className="ws-open-activity" href={'/studio/projects?'+copyCourseFilters(libraryHref,new URLSearchParams({unitId:unit.id,returnUnit:String(unitIndex),returnPanel:panel}))}>开始项目 →</Link></article>
+          <article className="cl-lecture cl-exam"><span className="cl-timeline-icon">♙</span><small>单元核查</small><h3>{unit.title}综合核查</h3><p>覆盖本单元的 12 个主题，12 道新情境题保留首次作答、跳过与提示记录。</p><button onClick={() => void open('unit-exam:' + unit.id, 'practice')}>开始核查 →</button></article>
         </div>
       </>}
     </section></div>
@@ -257,6 +257,7 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
   const [hinted, setHinted] = React.useState<string[]>(initial.hintedQuestionIds ?? []), [questionIndex, setQuestionIndex] = React.useState(() => classroomPracticeSummary(initial.lesson.questions, initial.answers).nextQuestionIndex);
   const [audioState, setAudioState] = React.useState(''), [listening, setListening] = React.useState(false);
   const serverVoice = useServerTranscription();
+  const questionInput = React.useRef<HTMLTextAreaElement>(null);
   const [narrationFailed, setNarrationFailed] = React.useState(false);
   const [readingReply, setReadingReply] = React.useState(''), [award, setAward] = React.useState(false);
   const [replySubtitle, setReplySubtitle] = React.useState('');
@@ -278,7 +279,7 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
     const query = window.matchMedia('(max-width:1000px)'), update = () => setPracticeNarrow(query.matches);
     update(); query.addEventListener('change', update); return () => query.removeEventListener('change', update);
   }, []);
-  function closePracticeAssistant() { setShowChat(false); if (standalonePractice) requestAnimationFrame(() => practiceAssistantButton.current?.focus()); }
+  function closePracticeAssistant() { cancelVoice(); setShowChat(false); if (standalonePractice) requestAnimationFrame(() => practiceAssistantButton.current?.focus()); }
   const { catalog, modelId, setModelId, error: modelCatalogError, reload: reloadModelCatalog } = useXiaojiuModels();
   const revisionQueue = React.useRef<Promise<unknown>>(Promise.resolve());
   const cloudAudio = React.useRef<HTMLAudioElement | null>(null), cache = React.useRef(new Map<string, Blob>());
@@ -337,7 +338,13 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
       if (!standalonePractice && !localStorage.getItem('studyagent.classroom.tour')) openTour();
     } catch { /* Optional UI preferences never prevent a lesson. */ }
     setPage(Math.max(0, Math.floor(initial.cursor / 3)));
-    return () => { mounted.current = false; recognition.current?.abort(); replyAudio.current?.abort.abort(); releaseClassroomAudio(replyAudio.current?.audio ?? null); if (replyAudio.current?.url) URL.revokeObjectURL(replyAudio.current.url); };
+    return () => {
+      mounted.current = false;
+      cancelVoice();
+      replyAudio.current?.abort.abort();
+      releaseClassroomAudio(replyAudio.current?.audio ?? null);
+      if (replyAudio.current?.url) URL.revokeObjectURL(replyAudio.current.url);
+    };
   }, [initial]);
   React.useEffect(() => {
     try { localStorage.setItem('studyagent.classroom.preferences', JSON.stringify({ speed, voice, dots, handwriting })); } catch { /* Optional. */ }
@@ -446,7 +453,19 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
     // at the next sentence; pause cancels the current sentence and any pending fetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, session.cursor]);
-  function pause() { explicitBoard.current=false;setBoardLocation(null);playEpoch.current++;narrationAbort.current?.abort();cloudAudio.current?.pause();setPlaying(false); recognition.current?.abort(); setListening(false);
+  function cancelVoice() {
+    const listener = recognition.current;
+    recognition.current = null;
+    const cancelled = serverVoice.cancel();
+    if (listener) {
+      try { listener.abort(); } catch { /* Already ended. Late results are ignored by identity. */ }
+    }
+    if (mounted.current && (listener || cancelled)) {
+      setListening(false);
+      setNotice('语音提问已取消，可以继续讲解。');
+    }
+  }
+  function pause() { explicitBoard.current=false;setBoardLocation(null);playEpoch.current++;narrationAbort.current?.abort();cloudAudio.current?.pause();setPlaying(false); cancelVoice();
     replyAudio.current?.abort.abort(); releaseClassroomAudio(replyAudio.current?.audio ?? null); if (replyAudio.current?.url) URL.revokeObjectURL(replyAudio.current.url); replyAudio.current = null; setReadingReply(''); setReplySubtitle(''); setReplyUnit(null); }
   function openCheckpoint() {
     pause();
@@ -538,7 +557,10 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
         presentationVersion: latest.presentation!.version, unitId: unit.id };
       const same = previous && Object.entries(command).every(([key,value]) => previous[key as keyof typeof previous] === value) && previous.questionId === command.questionId;
       const value = await turns.send({ ...command, requestKey: same ? previous.requestKey : crypto.randomUUID() });
-      if (value) { setQuestion(''); setTab('history'); setMobile('chat'); setNotice('插问已保存，回答会出现在这里。'); }
+      if (value) {
+        setQuestion(current => current.trim() === text.trim() ? '' : current);
+        setTab('history'); setMobile('chat'); setNotice('插问已保存，回答会出现在这里。');
+      }
     } catch (error) { setNotice((error as Error).message); } finally { setBusy(false); }
   }
   async function returnToTurn(turn: ClassroomTurnView) {
@@ -573,26 +595,70 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
   // 232 §5.2 voice barge-in: speaking stops narration at once; the recogniser stays alive and the spoken question is sent
   // without another click. When the server recogniser is enabled it records one question (click again to finish) and
   // sends it once; otherwise browser recognition; when neither is available the text box is the fallback.
-  function microphone(sendWhenDone = true) {
-    if (listening) { serverVoice.stop(); recognition.current?.stop(); return; }
-    pause();
+  function microphone() {
+    if (listening) {
+      if (recognition.current) {
+        try { recognition.current.stop(); } catch { cancelVoice(); }
+      } else if (!serverVoice.stop()) cancelVoice();
+      return;
+    }
+    if (busy || !turns.loaded || turns.uncertain) return;
+    pause(); voicePreview.stop();
+    function fallback(message: string) {
+      if (!mounted.current) return;
+      setListening(false); setNotice(message);
+      questionInput.current?.focus();
+    }
+    function submit(spoken: string) {
+      if (!mounted.current) return;
+      if (!spoken.trim()) return fallback('没有听清，可以直接输入问题。');
+      setListening(false);
+      // A spoken question does not replace an unfinished typed question.
+      if (!question.trim()) setQuestion(spoken);
+      void askQuestion(spoken);
+    }
     if (serverVoice.available) {
-      setListening(true); setNotice('正在录音提问，讲解已暂停。再点一次麦克风结束（最长 ' + serverVoice.maxSeconds + ' 秒）；录音只用于转成文字，不保存。');
-      void serverVoice.start({ onText: spoken => { setQuestion(spoken); if (sendWhenDone) void askQuestion(spoken); },
-        onError: message => setNotice(message + ' 可继续使用文字输入。'), onEnd: () => setListening(false) });
+      setListening(true); setNotice('正在等待麦克风权限，讲解已暂停。按 Esc 可取消。');
+      void serverVoice.start({
+        onRecording: () => setNotice('正在录音提问，讲解已暂停。再点一次结束，识别后自动发送。最长 ' + serverVoice.maxSeconds + ' 秒，录音不保存。'),
+        onTranscribing: () => setNotice('正在转写，识别后自动发送。按 Esc 可取消提问。'),
+        onText: submit, onError: fallback,
+      });
       return;
     }
     const host = window as unknown as { SpeechRecognition?: new () => SpeechRecognitionSession; webkitSpeechRecognition?: new () => SpeechRecognitionSession };
     const Constructor = host.SpeechRecognition ?? host.webkitSpeechRecognition;
-    if (!Constructor) { setNotice('当前浏览器不支持语音转写，请直接输入问题。'); return; }
-    const listener = new Constructor(); recognition.current = listener; listener.lang = 'zh-CN'; listener.interimResults = false; listener.continuous = false;
-    listener.onresult = event => { const spoken = Array.from(event.results).map(result => result[0].transcript).join(''); setQuestion(spoken); setListening(false);
-      if (sendWhenDone && spoken.trim()) void askQuestion(spoken); };
-    listener.onerror = event => { setListening(false); setNotice('语音输入未完成：' + event.error + '。可继续使用文字输入。'); };
-    listener.onend = () => setListening(false); listener.start(); setListening(true); setNotice('正在听你提问，讲解已暂停。');
+    if (!Constructor) return fallback('当前浏览器不支持语音转写，请直接输入问题。');
+    const denied = '没有获得麦克风权限，可以直接输入问题。';
+    const unavailable = '语音输入未完成，可以直接输入问题。';
+    try {
+      const listener = new Constructor(); recognition.current = listener;
+      listener.lang = 'zh-CN'; listener.interimResults = false; listener.continuous = false;
+      listener.onresult = event => {
+        if (recognition.current !== listener) return;
+        recognition.current = null;
+        submit(Array.from(event.results).map(result => result[0]?.transcript ?? '').join(''));
+      };
+      listener.onerror = event => {
+        if (recognition.current !== listener) return;
+        recognition.current = null;
+        fallback(['not-allowed', 'service-not-allowed'].includes(event.error) ? denied : unavailable);
+      };
+      listener.onend = () => {
+        if (recognition.current !== listener) return;
+        recognition.current = null;
+        fallback('没有听清，可以直接输入问题。');
+      };
+      setListening(true); setNotice('正在听你提问，讲解已暂停。');
+      listener.start();
+    } catch (error) {
+      recognition.current = null;
+      fallback((error as Error)?.name === 'NotAllowedError' ? denied : unavailable);
+    }
   }
   async function exportNotes(format: 'auto'|'markdown' = 'auto') {
     const source = ['# ' + lesson.title, '\n' + lesson.objective, ...lesson.steps.slice(0, session.revealed).map(step => '\n## ' + step.title + '\n\n' + step.blocks.filter(block => block.kind !== 'heading').map(block => block.items?.map(point => '- ' + point).join('\n') ?? (block.table ? [block.table.headers.join(' | '), ...block.table.rows.map(cells => cells.join(' | '))].join('\n') : block.image ? '![' + block.image.alt + '](' + block.image.src + ')' : block.math ? block.text + '\n\n' + classroomMathMarkdown(block.math) : block.experiment ? [block.text + '（模型演示）', block.experiment.prediction.question, block.experiment.observation, block.experiment.explanation, block.experiment.limitation].join('\n\n') : block.text)).join('\n\n')),
+      ...(session.materialNotice || lesson.generatedNotice ? ['\n' + (session.materialNotice ?? lesson.generatedNotice)] : []),
       ...(lesson.sourceReferences?.map(reference => '\n## 本课来源\n' + reference.title + '\n' + (reference.locator ?? `来源 ${reference.page}`) + '\n' + reference.quote + '\n' + reference.href) ?? []),
       '\n## 课堂插问', ...session.messages.map(message => '\n**' + (message.role === 'user' ? '我' : '老师') + '** ' + message.content +
         (message.board ? '\n\n' + replyBoardMarkdown(message.board) : '')),
@@ -646,13 +712,14 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
     {checkSource&&<FrozenCheckSource sessionId={session.id} sourceKey={checkSource} onClose={()=>setCheckSource('')}/>}
     {visualOpen&&<VisualPanel session={session} visuals={visuals} onClose={()=>setVisualOpen(false)}/>}
     <section className="cl-board-area" aria-label="教学白板"><div className="cl-titlebar"><button aria-label="离开课堂" onClick={() => requestExit()}><ClassroomIcon name="close"/></button>
-      <button className="cl-title" data-classroom-tour="connection" onClick={() => setTab('history')}>{lesson.title}<span className="cl-signal" title="断点已同步"><ClassroomIcon name="signal" size={22}/></span></button></div>
+      <button className="cl-title" data-classroom-tour="connection" title={lesson.title} onClick={() => setTab('history')}><span className="cl-current-title">{lesson.title}</span><span className="cl-signal" title="断点已同步"><ClassroomIcon name="signal" size={22}/></span></button></div>
       <div className="cl-board-tools"><button aria-label="缩小白板" onClick={() => setZoom(Math.max(50, zoom - 10))}>−</button><button aria-label="重置缩放" onClick={() => setZoom(100)}>{zoom}%</button><button aria-label="放大白板" onClick={() => setZoom(Math.min(180, zoom + 10))}>＋</button><i/>
         <button aria-label="上一页白板" onClick={() => {pause();setPage(Math.max(0, page - 1));}} disabled={page === 0}>‹</button><span>{Math.min(page + 1, pageCount)} / {pageCount}</span><button aria-label="下一页白板" onClick={() => {pause();setPage(Math.min(pageCount - 1, page + 1));}} disabled={page + 1 >= pageCount}>›</button><i/>
         <button className="cl-visual-tool" aria-label="补一张讲解图" title="为当前讲解补一张参考图" disabled={!session.revealed||standalonePractice} onClick={()=>{pause();setVisualOpen(true);}}><span aria-hidden="true">▧</span>配图</button><button data-classroom-tour="notes" aria-label="导出课堂笔记" onClick={()=>void exportNotes()}><ClassroomIcon name="share"/></button><button data-classroom-tour="settings" aria-label="课堂设置" onClick={() => setSettings(true)}><ClassroomIcon name="settings"/></button><button aria-label="切换对话面板" onClick={() => setShowChat(!showChat)}><ClassroomIcon name="panel"/></button></div>
-      <div className="cl-mobile-tabs"><button onClick={() => setMobile('board')} data-active={mobile === 'board'}>白板</button><button onClick={() => { following.current = true; setMobile('chat'); }} data-active={mobile === 'chat'}>对话与练习</button></div>
+      <div className="cl-mobile-tabs"><button onClick={() => { cancelVoice(); setMobile('board'); }} data-active={mobile === 'board'}>白板</button>
+        <button onClick={() => { following.current = true; setMobile('chat'); }} data-active={mobile === 'chat'}>对话与练习</button></div>
       <div className="cl-board-scroll"><div className="cl-board-paper" data-handwriting={handwriting} style={{ zoom: zoom / 100 }}>
-        {session.revealed === 0 && <div className="cl-board-welcome"><span>WELCOME TO YOUR WHITEBOARD</span><h1>{lesson.title}</h1><p>{lesson.objective}</p><button onClick={() => { pause(); setPlaying(true); }}>▶ 开始学习</button><small>概念 · 生活案例 · 误区辨析 · 新情境检查</small></div>}
+        {session.revealed === 0 && <div className="cl-board-welcome"><span>欢迎来到课堂白板</span><h1>{lesson.title}</h1><p>{lesson.objective}</p><button onClick={() => { pause(); setPlaying(true); }}>▶ 开始学习</button><small>概念 · 生活案例 · 误区辨析 · 新情境检查</small></div>}
         {lesson.steps.slice(page * 3, Math.min(session.revealed, (page + 1) * 3)).map((step, index) => <section className="cl-board-step" id={'board-' + step.id} key={step.id} data-current={step.id === current.id}>
           <span className="cl-step-phase">{String(page * 3 + index + 1).padStart(2, '0')} / {step.phase}</span>
           <BoardStep step={step} sentence={session.sentenceCursor ?? 0} full={step.id !== current.id} unitCount={classroomStepUnits(session,step).length} codeContext={{ownerUserId:session.ownerUserId,sessionId:session.id}} onExperiment={pause}/>
@@ -676,16 +743,18 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
       onKeyDown={event => { if (event.key === 'ArrowLeft') setChatWidth(Math.min(650, chatWidth + 20)); if (event.key === 'ArrowRight') setChatWidth(Math.max(320, chatWidth - 20)); }}/>
       <WorkspaceDialog active={standalonePractice && practiceNarrow} onClose={closePracticeAssistant} returnFocus={standalonePractice ? practiceAssistantButton.current : undefined}>
       <aside id="classroom-assistant-panel" className="cl-chat-panel" role={standalonePractice && practiceNarrow ? 'dialog' : undefined} aria-modal={standalonePractice && practiceNarrow || undefined} aria-label={standalonePractice ? '练习助教' : undefined}><header data-classroom-tour="history"><b><ClassroomIcon name="chat"/> {standalonePractice ? 'Assistant' : 'Chat history'}</b><button aria-label="隐藏对话面板" onClick={closePracticeAssistant}><ClassroomIcon name="close" size={18}/></button></header>
-        <div className="cl-chat-tabs" role="tablist" aria-label="课堂内容">{(['history', 'practice', 'project'] as const).map((value, index) => <button key={value} role="tab" aria-selected={tab === value} onClick={() => { setTab(value); if (value !== 'history') setPlaying(false); }}>{['讲解与插问', '课堂练习', '单元项目'][index]}</button>)}</div>
+        <div className="cl-chat-tabs" role="tablist" aria-label="课堂内容">{(['history', 'practice', 'project'] as const).map((value, index) =>
+          <button key={value} role="tab" aria-selected={tab === value} onClick={() => { setTab(value); if (value !== 'history') pause(); }}>
+            {['讲解与插问', '课堂练习', '单元项目'][index]}</button>)}</div>
         <div className="cl-history" aria-label="课堂对话历史" ref={historyElement} onScroll={event => {
           const target = event.currentTarget; following.current = target.scrollHeight - target.scrollTop - target.clientHeight < 100;
         }}>
           {tab === 'history' && <>
             <ClassroomRetentionDisplay session={session} onProtectionChange={setRetentionUnsafe}/>
-            {lesson.generatedNotice&&<p className="cl-source-notice">{lesson.generatedNotice}</p>}
+            {(session.materialNotice || lesson.generatedNotice) && <p className="cl-source-notice">{session.materialNotice ?? lesson.generatedNotice}</p>}
             {lesson.sourceReferences?.length&&<details className="cl-source-references"><summary>核对本课来源（{lesson.sourceReferences.length}）</summary>{lesson.sourceReferences.map((reference,index)=><article key={index}>{session.sourceCheckId?<button onClick={()=>{pause();setCheckSource(reference.sourceKey);}}>{reference.title} · 来源 {reference.page} ↗</button>:<Link href={reference.href}>{reference.title} · {reference.locator ?? `来源 ${reference.page}`} ↗</Link>}<p>{reference.quote}</p></article>)}</details>}
             {standalonePractice && <p className="cl-practice-assistant-note">需要提示或解释时可以问我。我会帮你分析概念和条件，请先保留自己的判断。</p>}
-            {!standalonePractice && !session.revealed && <div className="cl-history-empty"><small>SESSION OUTLINE</small><h2>{lesson.title}</h2><p>{lesson.objective}</p><ol>{lesson.steps.map(step => <li key={step.id}>{step.title}</li>)}</ol></div>}
+            {!standalonePractice && !session.revealed && <div className="cl-history-empty"><small>课堂提纲</small><h2>{lesson.title}</h2><p>{lesson.objective}</p><ol>{lesson.steps.map(step => <li key={step.id}>{step.title}</li>)}</ol></div>}
             {!standalonePractice && lesson.steps.slice(0, session.revealed).map((step, index) => <article className="cl-teacher-turn" key={step.id} data-current={step.id === current.id}><small>{index === 0 ? time(session.createdAt) : 'TEACHER'}</small>{classroomStepUnits(session,step).slice(0, step.id === current.id ? (session.sentenceCursor ?? 0) + 1 : undefined).map((unit, line) => <p key={unit.id} className="cl-transcript-line">{unit.text}</p>)}
               <button className="cl-board-link" onClick={() => void selectBoard(step.id,Math.floor(index / 3))}>♧ {step.title}</button></article>)}
             {session.messages.map(message => <article className="cl-chat-turn" key={message.id} data-role={message.role}><small>{message.role === 'user' ? '我' : '老师'} · {time(message.at)}</small><p>{message.content}</p>{message.modelName && <small>{message.modelName}</small>}
@@ -704,7 +773,7 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
             }}>展开独立练习 ↗</button>
             {practice(false)}
           </>}
-          {tab === 'project' && <div className="cl-project-editor"><small>COMMUNITY PROJECT</small><h2>{unit?.project.title ?? '把知识带到新情境'}</h2><p>{unit?.project.brief ?? '写一个新的例子，说明你使用了什么概念，以及还需要哪些证据。'}</p><ul>{unit?.project.rubric.map(item => <li key={item}>{item}</li>)}</ul>
+          {tab === 'project' && <div className="cl-project-editor"><small>实践项目</small><h2>{unit?.project.title ?? '把知识带到新情境'}</h2><p>{unit?.project.brief ?? '写一个新的例子，说明你使用了什么概念，以及还需要哪些证据。'}</p><ul>{unit?.project.rubric.map(item => <li key={item}>{item}</li>)}</ul>
             {session.projectHref && <Link className="ws-open-activity" href={session.projectHref}>打开分阶段项目、量规与提交历史 →</Link>}<p>下面保留原课堂草稿；可在项目工作区主动带入参考区。</p>
             <label>我的项目草稿<textarea value={projectDraft} maxLength={20000} onChange={event => { setProjectDraft(event.target.value); setProjectSaved(false); }}/></label>
             <button disabled={busy} onClick={() => { pause(); setBusy(true); void save({ projectDraft }).then(() => setProjectSaved(true)).catch(error => setNotice(error.message)).finally(() => setBusy(false)); }}>保存项目草稿</button>
@@ -715,15 +784,28 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
         <div className="cl-session-navigation"><button onClick={() => { pause(); setTab('history'); void save(latest=>({cursor:Math.max(0,latest.cursor-1)})).then(value => setPage(Math.floor(value.cursor / 3))).catch(error => setNotice(error.message)); }} disabled={session.cursor === 0 || busy}>‹ 上一步</button>
           <span>{session.cursor + 1} / {lesson.steps.length}</span><button onClick={() => void advance()} disabled={busy}>下一步 ›</button>{session.status === 'completed' && nextLesson && <button onClick={() => onNext(nextLesson.id)}>下一课 →</button>}</div>
         <ClassroomTurnStatus state={turns} onReturn={turn=>void returnToTurn(turn)} onEdit={command=>{setQuestion(command.message);setIntent(command.intent);setModelId(command.modelId);}}/>
-        <form className="cl-input" onSubmit={event => void ask(event)}><ClassroomIntentPicker value={intent} disabled={busy} onChange={(value,prompt)=>{pause();setIntent(value);if(prompt)setQuestion(prompt);}}/><div className="cl-compose-row"><textarea aria-label="向课堂老师提问" value={question} placeholder="Ask a question…" maxLength={2000} onChange={event => { if (playing) setPlaying(false); setQuestion(event.target.value); }}/>
-          <button data-classroom-tour="microphone" type="button" title="语音转写" aria-label={listening ? '停止语音输入' : '语音提问'} onClick={() => microphone(true)} data-listening={listening}>♩</button>
+        <form className="cl-input" onSubmit={event => void ask(event)}>
+          <ClassroomIntentPicker value={intent} disabled={busy} onChange={(value,prompt)=>{pause();setIntent(value);if(prompt)setQuestion(prompt);}}/>
+          <div className="cl-compose-row">
+          <textarea ref={questionInput} aria-label="向课堂老师提问" value={question} placeholder="输入问题，Ctrl + 回车发送" maxLength={2000}
+            aria-keyshortcuts="Control+Enter Meta+Enter" onChange={event => {
+              if (playing || readingReply || listening) pause();
+              setQuestion(event.target.value);
+            }} onKeyDown={event => {
+              if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              if (!event.repeat && !busy && turns.loaded && !turns.uncertain) event.currentTarget.form?.requestSubmit();
+            }}/>
+          <button data-classroom-tour="microphone" type="button" title="语音识别成功后自动发送，按 Esc 取消"
+            aria-description="语音识别成功后自动发送，按 Esc 取消" aria-label={listening ? '停止语音输入' : '语音提问'}
+            disabled={!listening && (busy || !turns.loaded || Boolean(turns.uncertain))} onClick={microphone} data-listening={listening}>♩</button>
           <button data-classroom-tour="playback" type="button" aria-label={playing ? '暂停讲解' : '继续讲解'} disabled={busy} onClick={() => { const resume = !playing; pause(); setTab('history'); setPlaying(resume); }}>{playing ? 'Ⅱ' : '▷'}</button>
           {question.trim() ? <button type="submit" aria-label="发送课堂问题" disabled={busy||!turns.loaded||Boolean(turns.uncertain)}>↑</button> : <button type="button" aria-label="停止课堂讲解" onClick={pause}>■</button>}</div>
           <XiaojiuModelPicker error={modelCatalogError} onRetry={reloadModelCatalog} catalog={catalog} value={modelId} onChange={setModelId} compact disabled={busy}/></form>
       </aside></WorkspaceDialog></>}
     {!showChat && !standalonePractice && <button className="cl-show-chat" onClick={() => setShowChat(true)}>打开对话与控制 ▤</button>}
-    {settings && <WorkspaceDialog onClose={()=>{pause();setSettings(false);}}><div className="cl-modal-backdrop"><section className="cl-settings" role="dialog" aria-modal="true" aria-label="课堂设置"><header><h2>Session settings</h2><button aria-label="关闭课堂设置" onClick={() => setSettings(false)}>×</button></header>
-      <h3>VOICE OPTIONS <span>{session.speech.available ? session.speech.voices.find(item => item.id === voice)?.label ?? 'AI 语音' : '文字讲解'}</span></h3><div className="cl-voice-grid" role="radiogroup" aria-label="课堂音色">{visibleVoices.map((item, index) => <div className="cl-voice-choice" key={item.id} data-active={voice === item.id}>
+    {settings && <WorkspaceDialog onClose={()=>{pause();setSettings(false);}}><div className="cl-modal-backdrop"><section className="cl-settings" role="dialog" aria-modal="true" aria-label="课堂设置"><header><h2>课堂设置</h2><button aria-label="关闭课堂设置" onClick={() => setSettings(false)}>×</button></header>
+      <h3>讲解音色 <span>{session.speech.available ? session.speech.voices.find(item => item.id === voice)?.label ?? 'AI 语音' : '文字讲解'}</span></h3><div className="cl-voice-grid" role="radiogroup" aria-label="课堂音色">{visibleVoices.map((item, index) => <div className="cl-voice-choice" key={item.id} data-active={voice === item.id}>
         <button className="cl-voice-select" role="radio" aria-checked={voice === item.id} onClick={() => setVoice(item.id)} onKeyDown={event => {
           if (!['ArrowRight','ArrowLeft','ArrowUp','ArrowDown'].includes(event.key)) return; event.preventDefault();
           const next = (index + (['ArrowRight','ArrowDown'].includes(event.key) ? 1 : -1) + visibleVoices.length) % visibleVoices.length;
@@ -735,19 +817,19 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
       {session.speech.preview&&<div className="cl-preview-modes" role="group" aria-label="试听内容"><button aria-pressed={previewMode==='neutral'} onClick={()=>{voicePreview.stop();setPreviewMode('neutral');}}>音色样本</button><button aria-pressed={previewMode==='current'} disabled={session.revealed<=session.cursor} onClick={()=>{voicePreview.stop();setPreviewMode('current');}}>当前句</button></div>}
       {session.speech.available && <p className="cl-preview-notice" role="status">{voicePreview.notice || (previewMode==='neutral'&&session.speech.preview?'试听固定中性句，比较声音后再选择；所选音色和学习进度保持原样。':session.revealed > session.cursor ? '试听已出现的当前句，所选音色与学习进度保持原样。' : '开始讲解后，可以试听已出现的当前句。')}</p>}
       {!session.speech.available && <p>当前未配置云端语音，课程仍可逐步阅读。</p>}
-      <h3>VOICE SPEED <span>{speed}×</span></h3><input className="cl-speed-slider" type="range" min="0" max="5" step="1" aria-label="课堂语速" aria-valuetext={speed + '倍速'} value={[0.5,0.75,1,1.25,1.5,2].indexOf(speed)}
+      <h3>讲解速度 <span>{speed}×</span></h3><input className="cl-speed-slider" type="range" min="0" max="5" step="1" aria-label="课堂语速" aria-valuetext={speed + '倍速'} value={[0.5,0.75,1,1.25,1.5,2].indexOf(speed)}
         style={{'--cl-rate-percent': ([0.5,0.75,1,1.25,1.5,2].indexOf(speed) * 20) + '%'} as React.CSSProperties} onChange={event => setSpeed([0.5,0.75,1,1.25,1.5,2][Number(event.target.value)])}/>
       <div className="cl-speed-grid">{[0.5, 0.75, 1, 1.25, 1.5, 2].map(value => <button key={value} data-active={speed === value} onClick={() => setSpeed(value)}>{value}×</button>)}</div>
-      <h3>BOARD FONT</h3><div className="cl-font-grid"><button data-active={handwriting} onClick={() => setHandwriting(true)}><b className="cl-handwriting">Aa Bb</b><span>Handwriting</span></button><button data-active={!handwriting} onClick={() => setHandwriting(false)}><b>Aa Bb</b><span>Standard</span></button></div>
-      <h3>DISPLAY</h3><button className="cl-toggle" role="switch" aria-checked={dots} onClick={() => setDots(!dots)}><div><b>Background dots</b><small>白板背后的点阵背景</small></div><span data-checked={dots}/></button>
-      <h3>HELP</h3><button className="cl-toggle" onClick={openTour}><div><b>Replay the tour</b><small>重新了解课堂里的七个常用控件</small></div>↗</button>
+      <h3>白板字体</h3><div className="cl-font-grid"><button data-active={handwriting} onClick={() => setHandwriting(true)}><b className="cl-handwriting">Aa Bb</b><span>手写体</span></button><button data-active={!handwriting} onClick={() => setHandwriting(false)}><b>Aa Bb</b><span>标准体</span></button></div>
+      <h3>显示</h3><button className="cl-toggle" role="switch" aria-checked={dots} onClick={() => setDots(!dots)}><div><b>背景点阵</b><small>白板背后的点阵背景</small></div><span data-checked={dots}/></button>
+      <h3>帮助</h3><button className="cl-toggle" onClick={openTour}><div><b>重新查看引导</b><small>重新了解课堂里的七个常用控件</small></div>↗</button>
       <CaptionUpgradeControl state={captions}/>
       <button className="cl-print" onClick={()=>void exportNotes('markdown')}>导出 Markdown 文字笔记</button>
       <button className="cl-print" disabled={printBusy||captions.busy} onClick={()=>void printNotes()}>{printBusy?'正在准备参考图…':'打印 / 保存 PDF 笔记'}</button>{printBusy&&<p role="status">参考图完整读取后会打开打印。关闭设置可取消等待。</p>}<p className="cl-settings-note">音色在下一句生效，倍速同步当前音频。暂停后会从当前句开头继续。</p>
     </section></div></WorkspaceDialog>}
     {tourOpen && <ClassroomToolTour onClose={finishTour} onStep={tourStep}/>}
     {exit && <WorkspaceDialog onClose={cancelExit} busy={busy} returnFocus={exitFocus.current}><div className="cl-modal-backdrop"><section className="cl-exit-dialog" role="dialog" aria-modal="true" aria-label="离开课堂确认"><h2>要暂时离开课堂吗？</h2><p>已读步骤与插问已保存。项目草稿也会在离开前保存；练习选择不会自动提交。</p>{unprotectedPractice&&!practiceProtected&&<p role="alert">本机暂不能保护完整练习草稿，请先下载副本后离开。</p>}{retentionUnsafe&&<p role="alert">原教学时间命令尚未完整保留，请返回“教学时间与复测间隔”下载副本，再离开。</p>}<footer><button onClick={cancelExit}>继续学习</button>{unprotectedPractice&&<button disabled={busy} onClick={()=>{try{practiceDraft.download();setPracticeProtected(true);}catch{setNotice('副本尚未生成，请继续保留当前页面。');}}}>下载练习副本</button>}<button disabled={busy||retentionUnsafe||unprotectedPractice&&!practiceProtected} onClick={() => { setBusy(true); void save({ projectDraft }).then(()=>{setBusy(false);navigationAllowed.current=true;const target=exitAction.current;exitAction.current=null;if(target)target();else onClose();}).catch(error => { setNotice(error.message); setBusy(false); setExit(false); }); }}>保存并离开</button></footer></section></div></WorkspaceDialog>}
-    {award && <div className="cl-modal-backdrop"><section className="cl-award" role="dialog" aria-modal="true" aria-label="课堂学习里程碑"><span>✧</span><small>YOU FINISHED A LESSON</small><h2>{lesson.title}</h2><p>已走完这段概念路线。接下来用新的情境检查理解，看看哪些地方还需要回顾。</p><button autoFocus onClick={() => { setAward(false); setTab('practice'); }}>去检查理解 →</button><button onClick={() => setAward(false)}>稍后再做</button></section></div>}
+    {award && <div className="cl-modal-backdrop"><section className="cl-award" role="dialog" aria-modal="true" aria-label="课堂学习里程碑"><span>✧</span><small>本课讲解已完成</small><h2>{lesson.title}</h2><p>已走完这段概念路线。接下来用新的情境检查理解，看看哪些地方还需要回顾。</p><button autoFocus onClick={() => { setAward(false); setTab('practice'); }}>去检查理解 →</button><button onClick={() => setAward(false)}>稍后再做</button></section></div>}
     <article className="cl-print-notes"><h1>{lesson.title}</h1><p>{lesson.objective}</p>{lesson.steps.slice(0, session.revealed).map(step => <section key={step.id}><BoardStep step={step} sentence={0} full print/>{visuals.rows.filter(row=>row.selected&&row.stepId===step.id).map(row=><VisualImage key={row.id} row={row}/>)}</section>)}
       <h2>课堂插问</h2>{session.messages.map(message => <section key={message.id}><p><b>{message.role === 'user' ? '我：' : '老师：'}</b>{message.content}</p>{message.board && <ReplyBoard message={message} print/>}</section>)}<h2>项目草稿</h2><p>{projectDraft}</p></article>
   </main>;

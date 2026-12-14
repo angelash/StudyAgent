@@ -21,6 +21,118 @@ async function open(page: Page) {
 }
 const userTurns = (page: Page) => page.locator('.cl-chat-turn[data-role=user]');
 
+async function serverRecognition(page: Page, enabled: boolean) {
+  await page.route('**/api/ai/speech/transcriptions/status', route => route.fulfill({
+    json: { data: { enabled, maxBytes: 2 * 1024 * 1024, maxSeconds: 60 }, error: null },
+  }));
+}
+
+test('voice: denied microphone keeps the draft, restores keyboard focus and resumes the very same narration sentence', async ({ page }) => {
+  test.setTimeout(90000);
+  await serverRecognition(page, true);
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('private permission message', 'NotAllowedError'); };
+    const NativeAudio = window.Audio;
+    (window as any).__audio = [];
+    window.Audio = class extends NativeAudio { constructor(src?: string) { super(src); (window as any).__audio.push(this); } };
+  });
+  // Use real playback of a silent synthetic WAV so a cosmetic button change cannot stand in for pausing audio.
+  const wav = Buffer.alloc(44 + 16000 * 2 * 10);
+  wav.write('RIFF'); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(wav.length - 44, 40);
+  await page.route(/\/api\/learning\/classroom\/sessions(?:\/[^/?]+)?$/, async route => {
+    const response = await route.fetch(), body = await response.json();
+    if (body.data?.lesson) body.data.speech = { available: true, provider: 'minimax', defaultVoice: 'test', voices: [{ id: 'test', label: '测试音色' }] };
+    await route.fulfill({ response, json: body });
+  });
+  await page.route('**/api/learning/classroom/sessions/*/narration/*', route => route.fulfill({ contentType: 'audio/wav', body: wav }));
+  const requests: string[] = [];
+  page.on('request', request => { if (request.method() === 'POST' && /\/(transcriptions|turns)$/.test(request.url())) requests.push(request.url()); });
+  await open(page);
+  const input = page.getByLabel('向课堂老师提问'), mic = page.getByRole('button', { name: '语音提问', exact: true });
+  const resume = page.getByRole('button', { name: '继续讲解', exact: true }), draft = '还没写完的课堂问题';
+  const audioPlaying = () => page.evaluate(() => (window as any).__audio.some((audio: HTMLAudioElement) => !audio.paused && audio.currentTime > 0));
+  await expect.poll(audioPlaying).toBe(true);
+  await input.fill(draft);
+  await expect.poll(audioPlaying).toBe(false);
+  await resume.press('Space');
+  await expect.poll(audioPlaying).toBe(true);
+  const sentence = await page.locator('.cl-subtitle').innerText();
+  await expect(mic).toHaveAccessibleDescription(/自动发送/);
+  await mic.press('Enter');
+  await expect(page.locator('.cl-room-notice')).toContainText('没有获得麦克风权限');
+  await expect(page.locator('.cl-room-notice')).not.toContainText('private permission');
+  await expect(input).toBeFocused(); await expect(input).toHaveValue(draft);
+  await expect.poll(audioPlaying).toBe(false);
+  await resume.press('Space');
+  await expect.poll(audioPlaying).toBe(true);
+  await expect(page.locator('.cl-subtitle')).toHaveText(sentence);
+  await expect(page.locator('.cl-session-navigation')).toContainText('2 / 8');
+  await page.keyboard.press('Escape');
+  await expect.poll(audioPlaying).toBe(false);
+  expect(requests).toEqual([]);
+  await input.fill('怎么核对这些条件？');
+  await input.press('Enter');
+  await expect(input).toHaveValue('怎么核对这些条件？\n');
+  await input.press('Control+Enter');
+  await expect(userTurns(page)).toHaveCount(1);
+  await expect(userTurns(page)).toContainText('怎么核对这些条件？');
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatch(/\/turns$/);
+});
+
+test('voice: Escape during microphone permission discards the late grant and stops the track', async ({ page }) => {
+  await serverRecognition(page, true);
+  await page.addInitScript(() => {
+    const host = window as any;
+    navigator.mediaDevices.getUserMedia = () => new Promise(resolve => {
+      host.__grant = () => resolve({ getTracks: () => [{ stop() { host.__stopped = true; } }] } as unknown as MediaStream);
+    });
+  });
+  const uploads: string[] = [];
+  page.on('request', request => { if (request.method() === 'POST' && /\/(transcriptions|turns)$/.test(request.url())) uploads.push(request.url()); });
+  await open(page);
+  await page.getByRole('button', { name: '语音提问', exact: true }).press('Enter');
+  await expect(page.locator('.cl-room-notice')).toContainText('正在等待麦克风权限');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.cl-room-notice')).toContainText('语音提问已取消');
+  await page.evaluate(() => (window as any).__grant());
+  await expect.poll(() => page.evaluate(() => (window as any).__stopped)).toBe(true);
+  await expect(page.getByRole('button', { name: '语音提问', exact: true })).toBeVisible();
+  await expect(userTurns(page)).toHaveCount(0); expect(uploads).toEqual([]);
+});
+
+test('voice: browser refusal and a late result after resuming never send a question', async ({ page }) => {
+  await serverRecognition(page, false);
+  await page.addInitScript(() => {
+    const host = window as any;
+    class Recognition {
+      onresult: any; onerror: any; onend: any;
+      start() {
+        if (!host.__denied) { host.__denied = true; this.onerror?.({ error: 'not-allowed' }); this.onend?.(); return; }
+        host.__late = () => this.onresult?.({ results: [[{ transcript: '已经取消的提问' }]] });
+      }
+      abort() { this.onend?.(); host.__late?.(); }
+    }
+    host.SpeechRecognition = host.webkitSpeechRecognition = Recognition;
+  });
+  const turns: string[] = [];
+  page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/turns')) turns.push(request.url()); });
+  await open(page);
+  const mic = page.getByRole('button', { name: '语音提问', exact: true });
+  await mic.press('Enter');
+  await expect(page.getByLabel('向课堂老师提问')).toBeFocused();
+  await expect(page.locator('.cl-room-notice')).toContainText('没有获得麦克风权限');
+  await mic.press('Space');
+  await expect(page.getByText('正在听你提问，讲解已暂停。')).toBeVisible();
+  await page.getByRole('button', { name: '继续讲解', exact: true }).press('Enter');
+  await expect(page.getByRole('button', { name: '暂停讲解', exact: true })).toBeVisible();
+  await page.evaluate(() => (window as any).__late());
+  await expect(page.getByLabel('向课堂老师提问')).toHaveValue('');
+  await expect(userTurns(page)).toHaveCount(0); expect(turns).toEqual([]);
+});
+
 test('voice: with server recognition off, browser recognition stops narration and sends the spoken question without another click', async ({ page }) => {
   test.setTimeout(90000); const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   // A stand-in for the browser recogniser: it answers with one transcript shortly after start().

@@ -1,3 +1,9 @@
+.ws-filter-toggle{display:none}
+@media(max-width:600px){
+  .ws-filters-compact{display:none}
+  .ws-filter-toggle{display:block;font:inherit;font-size:14px;color:#315675;min-height:44px;border:0;background:none;padding:6px 0;margin:0 0 10px}
+  .ws-filter-toggle:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+}
 .ws-library-options{display:flex;flex-wrap:wrap;gap:12px 18px;padding:0 0 16px;border-bottom:1px solid var(--ws-line)}
 .ws-library-options label{display:grid;gap:5px;flex:1;min-width:120px;font-size:11px;color:#8590a1}
 .ws-library-options select{width:100%;min-height:36px;border:1px solid #e7ebf1;border-radius:8px;background:#fff;padding:5px 8px;color:#46546b;font:inherit;font-size:12px}

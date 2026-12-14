@@ -1,7 +1,8 @@
 'use client';
 import * as React from 'react';
 import type { AssistantContextView, AssistantHistoryMessage, AssistantHistoryPage, AssistantLocation, AssistantTurnCommand, AssistantTurnList, AssistantTurnView } from '@study-agent/contracts';
-import { apiRequest,ApiRequestError } from './api';
+import { ApiRequestError } from './api';
+import { taskErrorText, taskRequest } from './model-task-feedback';
 
 type Draft={version:1;ownerId:string;scope:string;sessionId:string;input:string;pending:AssistantTurnCommand|null;lastTurnId:string|null};
 const active=(turn:AssistantTurnView|null)=>!!turn&&['queued','running','validating','cancelling'].includes(turn.status);
@@ -41,7 +42,7 @@ export function useAssistantConversation({open,ownerId,scope,context,readOnly=fa
     try{localStorage.setItem(draftKey.current,JSON.stringify(next));}catch{setStorageNotice('本机未能暂存提问。当前文字仍在，可下载副本；刷新后会读取服务端已保存的任务。');}
   },[]);
   function controller(){const c=new AbortController();controllers.current.add(c);return c;}
-  async function call<T>(path:string,options:RequestInit={}){const c=controller();try{return await apiRequest<T>(path,{...options,signal:c.signal});}finally{controllers.current.delete(c);}}
+  async function call<T>(path:string,options:RequestInit={}){const c=controller();try{return await taskRequest<T>(path,{...options,signal:c.signal});}finally{controllers.current.delete(c);}}
   function stopRequests(){for(const c of controllers.current)c.abort();controllers.current.clear();}
   function accept(next:AssistantTurnView,save=true,select=true){
     if(select)setTurn(old=>old?.id===next.id&&old.revision===next.revision&&old.task?.version===next.task?.version&&old.status===next.status?old:next);
@@ -103,7 +104,7 @@ export function useAssistantConversation({open,ownerId,scope,context,readOnly=fa
         let latest=list.turns.find(t=>t.id===target);
         if(!latest&&target)try{latest=await call<AssistantTurnView>('/ai/assistant/sessions/'+id+'/turns/'+target);}catch(e){if(!(e instanceof ApiRequestError&&e.status===404))throw e;}
         if(epoch.current!==revision)return;latest??=list.turns.find(active)??list.turns[0];if(latest){accept(latest,!historical);await recoverPublished(latest);}}
-    }catch(e){if(epoch.current===revision&&(e as Error).name!=='AbortError')setError((e as Error).message);}finally{if(epoch.current===revision)setLoading(false);}})();
+    }catch(e){if(epoch.current===revision&&(e as Error).name!=='AbortError')setError(taskErrorText(e));}finally{if(epoch.current===revision)setLoading(false);}})();
     return()=>{epoch.current++;stopRequests();};
   },[open,ownerId,scope,historical,historyTarget,selectionRevision,readOnly,frozenLectureSessionId,deferSession]); // Clearing a search highlight does not reopen or resend a conversation.
   const pollingTurn=active(turn)?turn:turns?.turns.find(active)??null;
@@ -112,9 +113,17 @@ export function useAssistantConversation({open,ownerId,scope,context,readOnly=fa
     let alive=true,timer:ReturnType<typeof setTimeout>|undefined;
     const revision=epoch.current,id=pollingTurn.id;
     async function poll(){try{const next=await call<AssistantTurnView>('/ai/assistant/sessions/'+viewSessionId+'/turns/'+id);
-      if(!alive||revision!==epoch.current)return;accept(next,!historical,id===turn?.id);if(next.status==='completed'){if(activeQuery.current)await page(viewSessionId,null,activeQuery.current,true);else await refresh();}
+      if(!alive||revision!==epoch.current)return;accept(next,!historical,id===turn?.id);
+      if(next.status==='completed'){
+        // Accepting the completed turn retires the polling effect before a failed message read resolves.
+        try { if(activeQuery.current)await page(viewSessionId,null,activeQuery.current,true);else await refresh(); }
+        catch(error) {
+          if (revision===epoch.current && (error as Error).name!=='AbortError')
+            setError('回答已保存，暂时没能读到内容。请读取最新状态，无需重新提问。');
+        }
+      }
       if(active(next))timer=setTimeout(()=>void poll(),1500);
-    }catch(e){if(alive&&revision===epoch.current&&(e as Error).name!=='AbortError'){setError((e as Error).message);setSuspended(true);}}}
+    }catch(e){if(alive&&revision===epoch.current&&(e as Error).name!=='AbortError'){setError(taskErrorText(e));setSuspended(true);}}}
     timer=setTimeout(()=>void poll(),750);return()=>{alive=false;if(timer)clearTimeout(timer);};
   },[open,matches,suspended,pollingTurn?.id,pollingTurn?.status,turn?.id,viewSessionId,historical,readOnly]);
   function change(value:string){setInputState(value);write({input:value});}
@@ -128,7 +137,7 @@ export function useAssistantConversation({open,ownerId,scope,context,readOnly=fa
       const result=await call<AssistantTurnView>('/ai/assistant/sessions/'+sessionId+'/turns',{method:'POST',body:JSON.stringify(command)});if(revision!==epoch.current)return;
       accept(result);if(result.status==='completed')await refresh();
     }catch(e){if(revision===epoch.current&&(e as Error).name!=='AbortError'){
-      setError((e as Error).message);
+      setError(taskErrorText(e));
       if(e instanceof ApiRequestError&&[400,403,409,429,503].includes(e.status)&&draft.current?.pending){
         try{const command=draft.current.pending,list=await call<AssistantTurnList>('/ai/assistant/sessions/'+sessionId+'/turns?requestKey='+encodeURIComponent(command.requestKey));if(revision!==epoch.current)return;
           if(list.turns[0]){accept(list.turns[0]);if(list.turns[0].status==='completed')await refresh();setNotice('已读取服务器保存的原提问；本机文字保留供核对。');}
@@ -140,23 +149,44 @@ export function useAssistantConversation({open,ownerId,scope,context,readOnly=fa
   async function control(action:'cancel'|'retry'){
     if(!turn||busy||readOnly&&action==='retry')return;const revision=epoch.current,id=turn.id;setBusy(true);setError('');setNotice('');
     try{const latest=await call<AssistantTurnView>('/ai/assistant/sessions/'+viewSessionId+'/turns/'+id);if(revision!==epoch.current)return;
+      if (!latest.task && latest.status!=='completed') throw Error('任务信息暂时不可用，请读取最新状态。');
       const next=latest.status==='completed'?latest:await call<AssistantTurnView>('/ai/assistant/sessions/'+viewSessionId+'/turns/'+id+'/'+action,{method:'POST',body:JSON.stringify({generation:latest.task!.generation,version:latest.task!.version})});
       if(revision!==epoch.current)return;accept(next,!historical);setSuspended(false);if(next.status==='completed')await refresh();
-    }catch(e){if(revision===epoch.current){setError((e as Error).message);try{const latest=await call<AssistantTurnView>('/ai/assistant/sessions/'+viewSessionId+'/turns/'+id);if(revision===epoch.current)accept(latest,!historical);}catch{}}}
+    }catch(e){if(revision===epoch.current){setError(taskErrorText(e));try{const latest=await call<AssistantTurnView>('/ai/assistant/sessions/'+viewSessionId+'/turns/'+id);if(revision===epoch.current)accept(latest,!historical);}catch{}}}
     finally{if(revision===epoch.current)setBusy(false);}
   }
   function stopWaiting(){stopRequests();setSuspended(true);setBusy(false);setNotice('已停止本次等待，服务端任务可能仍在处理；可读取最新状态或明确取消。');}
-  async function resume(){const revision=epoch.current;setError('');setSuspended(false);try{const list=await refresh();if(list&&revision===epoch.current){let current=list.turns.find(t=>t.id===turn?.id);if(!current&&turn)current=await call<AssistantTurnView>('/ai/assistant/sessions/'+viewSessionId+'/turns/'+turn.id);if(revision!==epoch.current)return;current??=list.turns.find(active)??list.turns[0];if(current)accept(current,!historical);}}catch(e){if(revision===epoch.current)setError((e as Error).message);}}
-  async function older(){if(!viewSessionId||!cursor)return;const revision=epoch.current;setBusy(true);try{await page(viewSessionId,cursor,activeQuery.current);}catch(e){if(revision===epoch.current)setError((e as Error).message);}finally{if(revision===epoch.current)setBusy(false);}}
-  async function searchMessages(query:string){const revision=epoch.current;setBusy(true);setError('');try{activeQuery.current=query;await page(viewSessionId,null,query,true);}catch(e){if(revision===epoch.current)setError((e as Error).message);}finally{if(revision===epoch.current)setBusy(false);}}
-  async function resetMessages(){const revision=epoch.current;activeQuery.current='';setMessageAnchor(null);setError('');if(window.location.hash.startsWith('#assistant-message-'))window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search);try{await refresh(viewSessionId,true);}catch(e){if(revision===epoch.current)setError((e as Error).message);}}
-  async function moreTurns(){if(!turns?.hasMore||busy)return;const revision=epoch.current;setBusy(true);try{const next=await call<AssistantTurnList>('/ai/assistant/sessions/'+viewSessionId+'/turns?page='+String(turns.page+1));if(revision===epoch.current)setTurns(old=>old?{...next,turns:[...new Map([...old.turns,...next.turns].map(t=>[t.id,t])).values()]}:next);}catch(e){if(revision===epoch.current)setError((e as Error).message);}finally{if(revision===epoch.current)setBusy(false);}}
+  async function resume(){
+    if (busy || loading) return;
+    const revision=epoch.current;
+    setError('');setNotice('');setSuspended(false);
+    if (!viewSessionId || (!readOnly && !sessionId) || (!historical && draft.current?.pending)) {
+      // Reopen a failed session or probe an unacknowledged request by its original key. Do not submit a turn.
+      setSelectionRevision(value=>value+1);
+      return;
+    }
+    setBusy(true);
+    try {
+      const list=await refresh();
+      if(!list || revision!==epoch.current)return;
+      let current=list.turns.find(t=>t.id===turn?.id);
+      if(!current&&turn)current=await call<AssistantTurnView>('/ai/assistant/sessions/'+viewSessionId+'/turns/'+turn.id);
+      if(revision!==epoch.current)return;
+      current??=list.turns.find(active)??list.turns[0];
+      if(current)accept(current,!historical);
+    }catch(e){if(revision===epoch.current && (e as Error).name!=='AbortError')setError(taskErrorText(e));}
+    finally{if(revision===epoch.current)setBusy(false);}
+  }
+  async function older(){if(!viewSessionId||!cursor)return;const revision=epoch.current;setBusy(true);try{await page(viewSessionId,cursor,activeQuery.current);}catch(e){if(revision===epoch.current)setError(taskErrorText(e));}finally{if(revision===epoch.current)setBusy(false);}}
+  async function searchMessages(query:string){const revision=epoch.current;setBusy(true);setError('');try{activeQuery.current=query;await page(viewSessionId,null,query,true);}catch(e){if(revision===epoch.current)setError(taskErrorText(e));}finally{if(revision===epoch.current)setBusy(false);}}
+  async function resetMessages(){const revision=epoch.current;activeQuery.current='';setMessageAnchor(null);setError('');if(window.location.hash.startsWith('#assistant-message-'))window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search);try{await refresh(viewSessionId,true);}catch(e){if(revision===epoch.current)setError(taskErrorText(e));}}
+  async function moreTurns(){if(!turns?.hasMore||busy)return;const revision=epoch.current;setBusy(true);try{const next=await call<AssistantTurnList>('/ai/assistant/sessions/'+viewSessionId+'/turns?page='+String(turns.page+1));if(revision===epoch.current)setTurns(old=>old?{...next,turns:[...new Map([...old.turns,...next.turns].map(t=>[t.id,t])).values()]}:next);}catch(e){if(revision===epoch.current)setError(taskErrorText(e));}finally{if(revision===epoch.current)setBusy(false);}}
   async function locateMessage(id:string){
     if(!viewSessionId||!id||id.length>180)return;const revision=epoch.current;setBusy(true);setError('');
     try{const value=await call<AssistantHistoryPage>('/ai/assistant/sessions/'+viewSessionId+'/messages/page?pageSize=25&anchor='+encodeURIComponent(id));
       if(revision!==epoch.current)return;if(value.location.sessionId!==viewSessionId||!value.messages.some(message=>message.id===id))throw Error('原消息与当前会话不一致，请保留笔记后重新核对。');
       activeQuery.current='';setMessages(value.messages.sort(order));setCursor(value.nextCursor);setLocation(value.location);setMessageAnchor(id);
-    }catch(e){if(revision===epoch.current)setError((e as Error).message);}finally{if(revision===epoch.current)setBusy(false);}
+    }catch(e){if(revision===epoch.current)setError(taskErrorText(e));}finally{if(revision===epoch.current)setBusy(false);}
   }
   async function reviewReply(message: AssistantHistoryMessage, category: 'incorrect' | 'unsafe' | 'privacy') {
     if (!ownerId || !viewSessionId || loading || busy || !matches || message.sessionId !== viewSessionId ||

@@ -53,6 +53,7 @@ export type ClassroomSession = { id: string; ownerUserId: string; studentId: str
   createdAt: string; updatedAt: string };
 export type ClassroomSessionView = ClassroomSession & { speech: StudioSpeechCapabilities;
   navigationContext?: ActivityNavigationContext;
+  materialNotice?: string;
   projectHref?: string;
   contentStatus?: 'current' | 'archived' | 'unavailable' };
 export type ClassroomCatalog = { course: ClassroomCourse; progress: Array<{ lessonId: string; sessionId: string;

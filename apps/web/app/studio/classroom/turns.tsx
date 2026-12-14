@@ -94,7 +94,7 @@ function DraftReply({ text }: { text: string }) {
 export function ClassroomTurnStatus({ state, onReturn, onEdit }: { state: ReturnType<typeof useClassroomTurns>; onReturn: (turn: ClassroomTurnView) => void;
   onEdit: (command: ClassroomTurnCommand) => void }) {
   const { turn, uncertain, working } = state;
-  const labels = { queued: '老师准备回答', running: '老师正在思考', completed: '回答已保存', failed: '这次回答未完成', cancelled: '这次插问已取消', cancelling: '正在停止这次回答' };
+  const labels = { queued: '提问已排队，等待老师回答', running: '老师正在思考', completed: '回答已保存', failed: '这次回答未完成', cancelled: '这次插问已取消', cancelling: '正在停止这次回答' };
   return <div className="cl-turn-status" aria-live="polite">
     {uncertain && <section><b>找回刚才的提问</b><p>{uncertain.message}</p><small>网络回执可能丢失，找回时会沿用同一次提问。</small><div>
       <button type="button" disabled={working} onClick={() => void state.send(uncertain)}>找回这次提问</button>
@@ -103,9 +103,10 @@ export function ClassroomTurnStatus({ state, onReturn, onEdit }: { state: Return
       <b>{turn.status === 'running' && turn.stage ? '老师正在' + classroomTurnStageLabels[turn.stage] : labels[turn.status]}</b>
       <p>{turn.message}</p><small>{turn.modelName} · {turn.position.stepTitle} · 第 {turn.position.sentenceCursor + 1} 句</small>
       {turn.status === 'running' && turn.draft && <DraftReply text={turn.draft}/>}
+      {turn.status === 'failed' && <small>问题和原句位置已保留。可重试这次提问，或回到原句继续学习。</small>}
       <div>{state.active && turn.status !== 'cancelling' && <button type="button" disabled={working} onClick={() => void state.control('cancel')}>取消这次回答</button>}
         {['failed', 'cancelled'].includes(turn.status) && <button type="button" disabled={working || state.active} onClick={() => void state.control('retry')}>重试这次提问</button>}
-        {turn.status === 'completed' && <button type="button" disabled={working} onClick={() => onReturn(turn)}>回到原句继续</button>}</div>
+        {['completed','failed','cancelled'].includes(turn.status) && <button type="button" disabled={working} onClick={() => onReturn(turn)}>回到原句继续</button>}</div>
       {turn.status === 'completed' && <p className="cl-turn-resume">“{turn.position.sentenceText}”</p>}
       {state.active && <small>可以离开或刷新页面，回来后会继续显示这次回答。</small>}</section>}
   </div>;

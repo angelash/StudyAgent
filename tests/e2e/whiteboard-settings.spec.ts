@@ -61,7 +61,7 @@ test('original settings: half speed restores, double speed records real WAV and 
 for(const width of [390,1280])test('original settings: real seven-tool tour preserves position and focus at '+width,async({page})=>{
   await page.setViewportSize({width,height:800});const f=await fixture(page),unit=await f.current.getAttribute('data-unit-id'),writes:string[]=[];page.on('request',request=>{if(request.method()==='POST')writes.push(request.url());});
   await f.player.getByRole('button',{name:'白板设置',exact:true}).click();const settings=page.getByRole('dialog',{name:'白板设置',exact:true});
-  await expect(settings.getByRole('button',{name:/Replay the tour/})).toBeVisible();await settings.getByRole('button',{name:/Replay the tour/}).click();await expect(settings).toHaveCount(0);
+  await expect(settings.getByRole('button',{name:/重新查看引导/})).toBeVisible();await settings.getByRole('button',{name:/重新查看引导/}).click();await expect(settings).toHaveCount(0);
   const tour=page.getByRole('dialog',{name:'白板工具导览',exact:true});await tour.getByRole('button',{name:'开始导览',exact:true}).click();
   for(const[index,anchor]of ['connection','zoom','settings','sound','playback','history','notes'].entries()){
     const target=tour.locator('.cl-tour-target');await expect(target).toHaveAttribute('data-anchor',anchor);await expect(tour.locator('.cl-tour-unavailable')).toHaveCount(0);

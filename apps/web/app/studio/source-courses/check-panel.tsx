@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type { SourceCourseView,SourceCourseCheckView,SourceCourseCheckAuthoring,SourceCourseCheckContent } from '@study-agent/contracts';
 import { OBJECTIVE_ESTIMATE_MIN_ANSWERS, sourceCheckBudget } from '@study-agent/contracts';
 import { ApiRequestError,apiRequest } from '../../../lib/api';
+import { modelTaskFailure } from '../../../lib/model-task-feedback';
 import { XiaojiuModelPicker,useXiaojiuModels } from '../../../components/xiaojiu-model-picker';
 import { WorkspaceDialog } from '../workspace-dialog';
 import { CourseLessonStatus } from '../course-activity';
@@ -99,8 +100,8 @@ export function SourceCourseCheckPanel({course,ownerId,query,onRefresh,purpose='
     {journey&&journey!=='not_configured'&&journey.archived.length>0&&<details><summary>保留的旧版核查（{journey.archived.length}）</summary>{journey.archived.map(session=><article key={session.sessionId}><h3>{session.title}</h3><p>{session.summary.answered}/{session.summary.total}题已作答 · 独立正确{session.summary.independentCorrect}题 · 需回看{session.summary.reviewQuestionIds.length}题</p><Link href={href(session.checkId,session.lessonId,session.sessionId)}>继续或复盘这份记录 →</Link></article>)}</details>}
     {course.permissions.manage&&<><p className="sc-check-author-notice">确认用于练习可保留未看答案的自测路径。“审阅答案并编辑”会记录当前版本的答案曝光。</p>{loading?<p role="status">正在读取题组候选…</p>:rows.length>0&&<details open={active||undefined}><summary>管理题组候选与版本（{rows.length}）</summary>{rows.map(view=><article className="sc-check-candidate" key={view.id}><header><div><small>{labels[view.status]} · {view.stage==='writing'?'出题':view.stage==='reviewing'?'复核':'已保存'}</small><h3>{view.title??copy.candidate}</h3><p>{view.modelName} · {view.targets.length}个目标{view.questionCount?' · '+view.questionCount+'题':''}</p></div><span>v{view.contentVersion??'—'}</span></header>{!view.courseCurrent&&<p>原课程版本已变化；保留这份历史，不发布到当前课程。</p>}{view.review&&<p>AI复核：{view.review.decision==='uncertain'?'仍有待核查问题':view.review.decision==='revised'?'提供过修订':'未报告问题'} · {view.review.issueCount}项 · {view.review.current?'针对当前稿':'针对旧稿'}</p>}
       {view.status==='ready'&&<Coverage targets={view.targets}/>}
-      {view.task?.errorCode&&<p>准备未完成。{view.task.errorCode==='source_check_question_repeated'?
-        '题干与随堂题或其他题组重复，请重新准备不同情境的题目。':view.task.errorCode}</p>}
+      {view.status==='failed'&&<p>准备未完成。{modelTaskFailure(view.task?.errorCode) ??
+        '请核对课程版本和所选目标，再使用原模型重试。'}</p>}
       <footer>
       {['queued','generating'].includes(view.status)&&<button disabled={blocked} onClick={()=>write('cancel',view,{expectedRevision:view.revision,generation:view.task!.generation,taskVersion:view.task!.version})}>取消这次准备</button>}
       {['failed','cancelled'].includes(view.status)&&view.courseCurrent&&<button disabled={blocked} onClick={()=>write('retry',view,{expectedRevision:view.revision,generation:view.task!.generation,taskVersion:view.task!.version})}>使用原模型重试</button>}

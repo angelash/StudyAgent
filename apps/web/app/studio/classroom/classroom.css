@@ -57,3 +57,11 @@
 /* 232 §5 step two: the guarded reply draft while it is written. */
 .cl-turn-draft{margin:6px 0 2px;padding:8px 10px;border-left:3px solid #c9d6e8;background:#f7f9fc;border-radius:0 8px 8px 0}
 .cl-turn-draft p{margin:0 0 4px;font-size:13px;line-height:1.7;color:#2c3a4f}
+.cl-current-title{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:700px){
+  .cl-board-area .cl-titlebar{max-width:calc(100vw - 200px);gap:6px}
+  .cl-titlebar>button:first-child{flex:none}
+  .cl-board-area .cl-titlebar .cl-title{min-width:0;font-size:12px;padding:7px 10px}
+  .cl-titlebar .cl-signal{flex:none}
+}
+@media(max-width:370px){.cl-titlebar .cl-title .cl-signal{display:none}}
