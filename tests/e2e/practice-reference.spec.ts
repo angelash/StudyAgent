@@ -14,7 +14,7 @@ async function open(page: Page, width: number) {
   await page.goto('/parent/login'); await page.getByLabel('登录账号').fill(principal); await page.getByLabel('密码').fill(credential);
   await page.getByRole('button', { name: '登录，查看学习记录 →' }).click(); await expect(page).toHaveURL(/\/studio(?:\?|$)/);
   await page.goto('/studio/classroom?lesson=soc-1-1-1&tab=practice');
-  await expect(page.getByRole('button', { name: 'Check →' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '提交答案 →' })).toBeVisible();
 }
 async function inside(page: Page) {
   const boxes = await page.locator('.cl-practice-top, .cl-practice-card, .cl-practice-options label, .cl-practice-actions button:visible').evaluateAll(nodes => nodes.map(node => {
@@ -31,7 +31,7 @@ test('reference practice: explicit frozen media, three-column answer, readable f
   expect(fonts).toContain('Satoshi-Medium'); expect(fonts).toContain('MiSans');
   await expect(page.locator('.cl-practice-options label').first().locator('svg')).toHaveCSS('fill', 'rgb(195, 71, 71)');
   await expect(page.locator('.cl-practice-prompt .cl-lesson-image img')).toHaveAttribute('src', '/classroom/venn-d8b3f1.webp');
-  await page.locator('.cl-practice-options input').first().check(); await page.getByRole('button', { name: 'Check →' }).click();
+  await page.locator('.cl-practice-options input').first().check(); await page.getByRole('button', { name: '提交答案 →' }).click();
   await expect(page.locator('.cl-answer-feedback')).toContainText('这次区分正确');
   const prompt = await page.locator('.cl-practice-prompt').boundingBox(), options = await page.locator('.cl-practice-options').boundingBox(), verdict = await page.locator('.cl-practice-support').boundingBox();
   expect(prompt!.x + prompt!.width).toBeLessThan(options!.x); expect(options!.x + options!.width).toBeLessThan(verdict!.x);
@@ -50,12 +50,12 @@ for (const width of [390, 768, 1280, 1440]) test(`reference practice: multiple c
   await expect(page.locator('.cl-practice-prompt .cl-lesson-image')).toHaveCount(0);
   await expect(page.locator('.cl-practice-options input[type=checkbox]')).toHaveCount(5);
   const input = page.locator('.cl-practice-options input').first(), frameBefore = await page.locator('.cl-practice-card').boundingBox(); await input.check();
-  await expect(page.getByRole('button', { name: 'Check →' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '提交答案 →' })).toBeEnabled();
   expect((await page.locator('.cl-practice-card').boundingBox())!.y).toBe(frameBefore!.y);
   const cards = page.locator('.cl-practice-options label');
   if (width > 720) { const first = await cards.first().boundingBox(), last = await cards.last().boundingBox(); expect(last!.width).toBeGreaterThan(first!.width * 1.9); }
   await inside(page); await page.screenshot({ path: evidence + '/multiple-selected-' + width + '.png', fullPage: true });
-  const trigger = page.getByRole('button', { name: '☏ Assistant', exact: true }); await trigger.click();
+  const trigger = page.getByRole('button', { name: '练习助教', exact: true }); await trigger.click();
   const field = page.getByRole('textbox', { name: '向课堂老师提问' }); await field.fill('请保留这段完整的未发送文字，并帮我区分观察和推断。');
   expect((await field.boundingBox())!.height).toBeGreaterThanOrEqual(70);
   if (width <= 1000) {

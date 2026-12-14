@@ -61,7 +61,29 @@ test('parent selection, navigation, refresh, history and invalid profile recover
   await expect(page).toHaveURL(new RegExp(`studentId=${profiles[1].id}.*subject=chinese|subject=chinese.*studentId=${profiles[1].id}`));
   await page.getByLabel('学习工作台导航', {exact:true}).getByRole('link', { name: '首页', exact: true }).click();
   await expect(page.locator('.workspace-home-context strong')).toHaveText('首页孩子2的语文');
-  await page.goto('/learn?student=unavailable-profile&subject=english');
+  // Resolve the real model catalog only after the overview has denied the profile.
+  // The 403 invalidates outstanding shared reads even when their HTTP response is 200.
+  let releaseCatalog!: () => void;
+  const held = new Promise<void>(resolve => { releaseCatalog = resolve; });
+  await page.route('**/api/ai/models', async route => {
+    if (route.request().method() === 'GET') await held;
+    await route.continue();
+  });
+  const catalog = page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/ai/models');
+  const denied = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return response.request().method() === 'GET' && url.pathname === '/api/learning/studio/overview' && url.searchParams.get('studentId') === 'unavailable-profile';
+  });
+  try {
+    await page.goto('/learn?student=unavailable-profile&subject=english', { waitUntil: 'domcontentloaded' });
+    expect((await denied).status()).toBe(403);
+    await expect(page.locator('.sa-error[role="alert"]')).toContainText('无法访问');
+  } finally { releaseCatalog(); }
+  const late = await catalog;
+  expect(late.status()).toBe(200);
+  await late.finished();
+  await page.unroute('**/api/ai/models');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(page.locator('.sa-error[role="alert"]')).toContainText('无法访问');
   await expect(page.locator('.workspace-home-next a')).toHaveCount(0);
   await page.getByRole('button', { name: '重新选择可用档案' }).click();
@@ -80,6 +102,19 @@ test('parent selection, navigation, refresh, history and invalid profile recover
   await expect(page).toHaveURL(/\/parent\/login$/);
   expect(await page.evaluate(() => sessionStorage.getItem('study_agent_learning_context_v1'))).toBeNull();
   expect(errors).toEqual([]);
+});
+
+test('a failed model catalog can be retried without suggesting a change of learner', async ({ page }) => {
+  await account(page, 1);
+  await page.route('**/api/ai/models', route => route.fulfill({ status: 503, json: { error: { message: '模型目录暂不可用。' } } }), { times: 1 });
+  await page.reload();
+  const retry = page.getByRole('button', { name: '重新读取模型目录', exact: true });
+  await expect(retry).toBeVisible();
+  await expect(page.locator('.workspace-home-context strong')).toHaveText('首页孩子1的数学');
+  await expect(page.locator('.sa-error[role="alert"]')).toHaveCount(0);
+  await retry.click();
+  await expect(page.getByRole('combobox', { name: '选择大模型', exact: true })).toBeEnabled();
+  await expect(page.locator('.workspace-home-context strong')).toHaveText('首页孩子1的数学');
 });
 
 test('a delayed old selection and a failed request cannot replace the current child', async ({ page }) => {

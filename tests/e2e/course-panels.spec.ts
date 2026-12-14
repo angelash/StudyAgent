@@ -44,9 +44,9 @@ test('course panels: a cross-unit practice returns to its original panel and reo
   const { read } = await enter(page), catalog = await read('/learning/classroom/catalog'), lesson = catalog.course.units[1].lectures[0].lessons[0];
   await page.getByRole('tab', { name: '练习', exact: true }).click();
   const entry = () => page.getByRole('tabpanel', { name: '练习', exact: true }).getByRole('button').filter({ hasText: lesson.title }).first();
-  await entry().click(); await expect(page.getByRole('button', { name: 'Check →', exact: true })).toBeVisible();
+  await entry().click(); await expect(page.getByRole('button', { name: '提交答案 →', exact: true })).toBeVisible();
   const original = new URL(page.url()).searchParams.get('session')!;
-  await page.locator('.cl-practice-options input').first().check(); await page.getByRole('button', { name: 'Check →', exact: true }).click();
+  await page.locator('.cl-practice-options input').first().check(); await page.getByRole('button', { name: '提交答案 →', exact: true }).click();
   await expect(page.locator('.cl-answer-feedback')).toBeVisible();
   const saved = await read('/learning/classroom/sessions/' + original); expect(saved.answers).toHaveLength(1);
   await page.getByRole('button', { name: '关闭独立练习', exact: true }).click(); await page.getByRole('button', { name: '保存并离开', exact: true }).click();
@@ -71,7 +71,7 @@ test('course panels: the actual cross-unit check keeps its unit, original sessio
   const { read } = await enter(page), catalog = await read('/learning/classroom/catalog'), unit = catalog.course.units[3];
   await page.getByRole('tab', { name: '验证', exact: true }).click();
   const entry = () => page.getByRole('tabpanel', { name: '验证', exact: true }).getByRole('button').filter({ hasText: unit.title + '综合核查' });
-  await entry().click(); await expect(page.getByRole('button', { name: 'Check →', exact: true })).toBeVisible();
+  await entry().click(); await expect(page.getByRole('button', { name: '提交答案 →', exact: true })).toBeVisible();
   const original = new URL(page.url()).searchParams.get('session')!, row = await read('/learning/classroom/sessions/' + original);
   expect(row.lessonId).toBe('unit-exam:' + unit.id); expect(row.answers).toHaveLength(0);
   await page.getByRole('button', { name: '关闭独立练习', exact: true }).click(); await page.getByRole('button', { name: '保存并离开', exact: true }).click();

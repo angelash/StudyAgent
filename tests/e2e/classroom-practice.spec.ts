@@ -26,7 +26,7 @@ test('practice records dont-know, skip, sequential help and replay after a lost 
   async function read() { const result = await fetch(api + '/learning/classroom/sessions/' + sessionId, { headers }); expect(result.status).toBe(200); return (await result.json()).data; }
   const initial = await read(); expect(initial.hintReceipts).toEqual([]); expect(initial).not.toHaveProperty('hintKeys');
   await page.getByRole('button', { name: '这题我不会', exact: true }).click(); await expect(page.locator('.cl-answer-feedback')).toContainText('已记录不会');
-  await page.getByRole('button', { name: '第2题', exact: true }).click(); await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  await page.getByRole('button', { name: '第2题', exact: true }).click(); await page.getByRole('button', { name: '跳过', exact: true }).click();
   await page.getByRole('button', { name: '第3题', exact: true }).click(); await expect(page.locator('.cl-practice-data table')).toBeVisible();
   let lost = false; const levels: number[] = [];
   await page.route('**/api/learning/classroom/sessions/*/hints', async route => {
@@ -45,7 +45,7 @@ test('practice records dont-know, skip, sequential help and replay after a lost 
   await page.reload(); await expect(page.locator('.cl-hint')).toHaveCount(2); expect((await read()).hintReceipts).toHaveLength(2);
   await capture(page, 'sequential-hints');
   const current = await read(), question = current.lesson.questions[2];
-  await page.locator('.cl-practice-options label').nth(classroomAnswerKey(question.id).answer).click(); await page.getByRole('button', {name:'Check →',exact:true}).click();
+  await page.locator('.cl-practice-options label').nth(classroomAnswerKey(question.id).answer).click(); await page.getByRole('button', {name:'提交答案 →',exact:true}).click();
   const review = page.getByRole('region',{name:'课堂练习复盘'}); await expect(review).toBeVisible();
   for (const [label,value] of [['已记录','3/3'],['独立答对','0'],['答错','0'],['跳过','1'],['不会','1'],['使用帮助','1']])
     await expect(review.locator('.cl-review-counts>div').filter({ has: page.getByText(label,{exact:true}) }).locator('dd')).toHaveText(value);

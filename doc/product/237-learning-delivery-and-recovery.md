@@ -27,6 +27,14 @@
 
 管理员可读取 `GET /api/ai/model-usage` 核对本进程的平台文字调用统计，重启后从零开始。submitted 为进入服务的调用数，upstream 为实际转发次数，corrected 为发起结构校正的次数，http 和 failures 为响应码及失败分类。排队时间与重领记录看任务监测。校验失败只允许一次结构校正，与首次调用共用超时预算。拒绝、限流、超时和接收结果不明时不自动重复提交小九请求。
 
+## 复验入口
+
+- [估计级试点与曝光排查](238-rounding-and-independent-evidence.md)列出数轴、取近似数、独立首答和旧记录的边界。
+- [生成与外发路径](../maintenance/2026-12-15-teaching-output-paths.md)列出各类调用的权限、检查和未覆盖风险。
+- [双库性能记录](../maintenance/2026-12-15-learning-performance.md)保留同种子对照、首轮回退和重新测量结果。
+- 用 `node --test scripts/operations/check-ci-status.test.cjs scripts/operations/check-service-ownership.test.cjs` 检查发布条件和进程归属判定。运行 `npm run release:check-ci -- <提交哈希>` 时，脚本会对照本地 HEAD、远端 main 和 GitHub 上该提交最新的 Verify 工作流。六项检查必须来自同一次工作流，其他 Actions 检查也须成功。退出码 1 表示已知未成功，2 表示条件不全、版本不一致或无法核实。只有 0 可以进入下一项发布检查。
+- 故障演练在隔离数据目录中运行 `backup.integration`、`restore-context`、`sqlite-restore-resume.integration` 和 `source-material-backup.integration`。复核复制中断、事务提交前后、回执中断和材料恢复。保留首次失败及后续结果，生产路由切换和真实数据对账另需发布窗口。
+
 ## 交付与回退清单
 
 | 顺序 | 风险 | 验收目标 |

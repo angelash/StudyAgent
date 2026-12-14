@@ -25,7 +25,7 @@ test('adult source selection, blueprint editing, lost confirmation, classroom pr
  await page.reload();for(const width of [1440,768,390]){await page.setViewportSize({width,height:960});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);await capture(page,'course-'+width);}
  await page.getByRole('link',{name:'开始讲解 →',exact:true}).first().click();await expect(page.locator('.cl-room')).toBeVisible();await page.getByRole('button',{name:'对话与练习',exact:true}).click();await expect(page.locator('.cl-source-notice')).toContainText('不进入正式能力测量');await page.locator('.cl-source-references summary').click();await expect(page.locator('.cl-source-references')).toContainText(text.slice(0,40));
  await page.getByRole('button',{name:'离开课堂',exact:true}).click();await page.getByRole('button',{name:'保存并离开',exact:true}).click();await expect(page).toHaveURL(new RegExp('course='+courseId));
- await page.getByRole('link',{name:'进入课堂练习',exact:true}).first().click();await expect(page.locator('.cl-practice-options label')).toHaveCount(4);await page.getByRole('button',{name:'先给我一个提示',exact:true}).click();await expect(page.locator('.cl-hint')).toHaveCount(1);await page.locator('.cl-practice-options label').first().click();await page.getByRole('button',{name:'Check →',exact:true}).click();await expect(page.locator('.cl-answer-feedback')).toContainText('使用过提示');await page.reload();await page.getByRole('button',{name:'第1题',exact:true}).click();await expect(page.locator('.cl-answer-feedback')).toBeVisible();
+ await page.getByRole('link',{name:'进入课堂练习',exact:true}).first().click();await expect(page.locator('.cl-practice-options label')).toHaveCount(4);await page.getByRole('button',{name:'先给我一个提示',exact:true}).click();await expect(page.locator('.cl-hint')).toHaveCount(1);await page.locator('.cl-practice-options label').first().click();await page.getByRole('button',{name:'提交答案 →',exact:true}).click();await expect(page.locator('.cl-answer-feedback')).toContainText('使用过提示');await page.reload();await page.getByRole('button',{name:'第1题',exact:true}).click();await expect(page.locator('.cl-answer-feedback')).toBeVisible();
  await page.getByRole('button',{name:'关闭独立练习',exact:true}).click();await page.getByRole('button',{name:'保存并离开',exact:true}).click();await page.locator('.sc-citations button').first().click();await expect(page.locator('.sc-source-reader pre')).toHaveText(text);
  await page.getByRole('link',{name:'‹ 返回我的课程',exact:true}).click();await expect(page.getByRole('link',{name:'打开课程：审阅后保留的课程',exact:true})).toBeVisible();await page.getByLabel('内容来源').selectOption('material');await expect(page.locator('.ws-course-ticket')).toHaveCount(1);expect(errors).toEqual([]);
 });
@@ -34,7 +34,31 @@ test('in-flight cancellation and retry survive reload and never publish the canc
  await page.getByRole('button',{name:'重试已保存任务',exact:true}).click();await expect(page.getByRole('heading',{name:'先看一遍这条学习路线。'})).toBeVisible({timeout:30000});expect(new URL(page.url()).searchParams.get('course')).toBe(courseId);await expect(page.locator('.sc-lesson')).toHaveCount(2);
 });
 test('lost generation acknowledgment is replayed and stale blueprint edits preserve local input without overwriting another page',async({page})=>{
- test.setTimeout(90000);const actor=await login(page);await source(page);let lost=false;const keys:string[]=[];await page.route('**/api/learning/source-courses',async route=>{if(route.request().method()!=='POST'){await route.continue();return;}keys.push(route.request().postDataJSON().requestKey);if(!lost){lost=true;const response=await route.fetch();expect(response.status()).toBe(201);await route.abort('failed');}else await route.continue();});await submitGeneration(page);await expect(page.locator('.sc-error')).toContainText('暂时无法连接');await expect(page.getByLabel('课程名称',{exact:true})).toHaveValue('从观察到可以检验的解释');await generate(page);expect(keys[0]).toBe(keys[1]);
+ test.setTimeout(90000);const actor=await login(page);await source(page);
+ const commands:{requestKey:string}[]=[];
+ let originalId='';
+ await page.route('**/api/learning/source-courses',async route=>{
+   if(route.request().method()!=='POST')return route.continue();
+   commands.push(route.request().postDataJSON());
+   if(commands.length>1)return route.continue();
+   const response=await route.fetch();
+   expect(response.status()).toBe(201);
+   originalId=(await response.json()).data.id;
+   await route.abort('failed');
+ });
+ await submitGeneration(page);
+ await expect(page.getByRole('dialog',{name:'资料编排范围'})).toHaveCount(0);
+ await expect(page.getByRole('alert').filter({hasText:'暂时无法确认资料课程是否已受理'})).toContainText('原资料选择和目标已保留');
+ await expect(page.getByRole('button',{name:'生成课程蓝图 →',exact:true})).toBeDisabled();
+ expect(commands).toHaveLength(1);
+ expect(commands[0].requestKey).toBeTruthy();
+ await expect(page.getByLabel('课程名称',{exact:true})).toHaveValue('从观察到可以检验的解释');
+ await page.getByRole('button',{name:'用同一请求恢复资料课程',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'先看一遍这条学习路线。'})).toBeVisible({timeout:30000});
+ expect(commands).toHaveLength(2);
+ expect(commands[1].requestKey).toBe(commands[0].requestKey);
+ expect(commands[1]).toEqual(commands[0]);
+ expect(new URL(page.url()).searchParams.get('course')).toBe(originalId);
  const courseId=new URL(page.url()).searchParams.get('course')!,headers={authorization:'Bearer '+actor.token,'content-type':'application/json'},response=await fetch(api+'/learning/source-courses/'+courseId,{headers}),row=(await response.json()).data;
  await page.getByRole('button',{name:'修改蓝图',exact:true}).click();await page.getByLabel('审阅课程名称').fill('本页还没保存的名称');
  const changed=await fetch(api+'/learning/source-courses/'+courseId,{method:'PATCH',headers,body:JSON.stringify({expectedRevision:row.revision,requestKey:crypto.randomUUID(),title:'另一页保存的新名称',goal:row.goal,lessons:row.lessons.map((lesson:{id:string;title:string;objective:string})=>({id:lesson.id,title:lesson.title,objective:lesson.objective}))})});expect(changed.status).toBe(200);
@@ -57,7 +81,7 @@ test('complete teaching edits survive section switches and a lost save, then rea
  await page.getByRole('tab',{name:'练习与答案',exact:true}).click();await page.getByLabel('第1题选项A',{exact:true}).fill('仅凭一次观察确定唯一原因');await page.getByLabel('第1题选项B',{exact:true}).fill('保留记录并比较不同条件');await page.getByRole('radio',{name:'第1题正确选项B',exact:true}).check();await page.getByLabel('第1题解释',{exact:true}).fill('核对后的解释：第二项保留证据和替代解释。');await page.getByLabel('第1题两级帮助',{exact:true}).fill('先识别实际观察。\n再核查其他条件。');
  let lost=false;const keys:string[]=[];await page.route('**/api/learning/source-courses/*/content',async route=>{keys.push(route.request().postDataJSON().requestKey);if(!lost){lost=true;const response=await route.fetch();expect(response.status()).toBe(200);await route.abort('failed');}else await route.continue();});await page.getByRole('button',{name:'保存教学内容',exact:true}).click();await expect(page.locator('.sc-error').first()).toContainText('暂时无法连接');await expect(page.getByLabel('第1题解释',{exact:true})).toHaveValue('核对后的解释：第二项保留证据和替代解释。');await page.getByRole('button',{name:'保存教学内容',exact:true}).click();await expect(editor).toHaveCount(0);expect(keys).toHaveLength(2);expect(keys[0]).toBe(keys[1]);await page.reload();await expect(page.locator('.sc-course-overview')).toHaveText('核对来源与解释后保留的教学路线。');
  const courseId=new URL(page.url()).searchParams.get('course')!,publicResponse=await fetch(api+'/learning/source-courses/'+courseId,{headers:{authorization:'Bearer '+actor.token}}),publicCourse=(await publicResponse.json()).data;expect(JSON.stringify(publicCourse)).not.toContain('核对后的解释：第二项');expect(publicCourse).not.toHaveProperty('content');
- await page.getByRole('button',{name:'编辑讲解与练习',exact:true}).click();await expect(page.getByLabel('概念讲解',{exact:true})).toHaveValue('修订后：先记录真实观察，再比较尚未验证的解释。');await page.getByRole('button',{name:'返回蓝图',exact:true}).click();await expect(editor).toHaveCount(0);await page.getByRole('button',{name:'确认课程，开始学习 →',exact:true}).click();await page.getByRole('link',{name:'进入课堂练习',exact:true}).first().click();await page.locator('.cl-practice-options label').nth(1).click();await page.getByRole('button',{name:'Check →',exact:true}).click();await expect(page.locator('.cl-answer-feedback')).toContainText('核对后的解释：第二项保留证据和替代解释。');await expect(page.locator('.cl-answer-feedback')).toContainText('不计独立成功');expect(errors).toEqual([]);
+ await page.getByRole('button',{name:'编辑讲解与练习',exact:true}).click();await expect(page.getByLabel('概念讲解',{exact:true})).toHaveValue('修订后：先记录真实观察，再比较尚未验证的解释。');await page.getByRole('button',{name:'返回蓝图',exact:true}).click();await expect(editor).toHaveCount(0);await page.getByRole('button',{name:'确认课程，开始学习 →',exact:true}).click();await page.getByRole('link',{name:'进入课堂练习',exact:true}).first().click();await page.locator('.cl-practice-options label').nth(1).click();await page.getByRole('button',{name:'提交答案 →',exact:true}).click();await expect(page.locator('.cl-answer-feedback')).toContainText('核对后的解释：第二项保留证据和替代解释。');await expect(page.locator('.cl-answer-feedback')).toContainText('不计独立成功');expect(errors).toEqual([]);
 });
 
 test('staged generation retains reviewed work through failure, retry and manuscript correction',async({page})=>{

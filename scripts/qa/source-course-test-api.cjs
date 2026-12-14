@@ -4,6 +4,7 @@ const path=require('node:path'),{NestFactory}=require('@nestjs/core');
 const root=path.resolve(__dirname,'../..'),directory=path.resolve(process.env.STUDY_DATA_DIR??'.');
 if(!directory.startsWith(path.join(root,'data','qa')+path.sep)||process.env.STUDY_STORAGE!=='sqlite'||process.env.XIAOJIU_CHAT_ENABLED!=='false')throw new Error('Source course fixture server requires an isolated QA directory, SQLite and disabled live models');
 const{sourceCourseLongFixture}=require('./source-course-fixture.cjs');
+const averageFixture=require('./course-craft-average-fixture.cjs');
 (async()=>{
   process.env.STUDY_ASSET_ROOT=require('./paper-practice-fixture.cjs').preparePaperPracticeAssets(directory,root);
   const{AppModule}=require('../../apps/api/dist/apps/api/src/app.module.js'),{XiaojiuChatService}=require('../../apps/api/dist/apps/api/src/modules/ai/xiaojiu-chat.service.js');
@@ -18,7 +19,8 @@ const{sourceCourseLongFixture}=require('./source-course-fixture.cjs');
   // enabled model, so ordinary assistant paths keep their "model not connected" behaviour.
   const craftProvider=Object.create(provider);Object.defineProperty(craftProvider,'enabled',{configurable:true,get:()=>true});
   app.get(require('../../apps/api/dist/apps/api/src/modules/learning/course-craft.service.js').CourseCraftService).chat=craftProvider;
-  app.get(require('../../apps/api/dist/apps/api/src/modules/learning/course-craft-research.service.js').CourseCraftResearchService).search=async()=>[{title:'合成课堂记录来源',url:'https://example.org/anonymous-learning',kind:'search_excerpt',retrievedAt:new Date().toISOString(),
+  app.get(require('../../apps/api/dist/apps/api/src/modules/learning/course-craft-research.service.js').CourseCraftResearchService).search=async prompt=>
+    prompt===averageFixture.topic?averageFixture.research():[{title:'合成课堂记录来源',url:'https://example.org/anonymous-learning',kind:'search_excerpt',retrievedAt:new Date().toISOString(),
     content:'匿名阅览室观察：两个周末排队，两个工作日有空位。尚未记录晚间，也不知道当天是否有活动。只记录人数和开放时段，不收集个人姓名。'}];
   const originalReply=provider.reply.bind(provider),turnAttempts=new Map();
   const ordinaryReply=require('./assistant-turn-fixture.cjs').installAssistantTurnFixture(app);
@@ -56,6 +58,8 @@ const{sourceCourseLongFixture}=require('./source-course-fixture.cjs');
     const guidance=await guidanceReply(input,check);if(guidance)return guidance;
     // Course crafting (230): the first stage carries only the topic and search excerpts, no source-course goal.
     const craftContext=(()=>{try{return JSON.parse(input.context);}catch{return null;}})();
+    if(custom&&Array.isArray(craftContext?.sources)&&(craftContext.prompt===averageFixture.topic||craftContext.topic===averageFixture.topic))
+      return{...check(averageFixture.reply(craftContext,input.message)),modelId:input.modelId,modelName:'平均数课程合成测试'};
     if(custom&&craftContext&&typeof craftContext.prompt==='string'&&Array.isArray(craftContext.sources)&&!craftContext.goal)return{...check({title:'从观察到解释',overview:'比较匿名观察中的条件、事实与解释，设计后续验证。',
       questions:[{id:'background',title:'你已学过哪些方法？',kind:'multiple',options:[{id:'record',label:'记录事实'},{id:'compare',label:'比较条件'}]},{id:'goal',title:'希望怎样学习？',kind:'single',options:[{id:'example',label:'从例子开始'},{id:'concept',label:'先理解概念'}]}]}),
       modelId:input.modelId,modelName:'Browser fixture · not a real model'};

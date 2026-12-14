@@ -69,7 +69,17 @@ test('all teaching modes show an editable request and keep the conventional mode
     expect((await option.boundingBox())!.height).toBeLessThanOrEqual(35);
     await page.getByRole('button', { name: '发送课堂问题' }).click();
     await expect(page.locator('.cl-chat-turn[data-role=assistant]')).toHaveCount(index + 1); await done(page);
+    await expect(page.locator('.cl-chat-turn[data-role=assistant]').last()).toBeInViewport({ ratio: 0.5 });
   }
+  const disclosure = page.getByText('查看原问题与讲解位置', { exact: true });
+  const savedQuestion = page.locator('.cl-turn-status').getByText('请再检查我的理解。', { exact: true });
+  await expect(savedQuestion).toBeHidden();
+  await expect(page.getByRole('button', { name: '回到原句继续' })).toBeInViewport();
+  await disclosure.press('Enter');
+  await expect(savedQuestion).toBeVisible();
+  await expect(page.locator('.cl-turn-resume')).toContainText(await page.locator('.cl-subtitle').innerText());
+  await disclosure.press('Enter');
+  await expect(savedQuestion).toBeHidden();
   await expect(page.locator('.cl-chat-turn[data-role=assistant]').last()).toBeInViewport({ratio:0.5});
   await expect(page.locator('.cl-input')).toContainText('DeepSeek'); await screen(page, 'teaching-modes');
 });

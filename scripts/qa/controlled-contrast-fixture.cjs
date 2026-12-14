@@ -12,9 +12,13 @@ exports.installControlledContrastFixture=function(app){
    const nonce=randomUUID(),requestedAtom=String(req.body?.atomId??''),existing=requestedAtom?store.find('knowledgeAtoms',{id:requestedAtom,subject:'math',grade:4,status:'published'}):null;if(requestedAtom&&(!requestedAtom.startsWith('qa-controlled-atom-')||!existing||!store.find('learningScopes',{studentId,subject:'math'})?.learnedAtomIds.includes(requestedAtom)))throw Error('Expected original owned QA scope');
    const atomId=existing?.id??'qa-controlled-atom-'+nonce,atom=existing??{id:atomId,subject:'math',grade:4,term:'upper',name:'受控工程条件核对 '+nonce.slice(0,8),strand:'engineering-synthetic-only',objective:'核对相同单位和必要条件后比较给定数量。',successCriterion:'独立说明所用条件和比较结果。',prerequisiteIds:[],curriculumVersion:'engineering-controlled-only-v1',status:'published',version:1},items=[];
    if(!existing)store.append('knowledgeAtoms',atom);
+   // The same learner may have used the initial questions for an independent baseline.
+   const comparisons=existing
+    ? ['两筐苹果分别有6个和3个','两摞画册分别有3本和6本']
+    : ['两盒彩笔分别有3支和6支','两段丝带分别长6米和4米'];
    for(let unit=0;unit<2;unit++)for(const condition of ['control','challenge']){
     const questionId='qa-controlled-q-'+nonce+'-'+unit+'-'+condition,id='qa-controlled-m-'+nonce+'-'+unit+'-'+condition,family='qa-controlled-synthetic-structure-'+nonce+'-'+unit;
-    const stem='工程合成单元'+(unit+1)+' · '+(condition==='control'?'简洁侧：相同单位的数量3和6，较大的数量是多少？':'完整文字侧：两条记录的单位完全相同，记录的数量分别是3和6。根据这些必要条件，较大的数量是多少？');
+    const stem=comparisons[unit]+(condition==='control'?'，较大的数是多少？':'。这两条记录采用的单位相同。根据记录比较两个数，较大的数是多少？');
     store.append('questions',{id:questionId,subject:'math',type:'objective',stem,answer:'6',analysis:'先核对对应单位，再比较数量。仅为工程合成原件，不证明真实素材结构独立性或教师质量。',difficultyLevel:1,knowledgePointIds:[],status:'published'});
     if(!(req.body?.legacyText===true&&unit===0&&condition==='control'))store.append('questionDocuments',{questionId,version:1,locale:'zh-CN',blocks:[{id:'original-condition',type:'text',text:stem}],attachments:[],layoutMode:'default',accessibilityConfig:{}});
     store.append('questionAnswerSchemas',{questionId,mode:'numeric_blank',responseShape:{value:'number'},validationRules:{required:true},gradingConfig:{},placeholder:'请输入比较结果'});

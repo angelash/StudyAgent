@@ -258,7 +258,10 @@ test('continuity: slow adjacent audio cannot advance early and can be paused whi
 
 test('voice switch fences delayed requests and an audio failure offers explicit retry or text reading', async ({ page }) => {
   const f = await fixture(page); await page.getByLabel('旁白音色').selectOption('fixture-delay');
-  await page.getByRole('button', { name: '播放', exact: true }).click(); await expect(page.getByRole('status').last()).toContainText('正在准备当前句');
+  await page.getByRole('button', { name: '播放', exact: true }).click();
+  const notice = page.locator('.wb-sentence-player .sa-whiteboard-notice');
+  await expect(notice).toHaveRole('status');
+  await expect(notice).toContainText('正在准备当前句');
   await page.getByLabel('旁白音色').selectOption('fixture-fail'); await page.waitForTimeout(2100);
   expect(await page.evaluate(() => (window as any).__whiteboardAudio.length)).toBe(0);
   await page.getByRole('button', { name: '播放', exact: true }).click(); await expect(page.locator('.sa-whiteboard-notice')).toContainText('重试或选择文字');

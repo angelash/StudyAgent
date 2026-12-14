@@ -354,10 +354,16 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
   React.useLayoutEffect(() => {
     if (following.current && historyElement.current) historyElement.current.scrollTop = historyElement.current.scrollHeight;
   }, [session.revealed, session.messages.length, session.cursor, session.sentenceCursor, playing, turns.turn?.status, notice, mobile, chatWidth]);
-  React.useEffect(() => {
-    const resized = () => { if (following.current && historyElement.current) historyElement.current.scrollTop = historyElement.current.scrollHeight; };
-    window.addEventListener('resize', resized); return () => window.removeEventListener('resize', resized);
-  }, []);
+  React.useLayoutEffect(() => {
+    const history = historyElement.current;
+    if (!history || tab !== 'history') return;
+    // The receipt and input can resize the transcript without a window resize.
+    const observer = new ResizeObserver(() => {
+      if (following.current && history.clientHeight) history.scrollTop = history.scrollHeight;
+    });
+    observer.observe(history);
+    return () => observer.disconnect();
+  }, [showChat, tab]);
   React.useLayoutEffect(() => {
     if (!boardLocation || boardLocation.page !== page) return;
     const target = document.getElementById('board-' + boardLocation.id);
@@ -559,7 +565,7 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
       const value = await turns.send({ ...command, requestKey: same ? previous.requestKey : crypto.randomUUID() });
       if (value) {
         setQuestion(current => current.trim() === text.trim() ? '' : current);
-        setTab('history'); setMobile('chat'); setNotice('插问已保存，回答会出现在这里。');
+        setTab('history'); setMobile('chat');
       }
     } catch (error) { setNotice((error as Error).message); } finally { setBusy(false); }
   }
@@ -742,7 +748,7 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
       onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={event => { if (event.buttons === 1) setChatWidth(Math.max(320, Math.min(650, window.innerWidth - event.clientX - 20))); }}
       onKeyDown={event => { if (event.key === 'ArrowLeft') setChatWidth(Math.min(650, chatWidth + 20)); if (event.key === 'ArrowRight') setChatWidth(Math.max(320, chatWidth - 20)); }}/>
       <WorkspaceDialog active={standalonePractice && practiceNarrow} onClose={closePracticeAssistant} returnFocus={standalonePractice ? practiceAssistantButton.current : undefined}>
-      <aside id="classroom-assistant-panel" className="cl-chat-panel" role={standalonePractice && practiceNarrow ? 'dialog' : undefined} aria-modal={standalonePractice && practiceNarrow || undefined} aria-label={standalonePractice ? '练习助教' : undefined}><header data-classroom-tour="history"><b><ClassroomIcon name="chat"/> {standalonePractice ? 'Assistant' : 'Chat history'}</b><button aria-label="隐藏对话面板" onClick={closePracticeAssistant}><ClassroomIcon name="close" size={18}/></button></header>
+      <aside id="classroom-assistant-panel" className="cl-chat-panel" role={standalonePractice && practiceNarrow ? 'dialog' : undefined} aria-modal={standalonePractice && practiceNarrow || undefined} aria-label={standalonePractice ? '练习助教' : undefined}><header data-classroom-tour="history"><b><ClassroomIcon name="chat"/> {standalonePractice ? '练习助教' : '对话记录'}</b><button aria-label="隐藏对话面板" onClick={closePracticeAssistant}><ClassroomIcon name="close" size={18}/></button></header>
         <div className="cl-chat-tabs" role="tablist" aria-label="课堂内容">{(['history', 'practice', 'project'] as const).map((value, index) =>
           <button key={value} role="tab" aria-selected={tab === value} onClick={() => { setTab(value); if (value !== 'history') pause(); }}>
             {['讲解与插问', '课堂练习', '单元项目'][index]}</button>)}</div>

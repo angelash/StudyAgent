@@ -49,7 +49,7 @@ test('course classroom supports teaching, executable examples, learning checks a
   if (!process.env.CI) await page.screenshot({ path: evidenceDirectory + '/classroom-settings.png', fullPage: true });
   await page.getByRole('button', { name: '关闭课堂设置' }).click();
   await page.getByRole('tab', { name: '课堂练习' }).click(); await page.locator('.cl-practice-options input[type=radio]').first().check();
-  await page.getByRole('button', { name: '先给我一个提示' }).click(); await page.getByRole('button', { name: 'Check →' }).click();
+  await page.getByRole('button', { name: '先给我一个提示' }).click(); await page.getByRole('button', { name: '提交答案 →' }).click();
   await expect(page.locator('.cl-answer-feedback')).toContainText('使用过提示');
   const receipt = await page.locator('.cl-answer-feedback').innerText();
   await page.getByRole('tab', { name: '单元项目' }).click(); await page.getByLabel('我的项目草稿').fill('匿名案例：社区图书馆如何组织排队。需要核查不同规则与资源条件。');
@@ -99,7 +99,7 @@ test('audio playback ends drive teaching progress and pause prevents later autom
   await expect(checkpoint.getByRole('heading')).toBeFocused();
   await expect(page.getByRole('button', { name: '继续讲解' })).toBeVisible();
   await expect(page.locator('.cl-session-navigation')).toContainText('7 / 8');
-  await page.locator('.cl-practice-options input[type=radio]').first().check(); await page.getByRole('button', { name: 'Check →' }).click();
+  await page.locator('.cl-practice-options input[type=radio]').first().check(); await page.getByRole('button', { name: '提交答案 →' }).click();
   await expect(page.locator('.cl-answer-feedback')).toBeVisible();
   await checkpoint.getByRole('button', { name: '回到原讲解' }).click();
   await expect(page.locator('.cl-session-navigation')).toContainText('7 / 8');
@@ -209,15 +209,15 @@ test('independent practice matches four-option illustrated question flow on desk
   await expect(page.locator('.cl-practice-options label')).toHaveCount(4);
   await expect(page.locator('.cl-practice-prompt .cl-lesson-image img')).toHaveJSProperty('complete', true);
   await expect(page.locator('.cl-practice-prompt .cl-lesson-image img')).toHaveJSProperty('naturalWidth', 1024);
-  await expect(page.getByRole('button', { name: 'Check →' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '提交答案 →' })).toBeDisabled();
   if (!process.env.CI) await page.screenshot({ path: evidenceDirectory + '/classroom-practice-v2.png', fullPage: true });
   await page.getByLabel('题目作答区域，数字键选择，回车提交').focus(); await page.keyboard.press('1');
-  await page.getByRole('button', { name: 'Check →' }).click();
+  await page.getByRole('button', { name: '提交答案 →' }).click();
   await expect(page.locator('.cl-answer-feedback')).toContainText('这次区分正确');
   await page.getByRole('button', { name: '下一题 →' }).click();
-  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  await page.getByRole('button', { name: '跳过', exact: true }).click();
   await expect(page.locator('.cl-answer-feedback')).toContainText('已跳过');
-  await page.getByRole('button', { name: '☏ Assistant' }).click();
+  await page.getByRole('button', { name: '练习助教' }).click();
   await expect(page.getByLabel('向课堂老师提问')).toBeVisible();
   await page.getByRole('button', { name: '隐藏对话面板' }).click();
   await page.setViewportSize({ width: 390, height: 844 });

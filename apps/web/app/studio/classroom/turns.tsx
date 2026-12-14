@@ -19,12 +19,14 @@ export function useClassroomTurns({ session, onSession, onNotice }: { session: C
   async function receive(value: ClassroomTurnView, signal?: AbortSignal) {
     if (signal?.aborted) return;
     current.current = value; setTurn(value);
-    if (pending.current?.requestKey === value.requestKey) keep(null);
+    if (pending.current?.requestKey === value.requestKey) {
+      keep(null);
+      latest.current.onNotice('');
+    }
     if (value.status === 'completed' && completed.current !== value.id) {
       const saved = await apiRequest<ClassroomSessionView>(path, { signal });
       if (signal?.aborted) return;
       completed.current = value.id; latest.current.onSession(saved);
-      latest.current.onNotice('回答已保存。可以朗读回答，或回到提问时的原句继续。');
     }
   }
   React.useEffect(() => {
@@ -99,15 +101,24 @@ export function ClassroomTurnStatus({ state, onReturn, onEdit }: { state: Return
     {uncertain && <section><b>找回刚才的提问</b><p>{uncertain.message}</p><small>网络回执可能丢失，找回时会沿用同一次提问。</small><div>
       <button type="button" disabled={working} onClick={() => void state.send(uncertain)}>找回这次提问</button>
       <button type="button" disabled={working} onClick={() => { onEdit(uncertain); state.discard(); }}>保留文字，修改提问</button></div></section>}
-    {turn && <section data-status={turn.status}>
+    {turn?.status === 'completed' && <section className="cl-turn-saved" data-status={turn.status} key={turn.id}>
+      <b>{labels.completed}</b>
+      <button type="button" disabled={working} onClick={() => onReturn(turn)}>回到原句继续</button>
+      <details>
+        <summary>查看原问题与讲解位置</summary>
+        <small>{turn.modelName} · {turn.position.stepTitle} · 第 {turn.position.sentenceCursor + 1} 句</small>
+        <p className="cl-turn-resume">“{turn.position.sentenceText}”</p>
+        <p>{turn.message}</p>
+      </details>
+    </section>}
+    {turn && turn.status !== 'completed' && <section data-status={turn.status}>
       <b>{turn.status === 'running' && turn.stage ? '老师正在' + classroomTurnStageLabels[turn.stage] : labels[turn.status]}</b>
       <p>{turn.message}</p><small>{turn.modelName} · {turn.position.stepTitle} · 第 {turn.position.sentenceCursor + 1} 句</small>
       {turn.status === 'running' && turn.draft && <DraftReply text={turn.draft}/>}
       {turn.status === 'failed' && <small>问题和原句位置已保留。可重试这次提问，或回到原句继续学习。</small>}
       <div>{state.active && turn.status !== 'cancelling' && <button type="button" disabled={working} onClick={() => void state.control('cancel')}>取消这次回答</button>}
         {['failed', 'cancelled'].includes(turn.status) && <button type="button" disabled={working || state.active} onClick={() => void state.control('retry')}>重试这次提问</button>}
-        {['completed','failed','cancelled'].includes(turn.status) && <button type="button" disabled={working} onClick={() => onReturn(turn)}>回到原句继续</button>}</div>
-      {turn.status === 'completed' && <p className="cl-turn-resume">“{turn.position.sentenceText}”</p>}
+        {['failed','cancelled'].includes(turn.status) && <button type="button" disabled={working} onClick={() => onReturn(turn)}>回到原句继续</button>}</div>
       {state.active && <small>可以离开或刷新页面，回来后会继续显示这次回答。</small>}</section>}
   </div>;
 }

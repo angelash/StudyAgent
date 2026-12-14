@@ -45,7 +45,7 @@ test('pre-course short test: the 摸底 tab prepares its own set, keeps the inde
   await baseline.getByRole('link', { name: '开始开课前短测 →', exact: true }).click();
   await expect(page.getByRole('region', { name: '课堂练习题目', exact: true })).toBeVisible();
   expect(new URL(page.url()).searchParams.get('returnPanel')).toBe('baseline');
-  await page.locator('.cl-practice-options label').nth(0).click(); await page.getByRole('button', { name: 'Check →', exact: true }).click();
+  await page.locator('.cl-practice-options label').nth(0).click(); await page.getByRole('button', { name: '提交答案 →', exact: true }).click();
   await expect(page.locator('.cl-answer-feedback')).toBeVisible();
 
   await page.goto('/studio/source-courses?panel=baseline&course=' + row.id);

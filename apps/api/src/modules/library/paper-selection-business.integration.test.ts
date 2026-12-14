@@ -161,15 +161,26 @@ describe('actual private selection and learner source-read HTTP transactions on 
     expect(await store.requestContext(() => [...load('modules/diagnostics/paper-exposure').originalPaperExposure(store, f.child.id)])).toContain(questionId);
   });
   it('actually omits a newly read original from a new independent diagnostic session without equal packet hashes', async () => {
-    const f = await learner(), metadata = await paper(f.actor), atomId = 'selection-atom-' + key(), questionIds = Array.from({ length: 4 }, () => 'selection-probe-' + key());
+    const f = await learner(), metadata = await paper(f.actor), atomId = 'selection-atom-' + key();
+    const original = { stem: '计算 3+3 的结果。', answer: 6, analysis: '3 加 3 等于 6。', family: 'sum' };
+    const probes = [
+      original,
+      { stem: '盒中有 4 个红球和 5 个蓝球，共有几个球？', answer: 9, analysis: '两种球合在一起，4+5=9。', family: 'combine' },
+      { stem: '车上原有 8 人，又上来 6 人，现在有几人？', answer: 14, analysis: '原有人数加上新上车的人数，8+6=14。', family: 'increase' },
+      { stem: '从数轴上的 7 向右走 5 个单位，到达几？', answer: 12, analysis: '向右走 5 个单位，7+5=12。', family: 'number-line' },
+      { stem: '从数轴上的 9 向右走 8 个单位，到达几？', answer: 17, analysis: '向右走 8 个单位，9+8=17。', family: 'number-line' },
+      { ...original, family: 'relabelled-copy' },
+    ];
+    const questionIds = probes.map(() => 'selection-probe-' + key());
     await store.transaction(() => {
       store.append('knowledgeAtoms', { id: atomId, subject: 'math', name: '工程合成加法', strand: 'QA', grade: 3, term: 'both', objective: '独立合并两个量', successCriterion: '独立完成不同题族', prerequisiteIds: [], curriculumVersion: 'QA', status: 'published', version: 1 });
       for (const [i, questionId] of questionIds.entries()) {
-        const mappingId = 'selection-map-' + key();
-        store.append('questions', { id: questionId, subject: 'math', type: 'objective', stem: '工程合成新题：3+3=?', answer: 6, analysis: '两个3合并', difficultyLevel: 1, knowledgePointIds: [], status: 'published' });
+        const mappingId = 'selection-map-' + key(), { family, stem, answer, analysis } = probes[i];
+        store.append('questions', { id: questionId, subject: 'math', type: 'objective', stem, answer, analysis, difficultyLevel: 1, knowledgePointIds: [], status: 'published' });
         store.append('questionAnswerSchemas', { questionId, mode: 'numeric_blank', responseShape: { value: 'number' }, validationRules: {}, gradingConfig: {} });
         store.append('questionSources', { questionId, sourceType: 'internal_authoring', sourceName: '工程合成来源', sourcePathOrUrl: '', licenseClass: 'A_INTERNAL', licenseName: 'QA', importJobId: null, reviewStatus: 'approved', notes: null });
-        store.append('measurementItems', { id: mappingId, questionId, questionVersion: 1, atomId, dimension: 'procedure', family: 'selection-family-' + i, probeRole: 'anchor', expectedSeconds: 15, difficulty: 1, reviewStatus: 'approved', mappingWeight: 1, observationCode: 'step_mismatch', version: 1 });
+        store.append('measurementItems', { id: mappingId, questionId, questionVersion: 1, atomId, dimension: 'procedure', family: 'selection-family-' + family,
+          probeRole: 'anchor', expectedSeconds: 15, difficulty: 1, reviewStatus: 'approved', mappingWeight: 1, observationCode: 'step_mismatch', version: 1 });
         store.append('measurementCandidates', { id: key(), paperId: i === 0 ? metadata.paperId : 'different-unread-paper', position: i + 1, sourceQuestionId: i === 0 ? 'paper:one' : 'paper:unread-' + i,
           sourceHash: 'candidate-packet-is-not-the-original-detail-hash-' + i, paperTitle: '工程合成来源', sourceGrade: '三年级', sourceSubject: '数学', original: {}, promptMedia: [], createdAt: new Date().toISOString(), createdBy: administrator.user.id,
           version: 1, status: 'published', draft: null, draftHash: null, atomFingerprints: {}, reviews: {}, history: [], questionId, mappingId,
@@ -179,9 +190,16 @@ describe('actual private selection and learner source-read HTTP transactions on 
     await request(app.getHttpServer()).put('/api/students/' + f.child.id + '/learning-scope').set('Authorization', 'Bearer ' + f.parent.token).send({ subject: 'math', grade: 3, term: 'upper', textbookVolumeId: null,
       textbookVersion: '工程合成原创', learnedAtomIds: [atomId], currentAtomId: atomId, minutesPerSession: 15 }).expect(200);
     const reading = read(metadata); reading.positions = reading.positions.slice(0, 1); await api(f.actor, 'post', '/library/source-reads', reading);
+    const sourceIds = await store.requestContext(() => [...load('modules/diagnostics/paper-exposure').originalPaperExposure(store, f.child.id)]);
+    expect(sourceIds).toEqual([questionIds[0]]);
     const session = await api(f.parent, 'post', '/diagnostics/sessions', { studentId: f.child.id, subject: 'math', intent: 'verification', targetAtomIds: [atomId], includePrerequisites: false, maxItems: 8 });
     const frozen = await store.requestContext(() => store.find('diagnosticSessions', { id: session.id }).itemSnapshots.map((row: any) => row.questionId));
     expect(frozen).not.toContain(questionIds[0]); expect(frozen).toContain(questionIds[1]);
+    expect(frozen).not.toContain(questionIds[5]);
+    expect(frozen).toContain(questionIds[2]);
+    // The seeded tie-break may choose either number-line variant, but only one from that family.
+    expect(questionIds.slice(3, 5).filter(id => frozen.includes(id))).toHaveLength(1);
+    expect(frozen).toHaveLength(3);
   });
   it('rejects a new publication version while retaining the exact old command and its current unavailable projection', async () => {
     const actor = await register(), metadata = await paper(actor), input = create(metadata), saved = await api(actor, 'post', '/library/selection-commands', input);

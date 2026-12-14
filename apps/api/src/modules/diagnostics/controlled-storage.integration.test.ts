@@ -44,13 +44,25 @@ describe.sequential('actual controlled editorial transactions, immutable origina
   }
   async function restart() { await app.close(); await boot(); }
   function repository() { return { reviews: store.inspect('controlledMaterialReviews'), publications: store.inspect('controlledContrastPublications'), releases: store.inspect('controlledContrastReleases'), commands: store.inspect('controlledEditorialCommands') }; }
-  async function fixture(publish = true, existingActor?: any, httpToken?:string, existingAtomId?:string) {
+  // Each round needs unseen questions. Within one pair only the wording changes.
+  const comparisons = {
+    baseline: ['两盒彩笔分别有3支和6支', '两段丝带分别长6米和4米'],
+    support: ['两筐苹果分别有6个和3个', '两摞画册分别有3本和6本'],
+    counter: ['两根铅笔分别长2厘米和6厘米', '两袋大米分别重6千克和5千克'],
+    reopened: ['两名同学分别跑了3圈和6圈', '两支队伍分别有6人和3人'],
+  };
+  async function fixture(publish = true, existingActor?: any, httpToken?:string, existingAtomId?:string,
+    round: keyof typeof comparisons = 'baseline') {
     const prefix = randomUUID(), actor = existingActor ?? { id: 'synthetic-editor-' + prefix, principal: prefix + '@synthetic.test', passwordHash: 'not-a-real-login-hash', role: 'admin', displayName: '工程合成审核主体', status: 'active' }, atomId = existingAtomId??'controlled-synthetic-' + prefix, items: string[] = [];
     await store.transaction(() => {
       if (!existingActor) store.append('users', actor); if(!store.find('knowledgeAtoms',{id:atomId}))store.append('knowledgeAtoms', { id: atomId, subject: 'math', grade: 4, term: 'upper', name: '工程合成条件核对', strand: 'synthetic-only', objective: '核对相同单位和必要条件后比较给定数量。', successCriterion: '独立说明所用条件和比较结果。', prerequisiteIds: [], curriculumVersion: 'controlled-synthetic-v1', status: 'published', version: 1 });
       for (let unit = 0; unit < 2; unit++) for (const condition of ['control','challenge']) {
         const questionId = prefix + '-q-' + unit + '-' + condition, id = prefix + '-m-' + unit + '-' + condition; items.push(id);
-        store.append('questions', { id: questionId, subject: 'math', type: 'objective', stem: condition === 'control' ? '相同单位的数量3和6，较大的数量是多少？工程单元' + unit : '两条记录的单位完全相同，记录的数量分别是3和6；根据这些必要条件，较大的数量是多少？工程单元' + unit, answer: '6', analysis: '先核对对应单位，再比较数量。', difficultyLevel: 1, knowledgePointIds: [], status: 'published' });
+        const facts = comparisons[round][unit];
+        const stem = condition === 'control' ? facts + '，较大的数是多少？'
+          : facts + '。这两条记录采用的单位相同。根据记录比较两个数，较大的数是多少？';
+        store.append('questions', { id: questionId, subject: 'math', type: 'objective', stem, answer: '6',
+          analysis: '先核对对应单位，再比较数量。', difficultyLevel: 1, knowledgePointIds: [], status: 'published' });
         store.append('questionAnswerSchemas', { questionId, mode: 'numeric_blank', responseShape: { value: 'number' }, validationRules: {}, gradingConfig: {} });
         store.append('questionSources', { questionId, sourceType: 'internal_authoring', sourceName: '明确合成的工程原件', sourcePathOrUrl: '', licenseClass: 'A_INTERNAL', licenseName: 'synthetic-test-only', importJobId: null, reviewStatus: 'approved', notes: null });
         store.append('measurementItems', { id, questionId, questionVersion: 1, atomId, dimension: 'procedure', family: prefix + '-synthetic-structure-' + unit, expectedSeconds: 30, difficulty: 1, reviewStatus: 'approved', mappingWeight: 1, observationCode: 'step_mismatch', version: 1 });
@@ -227,7 +239,7 @@ describe.sequential('actual controlled editorial transactions, immutable origina
     async function finish(sessionId:string,answer:(session:any,itemId:string)=>string){const session=(await read('diagnosticSessions',{id:sessionId}))[0];for(const itemId of session.itemIds){const rendered=await call('get','/diagnostics/sessions/'+sessionId+'/items/'+itemId,undefined,learner.token);await call('post','/diagnostics/sessions/'+sessionId+'/responses',{itemId,answer:{questionId:rendered.payload.question.id,mode:rendered.payload.answerSchema.mode,response:{value:answer(session,itemId)}},elapsedMs:1500,disposition:'answered',requestKey:randomUUID(),draftFence:{actorId:rendered.draftState.actorId,revision:rendered.draftState.revision,baseHash:rendered.draftState.baseHash,attempt:rendered.draftState.attempt}},learner.token);}await call('post','/diagnostics/sessions/'+sessionId+'/complete',{},learner.token);return call('get','/diagnostics/sessions/'+sessionId+'/report',undefined,parent.token);}
     const baseline=await call('post','/diagnostics/sessions',{studentId:child.id,subject:'math',intent:'baseline',targetAtomIds:[baseMaterial.atomId],maxItems:2,includePrerequisites:false,adaptive:false},learner.token),ordinary=await finish(baseline.id,()=> '6');expect(ordinary.estimates[0].effectiveSamples).toBeGreaterThan(0);
     async function pairs(material:any,support:boolean){const preview=await call('post','/diagnostics/controlled-contrasts/previews',{protocol:'controlled-preview-input-v1',studentId:child.id,subject:'math',publicationId:material.publication.id,expectedPublicationFingerprint:material.publication.fingerprint,expectedScopeId:scope.id,expectedScopeVersion:scope.version,independentUnits:2,maxItems:4,maxSeconds:600,requestKey:randomUUID()},parent.token);expect(preview.fullyCovered).toBe(true);const start=await call('post','/diagnostics/controlled-contrasts/previews/'+preview.id+'/start',{protocol:'controlled-start-input-v1',expectedPreviewFingerprint:preview.previewFingerprint,acknowledgeActualChild:true,requestKey:randomUUID()},learner.token);return finish(start.sessionId,(session,itemId)=>support&&session.controlledContrast.units.some((unit:any)=>unit.order.some((side:any)=>side.condition==='challenge'&&side.packet.itemId===itemId))?'3':'6');}
-    const supportMaterial=await fixture(true,editor.user,editor.token,baseMaterial.atomId),support=await pairs(supportMaterial,true),state=support.controlledCauses[0];expect(state.status).toBe('supported');
+    const supportMaterial=await fixture(true,editor.user,editor.token,baseMaterial.atomId,'support'),support=await pairs(supportMaterial,true),state=support.controlledCauses[0];expect(state.status).toBe('supported');
     const options=await call('get','/diagnostics/students/'+child.id+'/controlled-guidance-options?'+new URLSearchParams({sessionId:support.sessionId,stateId:state.id}),undefined,parent.token);expect(options.baselines.some((row:any)=>row.sessionId===baseline.id)).toBe(true);expect(options.baselines.some((row:any)=>row.sessionId===support.sessionId)).toBe(false);
     const command={baselineSessionId:baseline.id,minutesPerDay:10,useAi:false,expectedReportVersion:ordinary.version,controlledSource:options.source,requestKey:randomUUID()};
     await call('post','/diagnostics/students/'+child.id+'/plans',{...command,baselineSessionId:support.sessionId},parent.token,400);await call('post','/diagnostics/students/'+child.id+'/plans',command,learner.token,403);
@@ -235,8 +247,10 @@ describe.sequential('actual controlled editorial transactions, immutable origina
     await call('post','/diagnostics/students/'+child.id+'/plans',{...command,minutesPerDay:15},parent.token,409);const active=await call('patch','/diagnostics/plans/'+plan.id,{status:'active',expectedRevision:1,requestKey:randomUUID()},parent.token);expect(active.status).toBe('active');
     await call('post','/learning/plans/'+plan.id+'/actions/'+plan.actions[0].id+'/start',{},parent.token,403);const practice=await call('post','/learning/plans/'+plan.id+'/actions/'+plan.actions[0].id+'/start',{},learner.token);expect((await read('practiceSessions',{id:practice.id}))[0].controlledGuidanceOrigin.actorId).toBe(learner.user.id);
     await call('post','/learning/practice/'+practice.id+'/questions/'+(await read('practiceSessions',{id:practice.id}))[0].questionIds[0]+'/hint',{},parent.token,403);
-    const counterMaterial=await fixture(true,editor.user,editor.token,baseMaterial.atomId),counter=await pairs(counterMaterial,false);expect(counter.controlledCauses[0].status).toBe('resolved');expect(counter.estimates[0].effectiveSamples).toBe(ordinary.estimates[0].effectiveSamples);
-    const laterMaterial=await fixture(true,editor.user,editor.token,baseMaterial.atomId),reopened=await pairs(laterMaterial,true);expect(reopened.controlledCauses[0].status).toBe('reopened');expect(reopened.controlledCauses[0].history.map((row:any)=>row.status)).toEqual(['supported','resolved','reopened']);
+    const counterMaterial=await fixture(true,editor.user,editor.token,baseMaterial.atomId,'counter'),counter=await pairs(counterMaterial,false);
+    expect(counter.controlledCauses[0].status).toBe('resolved');expect(counter.estimates[0].effectiveSamples).toBe(ordinary.estimates[0].effectiveSamples);
+    const laterMaterial=await fixture(true,editor.user,editor.token,baseMaterial.atomId,'reopened'),reopened=await pairs(laterMaterial,true);
+    expect(reopened.controlledCauses[0].status).toBe('reopened');expect(reopened.controlledCauses[0].history.map((row:any)=>row.status)).toEqual(['supported','resolved','reopened']);
     const oldSupport=(await read('diagnosticReports',{sessionId:support.sessionId,version:1}))[0],rawSupport=await read('diagnosticResponses',{sessionId:support.sessionId});
     for(const response of rawSupport.filter((row:any)=>row.score===0))await call('post','/admin/diagnostic-responses/'+response.id+'/review',{score:1,expectedVersion:0,requestKey:randomUUID(),reason:'明确工程合成的评分复核，核对重新评分对原因与原计划的影响，不表示发生了新的学习。'},editor.token);
     const revised=await call('get','/diagnostics/sessions/'+support.sessionId+'/report',undefined,parent.token);expect(revised.version).toBe(3);expect(revised.controlledContrast.counterUnits).toBe(2);expect(revised.controlledCauses[0].status).toBe('contradicted');expect((await read('diagnosticReports',{id:oldSupport.id}))[0]).toEqual(oldSupport);expect(await read('diagnosticResponses',{sessionId:support.sessionId})).toEqual(rawSupport);

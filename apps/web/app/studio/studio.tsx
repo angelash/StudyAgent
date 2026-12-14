@@ -58,6 +58,8 @@ export function LearningStudio() {
 function LearningStudioWorkspace({identity}:{identity:ReturnType<typeof useSessionUser>}) {
   const route = useSearchParams();
   const routeKey = JSON.stringify(['view','mode','subject','student','studentId','courseScope','audience','course','whiteboard',...assistantNavigationKeys].map(key=>route.get(key)));
+  // The model picker owns its error and retry. A denied overview invalidates pending
+  // shared reads, so a late catalog cancellation must not replace the profile alert.
   const { catalog: modelCatalog, modelId, setModelId, error: modelError, reload: reloadModels } = useXiaojiuModels(Boolean(identity));
   const [adultCatalog,setAdultCatalog] = React.useState<ClassroomCatalog|null>(null);
   const [locationVersion,setLocationVersion] = React.useState(0);
@@ -180,7 +182,6 @@ function LearningStudioWorkspace({identity}:{identity:ReturnType<typeof useSessi
     const results = await Promise.allSettled([load(), loadChemistry()]);
     for (const result of results) if (result.status === 'rejected') throw result.reason;
   }
-  React.useEffect(()=>{if(modelError)setError(modelError)},[modelError]);
   React.useEffect(()=>{
     if(!overview)return;
     const params=new URLSearchParams(window.location.search), courseId=params.get('course'), whiteboardId=params.get('whiteboard'), requestedView=params.get('view');

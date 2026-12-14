@@ -29,10 +29,10 @@ test('unit check resumes holes, persists help and provides a faithful review wit
     const key = classroomAnswerKey(session.lesson.questions[questionIndex].id).answer;
     const indices = Array.isArray(key) ? correct ? key : [session.lesson.questions[questionIndex].options.findIndex((_:unknown,index:number) => !key.includes(index))] : [correct ? key : (key + 1) % 4];
     for (const index of indices) await page.locator('.cl-practice-options label').nth(index).click();
-    await page.getByRole('button', { name: 'Check →', exact: true }).click();
+    await page.getByRole('button', { name: '提交答案 →', exact: true }).click();
   };
   await select(0, true);
-  await page.getByRole('button', { name: '第12题', exact: true }).click(); await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  await page.getByRole('button', { name: '第12题', exact: true }).click(); await page.getByRole('button', { name: '跳过', exact: true }).click();
   await page.reload(); await expect(page.getByRole('button', { name: '第2题', exact: true })).toHaveAttribute('aria-current', 'step');
   await select(1, false);
   await page.getByRole('button', { name: '第3题', exact: true }).click();
@@ -43,7 +43,7 @@ test('unit check resumes holes, persists help and provides a faithful review wit
   await select(2, true); await expect(page.locator('.cl-answer-feedback')).toContainText('记为辅助作答');
   for (let index = 3; index < 11; index++) {
     await page.getByRole('button', { name: `第${index + 1}题`, exact: true }).click();
-    await page.getByRole('button', { name: 'Skip', exact: true }).click();
+    await page.getByRole('button', { name: '跳过', exact: true }).click();
   }
   const review = page.getByRole('region', { name: '课堂练习复盘' }); await expect(review).toBeVisible();
   await expect(review.getByRole('heading', { name: '先看清这次，再决定下一步。' })).toBeInViewport();
@@ -83,7 +83,7 @@ test('saved-session links restore the exact activity and reject a mismatched les
   const saved = new URL(page.url()).searchParams.get('session'); expect(saved).toBeTruthy();
   for (let index = 0; index < 3; index++) {
     await page.getByRole('button', { name: `第${index + 1}题`, exact: true }).click();
-    await page.getByRole('button', { name: 'Skip', exact: true }).click();
+    await page.getByRole('button', { name: '跳过', exact: true }).click();
   }
   await expect(page.getByRole('region', { name: '课堂练习复盘' })).toBeVisible();
   await page.goto('/studio/classroom?session=' + encodeURIComponent(saved!) + '&tab=practice');

@@ -59,6 +59,8 @@ jobs:
         run: npm run qa:health
       - name: Local documentation links
         run: npm run qa:docs
+      - name: Exact release revision and service ownership checks
+        run: node --test scripts/operations/check-ci-status.test.cjs scripts/operations/check-service-ownership.test.cjs
       - name: Read-only private material inventory and reference integrity
         run: node --test scripts/operations/material-audit.test.cjs
       - name: Authored teaching coverage and measurement material audit

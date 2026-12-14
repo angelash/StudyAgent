@@ -65,3 +65,13 @@
   .cl-titlebar .cl-signal{flex:none}
 }
 @media(max-width:370px){.cl-titlebar .cl-title .cl-signal{display:none}}
+.cl-turn-status .cl-turn-saved {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 6px 0;
+}
+.cl-turn-saved details { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.cl-turn-saved summary { cursor: pointer; color: #665839; padding: 3px 0; }
+.cl-turn-saved summary:focus-visible { outline: 2px solid #8c7447; outline-offset: -2px; }

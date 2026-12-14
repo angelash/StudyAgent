@@ -3,7 +3,7 @@
   "longLineThreshold": 240,
   "totals": {
     "directStoreAccess": 75,
-    "longLines": 6684
+    "longLines": 6676
   },
   "directStoreAccess": {
     "apps/api/src/cli.ts": 3,
@@ -149,7 +149,7 @@
     "apps/api/src/modules/diagnostics/controlled-native.ts": 7,
     "apps/api/src/modules/diagnostics/controlled-report-integrity.ts": 6,
     "apps/api/src/modules/diagnostics/controlled-response-origin.ts": 3,
-    "apps/api/src/modules/diagnostics/controlled-storage.integration.test.ts": 67,
+    "apps/api/src/modules/diagnostics/controlled-storage.integration.test.ts": 64,
     "apps/api/src/modules/diagnostics/curriculum-package.integration.test.ts": 2,
     "apps/api/src/modules/diagnostics/diagnostics.module.ts": 1,
     "apps/api/src/modules/diagnostics/diagnostics.service.ts": 3,
@@ -412,7 +412,7 @@
     "apps/api/src/modules/library/paper-practice.integration.test.ts": 6,
     "apps/api/src/modules/library/paper-practice.service.ts": 7,
     "apps/api/src/modules/library/paper-review-eligibility.ts": 1,
-    "apps/api/src/modules/library/paper-selection-business.integration.test.ts": 3,
+    "apps/api/src/modules/library/paper-selection-business.integration.test.ts": 2,
     "apps/api/src/modules/library/paper-selection-record.ts": 1,
     "apps/api/src/modules/library/paper-student-source-access.integration.test.ts": 2,
     "apps/api/src/modules/operations/operations-capabilities.service.ts": 9,
@@ -473,7 +473,7 @@
     "apps/web/app/studio/classroom/check-source.tsx": 2,
     "apps/web/app/studio/classroom/chemistry-experiment.tsx": 3,
     "apps/web/app/studio/classroom/code-workbench.tsx": 2,
-    "apps/web/app/studio/classroom/practice-panel.tsx": 13,
+    "apps/web/app/studio/classroom/practice-panel.tsx": 12,
     "apps/web/app/studio/classroom/reply-board-notes.ts": 2,
     "apps/web/app/studio/classroom/retention-display.tsx": 7,
     "apps/web/app/studio/classroom/tool-tour.tsx": 1,
@@ -678,9 +678,9 @@
     "tests/e2e/retention-evidence.spec.ts": 5,
     "tests/e2e/source-course-check.spec.ts": 27,
     "tests/e2e/source-course-lifecycle.spec.ts": 24,
-    "tests/e2e/source-course-long.spec.ts": 16,
+    "tests/e2e/source-course-long.spec.ts": 14,
     "tests/e2e/source-course-project.spec.ts": 20,
-    "tests/e2e/source-course.spec.ts": 44,
+    "tests/e2e/source-course.spec.ts": 43,
     "tests/e2e/studio-assistant.spec.ts": 23,
     "tests/e2e/teaching-tools.spec.ts": 7,
     "tests/e2e/topic-whiteboard.spec.ts": 5,

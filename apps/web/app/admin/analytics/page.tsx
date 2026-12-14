@@ -236,8 +236,10 @@ export default function AdminAnalyticsPage() {
         </section>
       ) : null}
 
-      {identity?.role === 'admin' && <RuntimeCapabilities key={identity.id} ownerId={identity.id} />}
-      {identity?.role === 'admin' && <AssistantReplyReviews key={identity.id} ownerId={identity.id} />}
+      {identity?.role === 'admin' && <React.Fragment key={identity.id}>
+        <RuntimeCapabilities ownerId={identity.id} />
+        <AssistantReplyReviews ownerId={identity.id} />
+      </React.Fragment>}
 
       {aiQuality && current ? (
         <section style={{ marginTop: 28, display: 'grid', gap: 20 }}>

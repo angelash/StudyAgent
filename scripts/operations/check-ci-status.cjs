@@ -1,49 +1,74 @@
 #!/usr/bin/env node
-// Release gate: a commit may be published only after every GitHub Actions check run
-// for that exact SHA has completed successfully.
-//   node scripts/operations/check-ci-status.cjs [sha]        default: HEAD
-// Uses the GitHub CLI (`gh`, already authenticated) when available; otherwise
-// GITHUB_TOKEN with the REST API. Exit 0 = all green, 1 = failed, 2 = pending/unknown.
+// Release requires the current main revision and a complete, successful Verify suite on that revision.
+// Exit 1 = known failure, exit 2 = incomplete, stale or unverifiable.
 const { spawnSync } = require('node:child_process');
 
+const expected = ['application', 'postgres', ...Array.from({length:4},(_,i)=>'browser ('+(i+1)+')')];
+const unknown = reason => ({ code:2, reason });
+function evaluate({ sha, head, remote, runs, checks }) {
+  if (!/^[0-9a-f]{40}$/.test(sha) || sha !== head || sha !== remote)
+    return unknown('目标提交、本地 HEAD 和远端 main 必须一致');
+  if (!Array.isArray(checks) || !Array.isArray(runs)) return unknown('没有可核实的检查记录');
+  const verify = runs.filter(run => run.head_sha === sha && run.head_branch === 'main' && run.name === 'Verify'
+    && run.path === '.github/workflows/verify.yml' && ['push','workflow_dispatch'].includes(run.event))
+    .sort((a,b)=>b.id-a.id)[0];
+  if (!verify || !Number.isSafeInteger(verify.id) || !Number.isSafeInteger(verify.check_suite_id))
+    return unknown('缺少对应提交的 Verify 工作流');
+  if (checks.some(c=>c.head_sha!==sha)) return unknown('检查记录包含其他提交');
+  const actions = checks.filter(c=>c.app?.slug==='github-actions');
+  const suite = actions.filter(c=>c.check_suite?.id===verify.check_suite_id);
+  const failed = [...actions,verify].filter(c=>c.status==='completed' && c.conclusion!=='success');
+  if (failed.length) return {code:1,reason:'存在未成功的检查 '+failed.map(c=>c.name+' ('+c.conclusion+')').join(', ')};
+  const missing = expected.filter(name=>suite.filter(c=>c.name===name).length!==1);
+  if (missing.length) return unknown('必需检查缺失或重复 '+missing.join(', '));
+  if ([...actions,verify].some(c=>c.status!=='completed' || c.conclusion!=='success'))
+    return unknown('工作流或检查仍未完成');
+  return {code:0,reason:'目标提交的 Verify 六项和其他 GitHub Actions 检查均已通过'};
+}
+
 function git(args) {
-  const result = spawnSync('git', args, { encoding: 'utf8' });
-  if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr.trim()}`);
+  const result=spawnSync('git',args,{encoding:'utf8',windowsHide:true,timeout:30000});
+  if (result.status!==0) throw Error('无法确认 Git 版本');
   return result.stdout.trim();
 }
-
 function repositorySlug() {
-  const remote = git(['remote', 'get-url', 'origin']);
-  const match = /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?$/.exec(remote);
-  if (!match) throw new Error(`origin is not a GitHub remote: ${remote}`);
-  return `${match[1]}/${match[2]}`;
+  const remote=git(['remote','get-url','origin']);
+  const match=/github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?$/.exec(remote);
+  if (!match) throw Error('无法确认 GitHub 仓库');
+  return match[1]+'/'+match[2];
 }
-
-async function checkRuns(slug, sha) {
-  const route = `repos/${slug}/commits/${sha}/check-runs?per_page=100`;
-  const gh = spawnSync('gh', ['api', route], { encoding: 'utf8', shell: process.platform === 'win32' });
-  if (gh.status === 0) return JSON.parse(gh.stdout).check_runs;
-  const token = process.env.GITHUB_TOKEN;
-  if (!token) throw new Error('Neither an authenticated `gh` CLI nor GITHUB_TOKEN is available');
-  const response = await fetch(`https://api.github.com/${route}`, {
-    headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' },
+async function github(route) {
+  const gh=spawnSync('gh',['api',route],{encoding:'utf8',windowsHide:true,timeout:30000,maxBuffer:16*1024*1024});
+  if (gh.status===0) return JSON.parse(gh.stdout);
+  const token=process.env.GITHUB_TOKEN;
+  if (!token) throw Error('无法通过 GitHub CLI 读取检查，请核对连接与登录状态');
+  const response=await fetch('https://api.github.com/'+route,{
+    headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28'},
+    signal:AbortSignal.timeout(30000),redirect:'error',
   });
-  if (!response.ok) throw new Error(`GitHub API returned ${response.status}`);
-  return (await response.json()).check_runs;
+  if (!response.ok) throw Error('GitHub API 请求失败 '+response.status);
+  return response.json();
 }
-
+function completeList(data, field) {
+  const list=data?.[field];
+  if (!Array.isArray(list) || list.length!==data.total_count) throw Error('GitHub 返回的检查列表不完整');
+  return list;
+}
 async function main() {
-  const sha = git(['rev-parse', process.argv[2] ?? 'HEAD']);
-  const slug = repositorySlug();
-  const runs = await checkRuns(slug, sha);
-  if (!runs.length) { process.stdout.write(`No CI check runs found for ${sha}. Push first and wait for Verify.\n`); process.exit(2); }
-  const lines = runs.map(run => `  ${run.status === 'completed' ? run.conclusion : run.status}  ${run.name}`);
-  const pending = runs.filter(run => run.status !== 'completed');
-  const failed = runs.filter(run => run.status === 'completed' && !['success', 'skipped', 'neutral'].includes(run.conclusion));
-  process.stdout.write(`CI for ${slug}@${sha.slice(0, 12)}:\n${lines.join('\n')}\n`);
-  if (failed.length) { process.stdout.write('Release blocked: CI failed.\n'); process.exit(1); }
-  if (pending.length) { process.stdout.write('Release blocked: CI still running.\n'); process.exit(2); }
-  process.stdout.write('CI green: this exact commit may be published.\n');
+  const arg=process.argv[2] ?? 'HEAD';
+  if (arg!=='HEAD' && !/^[a-f0-9]{7,40}$/i.test(arg)) throw Error('请提供 HEAD 或提交哈希');
+  const sha=git(['rev-parse','--verify',arg+'^{commit}']);
+  const slug=repositorySlug(), base='repos/'+slug+'/';
+  const [runs,checks]=await Promise.all([
+    github(base+'actions/workflows/verify.yml/runs?branch=main&head_sha='+sha+'&per_page=100').then(r=>completeList(r,'workflow_runs')),
+    github(base+'commits/'+sha+'/check-runs?filter=latest&per_page=100').then(r=>completeList(r,'check_runs')),
+  ]);
+  const remote=git(['ls-remote','--exit-code','origin','refs/heads/main']).split(/\s/)[0];
+  const result=evaluate({sha,head:git(['rev-parse','HEAD']),remote,runs,checks});
+  console.log('CI '+slug+'@'+sha);
+  for (const run of checks) console.log('  '+(run.status==='completed'?run.conclusion:run.status)+'  '+run.name);
+  console.log((result.code ? '发布检查未通过，' : '')+result.reason);
+  process.exitCode=result.code;
 }
-
-main().catch(error => { process.stderr.write(`Release gate could not verify CI: ${error.message}\n`); process.exit(2); });
+module.exports={evaluate,completeList};
+if (require.main===module) main().catch(error=>{console.error('无法确认发布条件，'+error.message);process.exitCode=2;});

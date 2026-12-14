@@ -58,4 +58,7 @@ test('operations analytics: late original refresh cannot replace the newer respo
   await expect(page.getByText('722', { exact: true })).toBeVisible();
   release(); await expect(page.getByText('711', { exact: true })).toHaveCount(0);
   await expect(page.getByText('722', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: '工具与依赖', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: '检查工具与依赖', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('region', { name: '助教回答审核', exact: true })).toHaveCount(1);
 });
