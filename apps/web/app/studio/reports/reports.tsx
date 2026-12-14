@@ -4,7 +4,6 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { Subject } from '@study-agent/contracts';
-import { apiRequest } from '../../../lib/api';
 import { sharedRequest } from '../../../lib/shared-resource';
 import { loadLearners } from '../../../lib/learners';
 import { useSessionUser, type SessionUser } from '../../../lib/session-user';

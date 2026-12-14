@@ -13,6 +13,9 @@ import {
 import { QuestionWorkspaceService } from '../question-workspace/question-workspace.service';
 import { getCurriculumScaffold } from './curriculum-scaffold';
 
+// DomainSelector limits the number of values per predicate.
+export const CONTENT_SELECTION_LIMIT = 10_000;
+
 const gradeMap: Record<string, number> = {
   一: 1,
   二: 2,
@@ -56,7 +59,7 @@ export class ContentService {
   ) {}
 
   listTextbooks(subject?: Subject) {
-    return subject ? this.store.select('textbookVolumes', { subject: subject }) : this.store.textbookVolumes;
+    return subject ? this.store.select('textbookVolumes', { subject }) : this.store.inspect('textbookVolumes');
   }
 
   importTextbooks(requestUser: InMemoryUserAccount, subject?: Subject, publisherVersion?: string) {
@@ -140,13 +143,11 @@ export class ContentService {
     const volume = this.requireVolume(volumeId);
     this.ensureVolumeCurriculumScaffold(volume);
 
-    const units = this.store.textbookUnits
-      .filter((item) => item.volumeId === volumeId)
+    const units = this.store.select('textbookUnits', { volumeId })
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((unit) => ({
         ...unit,
-        lessons: this.store.textbookLessons
-          .filter((lesson) => lesson.unitId === unit.id)
+        lessons: this.store.select('textbookLessons', { unitId: unit.id })
           .sort((a, b) => a.sortOrder - b.sortOrder)
           .map((lesson) => ({
             ...lesson,
@@ -178,7 +179,10 @@ export class ContentService {
       return [];
     }
     const wanted = new Set(knowledgePointIds);
-    return this.store.knowledgePoints.filter((item) => wanted.has(item.id));
+    // Concatenating batches in caller order would change the stored order.
+    return wanted.size <= CONTENT_SELECTION_LIMIT
+      ? this.store.select('knowledgePoints', { id: [...wanted] })
+      : this.store.inspect('knowledgePoints').filter((item) => wanted.has(item.id));
   }
 
   createKnowledgePoint(
@@ -304,8 +308,8 @@ export class ContentService {
     const knowledgePointIds = new Set(
       volumeTree.units.flatMap((unit) => unit.lessons.flatMap((lesson) => lesson.knowledgePoints.map((knowledgePoint) => knowledgePoint.id))),
     );
-    const questionCount = this.store.questions.filter(
-      (item) => item.subject === volume.subject && item.knowledgePointIds.some((knowledgePointId) => knowledgePointIds.has(knowledgePointId)),
+    const questionCount = this.store.select('questions', { subject: volume.subject }).filter(
+      (item) => item.knowledgePointIds.some((knowledgePointId) => knowledgePointIds.has(knowledgePointId)),
     ).length;
 
     return {
@@ -340,15 +344,10 @@ export class ContentService {
   }
 
   getPublishedQuestions(subject: Subject, knowledgePointIds?: string[]) {
-    return this.store.questions.filter((item) => {
-      if (item.subject !== subject || item.status !== 'published') {
-        return false;
-      }
-      if (!knowledgePointIds || knowledgePointIds.length === 0) {
-        return true;
-      }
-      return item.knowledgePointIds.some((kpId) => knowledgePointIds.includes(kpId));
-    });
+    const published = this.store.select('questions', { subject, status: 'published' });
+    if (!knowledgePointIds?.length) return published;
+    const wanted = new Set(knowledgePointIds);
+    return published.filter((item) => item.knowledgePointIds.some((id) => wanted.has(id)));
   }
 
   private requireQuestion(questionId: string) {
@@ -389,22 +388,42 @@ export class ContentService {
     }
   }
 
+  private lessonsForUnits(unitIds: string[]) {
+    if (!unitIds.length) return [];
+    if (unitIds.length <= CONTENT_SELECTION_LIMIT) return this.store.select('textbookLessons', { unitId: unitIds });
+    const wanted = new Set(unitIds);
+    return this.store.inspect('textbookLessons').filter((lesson) => wanted.has(lesson.unitId));
+  }
+
+  private pointsForLessons(lessons: TextbookLesson[]) {
+    const lessonIds = lessons.map((lesson) => lesson.id).filter(Boolean);
+    if (!lessonIds.length) return [];
+    if (lessonIds.length <= CONTENT_SELECTION_LIMIT) return this.store.select('knowledgePoints', { lessonId: lessonIds });
+    const wanted = new Set(lessonIds);
+    return this.store.inspect('knowledgePoints').filter((point) => point.lessonId && wanted.has(point.lessonId));
+  }
+
+  getVolumeKnowledgePoints(volumeId: string) {
+    const unitIds = this.store.select('textbookUnits', { volumeId }).map((unit) => unit.id);
+    return this.pointsForLessons(this.lessonsForUnits(unitIds));
+  }
+
   private ensureVolumeCurriculumScaffold(volume: TextbookVolume) {
     const volumeUnits = this.store.select('textbookUnits', { volumeId: volume.id });
-    const volumeUnitIds = new Set(volumeUnits.map((item) => item.id));
-    const volumeLessons = this.store.textbookLessons.filter((item) => volumeUnitIds.has(item.unitId));
-    const volumeLessonIds = new Set(volumeLessons.map((item) => item.id));
-    const hasKnowledgePoints = this.store.knowledgePoints.some((item) => item.lessonId && volumeLessonIds.has(item.lessonId));
+    const volumeUnitIds = volumeUnits.map((item) => item.id);
+    const volumeLessons = this.lessonsForUnits(volumeUnitIds);
     const hasNonPlaceholderStructure =
       volumeUnits.some((item) => item.title !== '默认单元') || volumeLessons.some((item) => item.title !== volume.displayName);
 
-    if (hasKnowledgePoints || hasNonPlaceholderStructure) {
+    if (hasNonPlaceholderStructure || this.pointsForLessons(volumeLessons).length > 0) {
       return;
     }
 
-    if (volumeUnitIds.size > 0) {
-      this.store.textbookUnits = this.store.textbookUnits.filter((item) => item.volumeId !== volume.id);
-      this.store.textbookLessons = this.store.textbookLessons.filter((item) => !volumeLessonIds.has(item.id));
+    if (volumeUnitIds.length > 0) {
+      this.store.remove('textbookUnits', { volumeId: volume.id });
+      for (let index = 0; index < volumeUnitIds.length; index += CONTENT_SELECTION_LIMIT) {
+        this.store.remove('textbookLessons', { unitId: volumeUnitIds.slice(index, index + CONTENT_SELECTION_LIMIT) });
+      }
     }
 
     const scaffold = getCurriculumScaffold(volume.subject, volume.grade, volume.term);
@@ -443,16 +462,14 @@ export class ContentService {
   }
 
   private ensureVolumeQuestionScaffold(volume: TextbookVolume) {
-    const unitIds = new Set(this.store.select('textbookUnits', { volumeId: volume.id }).map((item) => item.id));
-    const lessonIds = new Set(this.store.textbookLessons.filter((item) => unitIds.has(item.unitId)).map((item) => item.id));
-    const knowledgePoints = this.store.knowledgePoints.filter((item) => item.lessonId && lessonIds.has(item.lessonId));
+    const knowledgePoints = this.getVolumeKnowledgePoints(volume.id);
     const knowledgePointIds = new Set(knowledgePoints.map((item) => item.id));
 
     if (knowledgePoints.length === 0) {
       return;
     }
 
-    const hasLinkedQuestions = this.store.questions.some((item) => item.knowledgePointIds.some((knowledgePointId) => knowledgePointIds.has(knowledgePointId)));
+    const hasLinkedQuestions = this.store.inspect('questions').some((item) => item.knowledgePointIds.some((knowledgePointId) => knowledgePointIds.has(knowledgePointId)));
     if (hasLinkedQuestions) {
       return;
     }

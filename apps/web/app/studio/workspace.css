@@ -1571,13 +1571,6 @@
 .ws-app .sa-composer {
   position: relative
 }
-.ws-app .sa-tools-popover {
-  left: 8px;
-  top: calc(100% + 8px);
-  z-index: 45;
-  max-height: min(500px,65dvh);
-  overflow: auto
-}
 .ws-classroom-shell .cl-exit-course {
   font-size: 16px;
   padding: 5px 13px;

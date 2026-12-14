@@ -100,7 +100,8 @@ export class DiagnosticsService {
     if (plan) {
       if (!['verification', 'retest'].includes(command.intent)) throw new BadRequestException('指导计划只能关联验证或复测');
       if (plan.status !== 'active') throw new BadRequestException('请先启用指导计划');
-      const baselineVersion = plan.baselineReportVersion ?? this.store.diagnosticReports.filter(r => r.sessionId === plan.baselineSessionId && r.createdAt <= plan.createdAt)
+      const baselineVersion = plan.baselineReportVersion ?? this.store.select('diagnosticReports',{sessionId:plan.baselineSessionId})
+        .filter(r => r.createdAt <= plan.createdAt)
         .sort((a, b) => b.version - a.version)[0]?.version ?? 1;
       const baselineReport = this.report(user, plan.baselineSessionId);
       if (this.analysisCompatibility(baselineReport).requiresReanalysis) throw new ConflictException('能力或题族计量方法已更新或原依据无法核对，请先重新分析原报告并核对指导计划');
@@ -554,11 +555,31 @@ export class DiagnosticsService {
     return report;
   }
 
-  allMappings(studentId?: string) {
+  allMappings(studentId?: string, evidence?: readonly DiagnosticResponse[]) {
     const mappings = new Map<string, MeasurementItem>();
-    for (const item of this.store.inspect('measurementItems')) { mappings.set(item.id, item); mappings.set(`${item.id}@${item.version}`, item); }
-    for (const session of studentId ? this.store.select('diagnosticSessions', { studentId }) : this.store.diagnosticSessions) for (const item of session.itemSnapshots) mappings.set(`${item.id}@${item.version}`, item);
+    const ids = evidence && new Set(evidence.map(row=>row.itemId));
+    if (ids?.size===0) return mappings;
+    const current = ids && ids.size<=10000 ? this.store.select('measurementItems',{id:[...ids]})
+      : this.store.inspect('measurementItems');
+    for (const item of current) {
+      if (ids && !ids.has(item.id)) continue;
+      mappings.set(item.id, item);
+      mappings.set(`${item.id}@${item.version}`, item);
+    }
+    // A frozen version takes precedence over today's catalog, including withdrawn items.
+    const history = studentId ? this.store.select('diagnosticSessions', { studentId }) : this.store.inspect('diagnosticSessions');
+    for (const session of history) for (const item of session.itemSnapshots) {
+      if (!ids || ids.has(item.id)) mappings.set(`${item.id}@${item.version}`, item);
+    }
     return mappings;
+  }
+
+  private revisionIds(responses: readonly {id:string}[]) {
+    const ids = new Set(responses.map(response=>response.id));
+    if (!ids.size) return [];
+    const rows = ids.size <= 10000 ? this.store.select('scoringRevisions',{responseId:[...ids]})
+      : this.store.inspect('scoringRevisions').filter(row=>ids.has(row.responseId));
+    return rows.map(row=>row.id);
   }
 
   effectiveResponses(studentId: string, subject: Subject) {
@@ -585,10 +606,10 @@ export class DiagnosticsService {
   }
 
   refreshHypotheses(studentId: string, subject: Subject) {
-    const atoms = this.store.select('knowledgeAtoms', { subject });
-    const next = deriveHypotheses(studentId, subject, atoms,
-      this.definitionEvidence(atoms, this.effectiveResponses(studentId, subject), studentId).compatible,
-      this.allMappings(studentId), this.store.select('diagnosticHypotheses', { studentId, subject }), new Date().toISOString());
+    const atoms = this.store.inspect('knowledgeAtoms').filter(atom=>atom.subject===subject);
+    const responses = this.definitionEvidence(atoms, this.effectiveResponses(studentId, subject), studentId).compatible;
+    const next = deriveHypotheses(studentId, subject, atoms, responses, this.allMappings(studentId,responses),
+      this.store.select('diagnosticHypotheses', { studentId, subject }), new Date().toISOString());
     for (const hypothesis of next) {
       const existing = this.store.find('diagnosticHypotheses', { id: hypothesis.id });
       if (existing) Object.assign(existing, hypothesis); else this.store.append('diagnosticHypotheses', hypothesis);
@@ -603,24 +624,31 @@ export class DiagnosticsService {
   }
 
   profile(user: InMemoryUserAccount, studentId: string, subject: Subject) {
+    return this.profileWithResponses(user, studentId, subject).profile;
+  }
+
+  profileWithResponses(user: InMemoryUserAccount, studentId: string, subject: Subject) {
     this.students.assertCanAccessStudent(user, studentId);
     const scope = this.curriculum.getScope(user, studentId, subject);
     const atoms = this.store.inspect('knowledgeAtoms').filter((item) => item.subject === subject && item.status === 'published' &&
       (!scope || item.grade <= scope.grade));
-    const compatibility = this.definitionEvidence(atoms, this.effectiveResponses(studentId, subject), studentId);
-    const weighted = weightedEvidence(compatibility.compatible, this.allMappings(studentId), new Date());
+    const responses = this.effectiveResponses(studentId, subject);
+    const compatibility = this.definitionEvidence(atoms, responses, studentId);
+    const mappings = this.allMappings(studentId,compatibility.compatible);
+    const weighted = weightedEvidence(compatibility.compatible, mappings, new Date());
     const responsesBySession = new Map<string, DiagnosticResponse[]>();
     for (const response of compatibility.compatible) {
       const rows = responsesBySession.get(response.sessionId) ?? []; rows.push(response); responsesBySession.set(response.sessionId, rows);
     }
-    return { studentId, subject, scope, estimates: atoms.map((atom) => estimateMastery(atom, weighted)),
+    const profile = { studentId, subject, scope, estimates: atoms.map((atom) => estimateMastery(atom, weighted)),
       componentObservations: this.store.select('diagnosticSessions', { studentId, subject, status: ['completed', 'aborted'] })
         .flatMap(session => componentObservations(session, responsesBySession.get(session.id) ?? [], atoms)),
-      hypotheses: deriveHypotheses(studentId, subject, atoms, compatibility.compatible, this.allMappings(studentId),
+      hypotheses: deriveHypotheses(studentId, subject, atoms, compatibility.compatible, mappings,
         this.store.select('diagnosticHypotheses', { studentId, subject }), new Date().toISOString()),
       definitionCompatibility: { incompatibleEvidenceIds: compatibility.incompatibleEvidenceIds, unverifiedEvidenceIds: compatibility.unverifiedEvidenceIds },
       controlledCauses: this.controlledAnalyses(studentId, subject, new Date().toISOString()),
       modelVersion: MEASUREMENT_VERSION, familyIdentityVersion: FAMILY_IDENTITY_VERSION };
+    return {profile,responses};
   }
 
   report(user: InMemoryUserAccount, sessionId: string): DiagnosticReport {
@@ -770,7 +798,8 @@ export class DiagnosticsService {
     const evidence = all.filter((item) => item.sessionId === session.id);
     const atoms = this.definitionsForSession(session);
     const compatibility = this.definitionEvidence(atoms, all, session.studentId, !!session.atomSnapshots);
-    const weighted = weightedEvidence(compatibility.compatible, this.allMappings(session.studentId), new Date(endedAt ?? Date.now()));
+    const mappings = this.allMappings(session.studentId,compatibility.compatible);
+    const weighted = weightedEvidence(compatibility.compatible, mappings, new Date(endedAt ?? Date.now()));
     const estimates = atoms.map((atom) => estimateMastery(atom, weighted));
     const scored = evidence.filter((item) => item.status === 'scored' && item.score !== null);
     const pending = evidence.filter((item) => item.status === 'pending_review').length;
@@ -791,13 +820,13 @@ export class DiagnosticsService {
       rawScore: scored.length ? Math.round(scored.reduce((sum, item) => sum + item.score!, 0) / scored.length * 100) : null,
       coverage: session.coverage, estimates,
       hypotheses: deriveHypotheses(session.studentId, session.subject, atoms,
-        compatibility.compatible, this.allMappings(session.studentId), previous, measuredAt),
+        compatibility.compatible, mappings, previous, measuredAt),
       evidence, unmeasuredAtomIds: estimates.filter((item) => !item.scoredCount).map((item) => item.atomId),
       observations: evidence.map(observedPerformance),
       componentObservations: componentObservations(session, evidence),
       ...(session.blueprint?.verification ? { verification: verificationResult(session.blueprint.verification, evidence) } : {}),
       scopeSnapshot: structuredClone(session.scopeSnapshot),
-      scoringRevisionIds: this.store.scoringRevisions.filter((revision) => all.some((item) => item.id === revision.responseId)).map((item) => item.id),
+      scoringRevisionIds: this.revisionIds(all),
       definitionContext: { origin: session.atomSnapshots ? 'started' : 'unavailable',
         atoms: (session.atomSnapshots ?? []).map(atom => ({ id: atom.id, name: atom.name, version: atom.version, objective: atom.objective,
           successCriterion: atom.successCriterion, fingerprint: session.atomSnapshots ? atomDefinitionFingerprint(atom) : null })),

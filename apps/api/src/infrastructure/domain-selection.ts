@@ -38,7 +38,7 @@ const frozenIndexes = new WeakMap<unknown[], Map<string, Map<unknown, number[]>>
 export function indexedPositions(rows: unknown[], where: DomainSelector): number[] | undefined {
   if (!Object.isFrozen(rows) || !Object.keys(where).length) return undefined;
   const indexes = frozenIndexes.get(rows) ?? new Map<string, Map<unknown, number[]>>(); frozenIndexes.set(rows, indexes);
-  let candidates: Set<number> | undefined;
+  let candidates: number[] | undefined;
   for (const [field, expected] of Object.entries(where)) {
     let index = indexes.get(field);
     if (!index) {
@@ -46,12 +46,18 @@ export function indexedPositions(rows: unknown[], where: DomainSelector): number
       rows.forEach((row, position) => { const value = read(row), group = index!.get(value) ?? []; group.push(position); index!.set(value, group); });
       indexes.set(field, index);
     }
-    const positions = new Set<number>();
-    for (const value of Array.isArray(expected) ? expected : [expected]) for (const position of index.get(value) ?? []) positions.add(position);
-    if (!candidates || positions.size < candidates.size) candidates = positions;
-    if (candidates.size <= 1) break;
+    if (Array.isArray(expected)) {
+      // Each row has exactly one value per field. Only repeated query values can yield duplicates.
+      const groups = Array.from(new Set(expected),value=>index!.get(value) ?? []);
+      const size = groups.reduce((sum,group)=>sum+group.length,0);
+      if (!candidates || size < candidates.length) candidates=groups.flat();
+    } else {
+      const group = index.get(expected) ?? [];
+      if (!candidates || group.length < candidates.length) candidates=group.slice();
+    }
+    if (candidates.length <= 1) break;
   }
-  return candidates ? [...candidates] : undefined;
+  return candidates;
 }
 
 export function sameRecords(expected: unknown[], actual: unknown[]) { return isDeepStrictEqual(expected, actual); }

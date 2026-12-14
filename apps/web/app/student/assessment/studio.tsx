@@ -51,10 +51,7 @@ type Session = { id: string; status: 'in_progress' | 'paused' | 'completed' | 'a
   answeredCount: number; totalCount: number; startedAt: string;
   items: Array<{ id: string; atomId: string; questionId: string; dimension: string; atomName: string; answered: boolean; reason: string }> };
 type Review = ReviewTask & { atomName: string; due: boolean };
-type Retrospective = { fingerprint: string; reviewed: boolean; followupSessionIds: string[]; measurementContext?: { notice: string };
-  comparisons: Array<{ atomId: string; atomName: string; outcome: string; note: string; retentionSamples: number }> };
 const subjects: Array<[Subject, string]> = [['math', '数学'], ['chinese', '语文'], ['english', '英语'], ['chemistry', '化学']];
-const outcomeNames: Record<string, string> = { awaiting_retest: '等待复测', different_definitions: '知识定义待核对，暂不比较', different_dimensions: '测量维度或量规不同', insufficient: '证据待补充', uncertain: '变化尚不确定', improved: '观察到改善', declined: '需要重新指导' };
 const request = <T,>(path: string, body?: unknown, method = 'POST') => apiRequest<T>(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, getAuthToken());
 const previewStorageKey = (studentId: string, subject: string, origin?: TextbookTeachingPracticeOrigin, actorId?: string) => origin
   ? JSON.stringify(['study-teaching-blueprint-v1', actorId, studentId, subject, origin]) : `study-blueprint:${studentId}:${subject}`;
@@ -101,14 +98,13 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
   const [resourceBlocked, setResourceBlocked] = React.useState(false);
   const [report, setReport] = React.useState<DiagnosticReport | null>(null), [plan, setPlan] = React.useState<GuidancePlanView | null>(null);
   const [analysisNeedsUpdate, setAnalysisNeedsUpdate] = React.useState(true);
-  const [reviews, setReviews] = React.useState<Review[]>([]), [retrospective, setRetrospective] = React.useState<Retrospective | null>(null);
+  const [reviews, setReviews] = React.useState<Review[]>([]);
   const [screen, setScreen] = React.useState<'setup' | 'preview' | 'assessment' | 'report' | 'plan'>('setup');
   const [busy, setBusy] = React.useState(false), [loading, setLoading] = React.useState(true), [error, setError] = React.useState('');
   const [loggedIn, setLoggedIn] = React.useState(false), [hint, setHint] = React.useState(''), [saved, setSaved] = React.useState('');
   const [reportPlans, setReportPlans] = React.useState<GuidancePlanView[]>([]);
   const [reportPlanRead, setReportPlanRead] = React.useState<ReportPlanRead>({ ownerId: '', studentId: '', subject: '', phase: 'loading' });
   const [planReadRevision, setPlanReadRevision] = React.useState(0);
-  const [retrospectiveNote, setRetrospectiveNote] = React.useState('');
   const [endOpen, setEndOpen] = React.useState(false), [endReason, setEndReason] = React.useState('');
   const previewRequest = React.useRef({ signature: '', key: '' }), stateRequest = React.useRef({ signature: '', key: '' });
   const sessionReadGeneration = React.useRef(0);
@@ -312,9 +308,9 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
         const requestedPlan = embedded ? null : new URLSearchParams(window.location.search).get('planId');
         if (requestedPlan && !plans.some(p => p.id === requestedPlan)) {
           const safe = new URLSearchParams({ studentId, subject }); window.history.replaceState({}, '', '?' + safe.toString());
-          setSessions(history); setPlan(null); setRetrospective(null); setScreen('setup'); setError('链接中的指导计划不属于当前孩子，已返回学习进度。'); return;
+          setSessions(history); setPlan(null); setScreen('setup'); setError('链接中的指导计划不属于当前孩子，已返回学习进度。'); return;
         }
-        setSessions(history); setPlan(plans.find(p => p.id === requestedPlan) ?? plans[0] ?? null); setRetrospective(null);
+        setSessions(history); setPlan(plans.find(p => p.id === requestedPlan) ?? plans[0] ?? null);
         if (!embedded && new URLSearchParams(window.location.search).get('view') === 'plan' && plans[0]) setScreen('plan');
       }).catch((caught) => { if (!alive) return; if (caught instanceof ApiRequestError && [401, 403].includes(caught.status)) { reportAccessLost(); return; } setReportPlanRead({ ownerId: identity?.id ?? '', studentId, subject, phase: 'error' }); setError(caught.message); });
     return () => { alive = false; };
@@ -497,13 +493,6 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
     await execute(async () => {
       if (review.sessionId) await openSession(await request<Session>(`/diagnostics/sessions/${encodeURIComponent(review.sessionId)}`));
       else await showBlueprint({ studentId, subject, intent: 'retest', includePrerequisites: false, reviewTaskId: review.id }, review.id);
-    });
-  }
-  async function updatePlan(status: 'active' | 'paused' | 'completed') {
-    if (!plan) return;
-    await execute(async () => {
-      setPlan(await request<GuidancePlanView>(`/diagnostics/plans/${plan.id}`, { status, expectedRevision: plan.revision ?? 1, requestKey: crypto.randomUUID() }, 'PATCH'));
-      setReviews(await request<Review[]>(`/diagnostics/plans/${plan.id}/reviews`));
     });
   }
 

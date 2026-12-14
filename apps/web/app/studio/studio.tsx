@@ -12,7 +12,7 @@ import dynamic from 'next/dynamic';
 import { IntegrationCalendar } from './integration-calendar';
 import { MaterialsWorkspace } from './materials-workspace';
 import { copyMaterialsState } from '../../lib/materials-navigation';
-import { XiaojiuModelPicker, useXiaojiuModels } from '../../components/xiaojiu-model-picker';
+import { useXiaojiuModels } from '../../components/xiaojiu-model-picker';
 import './studio.css';
 import { StudioNavigation } from './studio-navigation';
 import { MyCourses } from './my-courses';
@@ -76,7 +76,6 @@ function LearningStudioWorkspace({identity}:{identity:ReturnType<typeof useSessi
   const learnerPicker = React.useRef<HTMLSelectElement | null>(null);
   const subjectPicker = React.useRef<HTMLSelectElement | null>(null);
   const [busy,setBusy] = React.useState(false), [error,setError] = React.useState('');
-  const [tool,setTool] = React.useState('Concept Explanation'), [toolsOpen,setToolsOpen] = React.useState(false);
   const [showBuilder,setShowBuilder] = React.useState(false);
   const builderReturnFocus = React.useRef<HTMLElement | null>(null);
   const [visual,setVisual] = React.useState<StudioOverview['selected'] extends infer T ? T extends {atoms:Array<infer A>} ? A|null : never : never>(null);
@@ -191,16 +190,6 @@ function LearningStudioWorkspace({identity}:{identity:ReturnType<typeof useSessi
     else if(whiteboard)setActiveWhiteboard(whiteboard);
     else if(['home','courses','feed','calendar','materials','history'].includes(requestedView??'')){setView(requestedView as View);setActive(null);}
   },[overview,chemistry,locationVersion]);
-  React.useEffect(()=>{
-    if(!toolsOpen)return;
-    function dismiss(event:PointerEvent|KeyboardEvent){
-      if(event instanceof KeyboardEvent&&event.key!=='Escape')return;
-      const target=event.target as Element|null;
-      if(event instanceof KeyboardEvent||!target?.closest('.sa-tools-popover')&&!target?.closest('[data-tools-trigger]'))setToolsOpen(false);
-    }
-    document.addEventListener('pointerdown',dismiss);document.addEventListener('keydown',dismiss);
-    return()=>{document.removeEventListener('pointerdown',dismiss);document.removeEventListener('keydown',dismiss)};
-  },[toolsOpen]);
   async function makeWhiteboard(text = prompt) {
     if(busy)return;
     if (!studentId || !text.trim()) { setError('请先确认学习档案并输入白板主题'); return; }

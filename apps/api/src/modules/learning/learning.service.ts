@@ -684,7 +684,8 @@ export class LearningService {
           explanation: hypothesis.explanation, nextAction: hypothesis.nextAction })), feed };
   }
 
-  today(user: InMemoryUserAccount, studentId: string, subject: Subject) {
+  today(user: InMemoryUserAccount, studentId: string, subject: Subject,
+    sessions?: ReturnType<DiagnosticsService['listSessions']>) {
     this.students.assertCanAccessStudent(user, studentId);
     const day = studyDay();
     const plans = this.guidance.list(user, studentId, subject), plan = plans.find((item) => item.status === 'active');
@@ -692,10 +693,10 @@ export class LearningService {
     const reviews = this.guidance.reviews(user, studentId, subject);
     return { studentId, subject, day, plan: plan ?? null, awaitingConfirmation: plans.find((item) => item.status === 'proposed') ?? null,
       activities: (plan?.actions ?? []).map((action) => {
-        const session = this.store.practiceSessions.find((item) => item.planId === plan?.id && item.actionId === action.id && item.day === day);
+        const session = this.store.find('practiceSessions',{planId:plan?.id,actionId:action.id,day});
         return { ...action, atomName: definitions?.find(atom => atom.id === action.atomId)?.name ?? action.atomId,
           status: session?.status ?? 'pending', sessionId: session?.id ?? null };
-      }), reviews, incompleteAssessments: this.diagnostics.listSessions(user, studentId, subject).filter((item) => ['in_progress', 'paused'].includes(item.status)),
+      }), reviews, incompleteAssessments: (sessions ?? this.diagnostics.listSessions(user, studentId, subject)).filter((item) => ['in_progress', 'paused'].includes(item.status)),
       notice: '训练可以看提示、订正与重试。训练完成不直接证明掌握，之后用独立新题和间隔复测验证。' };
   }
   start(user: InMemoryUserAccount, planId: string, actionId: string) {
@@ -1044,22 +1045,28 @@ export class LearningService {
         !['contradicted', 'resolved', 'withdrawn'].includes(hypothesis.status)) ?? null : null }));
   }
   overview(user: InMemoryUserAccount) {
-    return this.knowledgeOverview(user, this.store.students.filter((child) => user.role === 'admin' || Boolean(this.store.find('bindings', { parentUserId: user.id, studentId: child.id, status: 'active' }))));
+    if (user.role === 'admin') return this.knowledgeOverview(user, this.store.inspect('students'));
+    const ids = new Set(this.store.select('bindings',{parentUserId:user.id,status:'active'}).map(binding=>binding.studentId));
+    if (!ids.size) return this.knowledgeOverview(user, []);
+    return this.knowledgeOverview(user, ids.size > 10000 ? this.store.inspect('students').filter(row=>ids.has(row.id))
+      : this.store.select('students',{id:[...ids]}));
   }
   /** The learner's own knowledge view: same per-subject reads, each keeping its learner projection. */
   learnerKnowledge(user: InMemoryUserAccount, studentId: string) {
     if (user.role !== 'student') throw new ForbiddenException('本人知识视图仅供孩子本人的学习身份使用');
     this.students.assertCanAccessStudent(user, studentId);
-    return this.knowledgeOverview(user, this.store.students.filter((child) => child.id === studentId));
+    return this.knowledgeOverview(user, this.store.select('students',{id:studentId}));
   }
-  private knowledgeOverview(user: InMemoryUserAccount, children: Array<{ id: string; nickname: string; grade: number }>) {
+  private knowledgeOverview(user: InMemoryUserAccount, children: ReadonlyArray<{ id: string; nickname: string; grade: number }>) {
     return { generatedAt: new Date().toISOString(), day: studyDay(), children: children.map((child) => ({ id: child.id, nickname: child.nickname,
       grade: child.grade, subjects: (['math', 'chinese', 'english', 'chemistry'] as Subject[]).map((subject) => {
-        const profile = this.diagnostics.profile(user, child.id, subject), today = this.today(user, child.id, subject);
+        const {profile,responses} = this.diagnostics.profileWithResponses(user, child.id, subject);
         const sessions = this.diagnostics.listSessions(user, child.id, subject), last = sessions.find((item) => item.status === 'completed');
+        const today = this.today(user, child.id, subject, sessions);
         const learned = new Set(profile.scope?.learnedAtomIds ?? []), estimates = profile.estimates.filter((item) => learned.has(item.atomId));
         const weekStart = Date.now() - 7 * 86_400_000;
-        const children = this.store.select('knowledgeAtoms', { subject, status: 'published' }).filter(atom => atom.parentId && learned.has(atom.parentId));
+        const children = !learned.size ? [] : this.store.inspect('knowledgeAtoms')
+          .filter(atom => atom.subject===subject && atom.status==='published' && atom.parentId && learned.has(atom.parentId));
         const subpointEstimates = children.flatMap(atom => {
           const estimate = profile.estimates.find(row => row.atomId === atom.id), parent = this.store.find('knowledgeAtoms', { id: atom.parentId! });
           return estimate && parent?.prerequisiteIds.includes(atom.id) ? [{ ...estimate, parentAtomId: parent.id, parentAtomName: parent.name }] : [];
@@ -1071,8 +1078,9 @@ export class LearningService {
             unknown: estimates.filter((item) => item.status === 'unknown').length,
             needsEvidence: estimates.filter((item) => item.status === 'insufficient').length },
           week: { completedAssessments: sessions.filter((item) => item.status === 'completed' && Date.parse(item.completedAt!) >= weekStart).length,
-            completedActivities: this.store.practiceSessions.filter((item) => item.studentId === child.id && item.subject === subject && item.status === 'completed' && Date.parse(item.completedAt!) >= weekStart).length,
-            observations: this.diagnostics.effectiveResponses(child.id, subject).filter((item) => Date.parse(item.submittedAt) >= weekStart).length },
+            completedActivities: this.store.select('practiceSessions',{studentId:child.id,subject,status:'completed'})
+              .filter(item=>Date.parse(item.completedAt!) >= weekStart).length,
+            observations: responses.filter((item) => Date.parse(item.submittedAt) >= weekStart).length },
           trend: this.store.select('diagnosticReports', { 'report.studentId': child.id, 'report.subject': subject })
             .sort((a, b) => a.createdAt.localeCompare(b.createdAt)).filter((item, index, all) => !all.slice(index + 1).some((other) => other.sessionId === item.sessionId))
             .filter((item) => user.role !== 'student' || sessions.some((session) => session.id === item.sessionId)).slice(-8)

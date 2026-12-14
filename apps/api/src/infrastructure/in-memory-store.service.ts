@@ -282,23 +282,31 @@ export class InMemoryStoreService implements OnModuleInit, OnApplicationBootstra
 
   /** Equality selection records row and membership dependencies, including absent matches. */
   select<K extends StoreCollection>(collection: K, where: DomainSelector): Array<StoreRecord<K>> {
+    return this.matchRows(collection,where,false);
+  }
+
+  private matchRows<K extends StoreCollection>(collection:K, where:DomainSelector, first:boolean): Array<StoreRecord<K>> {
     validateSelector(where); this.recordRead(collection, where);
     const context = this.contexts.getStore(), predicate = compileSelector(where);
     if (!context) this.outsideContext('select', collection);
     let rows = (context ? context.state[collection] : this.root[collection]) ?? [];
     const dirty = context?.dirty.get(collection) ?? new Set<number>(); context?.dirty.set(collection, dirty);
     const candidates = context && !context.touched.has(collection) && !context.unindexed.has(collection) ? indexedPositions(context.indexBases[collection] ?? [], where) : undefined;
-    const positions = candidates ? [...new Set([...candidates, ...dirty])].sort((a, b) => a - b) : rows.map((_, position) => position);
+    // Keep the full selector read dependency, even when find only needs the first match.
+    // Local edits and appends may now match a different selector from the frozen index.
+    const positions = candidates && (dirty.size ? [...new Set([...candidates,...dirty])] : candidates).sort((a,b)=>a-b);
     const selected: Array<StoreRecord<K>> = [];
-    for (const position of positions) {
+    for (let i=0, n=positions?.length ?? rows.length; i<n; i++) {
+      const position=positions ? positions[i] : i;
       let row = rows[position]; if (!predicate(row)) continue;
       if (Object.isFrozen(row)) { rows = this.mutableCollection(collection, false); row = rows[position] = structuredClone(row); this.workspaceCounters.recordsCloned++; }
       dirty.add(position); selected.push(row as StoreRecord<K>);
+      if (first) break;
     }
     return selected;
   }
 
-  find<K extends StoreCollection>(collection: K, where: DomainSelector): StoreRecord<K> | undefined { return this.select(collection, where)[0]; }
+  find<K extends StoreCollection>(collection: K, where: DomainSelector): StoreRecord<K> | undefined { return this.matchRows(collection, where, true)[0]; }
 
   /** Immutable analysis view. Edits must use find/select so dependencies and local copies remain explicit. */
   inspect<K extends StoreCollection>(collection: K): ReadonlyArray<StoreRecord<K>> {

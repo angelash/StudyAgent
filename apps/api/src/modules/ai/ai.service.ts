@@ -279,9 +279,9 @@ export class AiService {
     this.resolveQuestionContext(session);
     session.scopeKey = createHash('sha256').update(JSON.stringify([user.id, session.userRole, session.studentId, session.subject,
       session.pageContext, session.contextRefType, session.contextRefId, session.contextItemId])).digest('hex');
-    const existing = this.store.assistantSessions.find(s => s.ownerUserId === user.id && s.status === 'active' &&
-      s.userRole === session.userRole && s.studentId === session.studentId && s.subject === session.subject && s.pageContext === session.pageContext &&
-      s.contextRefType === session.contextRefType && s.contextRefId === session.contextRefId && (s.contextItemId ?? null) === session.contextItemId);
+    const existing = this.store.select('assistantSessions',{ownerUserId:user.id,status:'active',userRole:session.userRole,
+      studentId:session.studentId,subject:session.subject,pageContext:session.pageContext,contextRefType:session.contextRefType,
+      contextRefId:session.contextRefId}).find(row=>(row.contextItemId ?? null)===session.contextItemId);
     if (existing) { if (lectureSnapshot || courseSnapshot) this.resolveQuestionContext(existing); existing.scopeKey = session.scopeKey; return this.publicAssistantSession(existing); }
 
     this.store.append('assistantSessions', session);
@@ -446,9 +446,9 @@ export class AiService {
     if (this.courseSnapshot(session, true) || this.lectureSnapshot(session, true) || this.independentStudioContext(session)) return null;
     if (!session.contextRefType && !session.contextRefId) return null;
     if (!session.studentId) throw new BadRequestException('题目上下文必须属于一个学生档案');
-    const matches = (studentId: string, subject: string) => studentId === session.studentId && subject === session.subject;
+    const context = {id:session.contextRefId ?? undefined, studentId:session.studentId, subject:session.subject};
     if (session.contextRefType === 'practice') {
-      const practice = this.store.practiceSessions.find(s => s.id === session.contextRefId && matches(s.studentId, s.subject));
+      const practice = this.store.find('practiceSessions',context);
       if (!practice) throw new NotFoundException('当前学习上下文不存在');
       if (practice.origin !== 'notebook' && practice.status === 'in_progress' && !Boolean(this.store.find('diagnosticPlans', { id: practice.planId, status: 'active' }))) throw new BadRequestException('指导计划已暂停，请先由家长恢复');
       const question = practice.snapshots.find(q => q.id === session.contextItemId);
@@ -462,7 +462,7 @@ export class AiService {
         sourceAssessmentId: practice.sourceAssessmentId };
     }
     if (session.contextRefType === 'diagnostic') {
-      const assessment = this.store.diagnosticSessions.find(s => s.id === session.contextRefId && matches(s.studentId, s.subject));
+      const assessment = this.store.find('diagnosticSessions',context);
       if (!assessment) throw new NotFoundException('当前学习上下文不存在');
       const controlled = controlledSessionOf(assessment);
       if (controlled && controlledFeedbackHeld(controlled)) throw new ConflictException('这组成对任务结束后再打开助教解释和评分；需要暂停时请先保存当前作答');
@@ -480,7 +480,7 @@ export class AiService {
         atomSnapshot: assessment.atomSnapshots?.find(atom => atom.id === item.atomId) };
     }
     if (session.contextRefType === 'plan') {
-      if (session.contextItemId || !this.store.diagnosticPlans.some(p => p.id === session.contextRefId && matches(p.studentId, p.subject))) throw new NotFoundException('当前指导计划不存在');
+      if (session.contextItemId || !this.store.find('diagnosticPlans',context)) throw new NotFoundException('当前指导计划不存在');
       return null;
     }
     throw new BadRequestException('旧助教上下文已退役，请从当前学习流程重新打开');
@@ -497,17 +497,17 @@ export class AiService {
     const bound = this.resolveQuestionContext(session);
     const subject = session.subject;
     const selectedPlanId = bound?.planId ?? (session.contextRefType === 'plan' ? session.contextRefId : undefined);
-    const plan = bound && !selectedPlanId ? undefined : this.store.diagnosticPlans.filter((item) => item.studentId === session.studentId && (!subject || item.subject === subject) &&
-      (!selectedPlanId || item.id === selectedPlanId))
+    const plan = bound && !selectedPlanId ? undefined : this.store.select('diagnosticPlans',{studentId:session.studentId,
+      ...(subject ? {subject} : {}),...(selectedPlanId ? {id:selectedPlanId} : {})})
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     const selectedAssessmentId = session.contextRefType === 'diagnostic' ? session.contextRefId : bound?.kind === 'practice' ? bound.sourceAssessmentId ?? plan?.baselineSessionId : selectedPlanId ? plan?.baselineSessionId : undefined;
-    const reports = bound && !selectedAssessmentId ? [] : this.store.diagnosticReports.filter((item) => item.report.studentId === session.studentId &&
-      (!subject || item.report.subject === subject) && (!selectedAssessmentId || item.report.sessionId === selectedAssessmentId))
+    const reports = bound && !selectedAssessmentId ? [] : this.store.select('diagnosticReports',{'report.studentId':session.studentId,
+      ...(subject ? {'report.subject':subject} : {}),...(selectedAssessmentId ? {'report.sessionId':selectedAssessmentId} : {})})
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.version - a.version);
     const latest = reports[0]?.report;
-    const definitionSession = this.store.diagnosticSessions.find(s => s.id === (selectedAssessmentId ?? latest?.sessionId ?? plan?.baselineSessionId));
+    const definitionSession = this.store.find('diagnosticSessions',{id:selectedAssessmentId ?? latest?.sessionId ?? plan?.baselineSessionId});
     const frozen = definitionSession?.scopeSnapshot;
-    const scope = frozen ?? (bound ? undefined : this.store.learningScopes.filter((item) => item.studentId === session.studentId && (!subject || item.subject === subject))
+    const scope = frozen ?? (bound ? undefined : this.store.select('learningScopes',{studentId:session.studentId,...(subject ? {subject} : {})})
       .sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt))[0]);
     const evidenceIds = [...new Set([...(latest?.evidence.map((item) => item.id) ?? []), ...(session.contextRefType !== 'diagnostic' ? plan?.evidenceIds ?? [] : [])])];
     const atom = bound ? bound.atomSnapshot ?? definitionSession?.atomSnapshots?.find(atom => atom.id === bound.atomId) : null;

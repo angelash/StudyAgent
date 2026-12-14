@@ -18,3 +18,22 @@ python scripts/qa/snapshot-source.py --out data/qa/example-task/source
 2026-11-03 的治理执行记录存放于 `G:/StorageAudits/2026-11-03-StudyAgent-QA/`，历史资料归档目标为 `E:/ColdArchive/2026-11-03/StudyAgent-QA/`。F 盘根目录脚本和报告保留；已迁移子目录使用 junction 保持原路径读取。重新构建历史版本前应按清单核对源码、依赖和运行环境，不能把“路径可读”当作原验收全部可复现。
 
 2026-11-03 后续用户明确授权删除上述历史 QA。167 个 E 盘历史归档及其 F 盘对应目录和联接已永久清除，共删除 628,768 个普通文件、约 103.98 GiB；上段迁移路径仅作历史记录，现已不是恢复入口。当前活跃 QA、数据库和共享依赖保留。删除核验见[回执](../../doc/evidence/2026-11-03/qa-history-deletion/receipt.json)，完整清单与操作记录保留在 `G:/StorageAudits/2026-11-03-StudyAgent-QA-delete/`，未另建历史内容副本。
+
+## 学习流程负载复验
+
+只在本地隔离的 QA 环境使用。脚本自建合成账号、题目、无关学生及证据，每轮从同一驱动的种子库创建新的测试库。只统计实际 HTTP 请求及课堂后台任务的本地耗时。课堂模型返回固定文本，不能用来推断外部模型速度或线上容量。
+
+在仓库根目录执行。只测 SQLite 时把 both 换成 sqlite。双库需要本机已有 data/tools/postgresql-17.11-5/pgsql/bin，使用专有回环端口 15479 和专有目录，不注册系统服务。拒绝连接其他实例。每个标签只用一次。
+
+~~~powershell
+node node_modules/typescript/bin/tsc -p apps/api/tsconfig.build.json --outDir data/qa/learning-load/build
+node scripts/qa/verify-learning-load.cjs --smoke preflight both --qa-build
+node scripts/qa/verify-learning-load.cjs --measure before both --qa-build
+# 应用改动并重新编译到同一隔离目录，再执行对照
+node scripts/qa/verify-learning-load.cjs --measure after both --qa-build
+node scripts/qa/compare-learning-load.cjs before after
+~~~
+
+检查 `data/qa/learning-load/results/` 的种子标识、版本、失败阶段和完整性断言。核对 1、10、30 个并发账号的交卷、原报告回读、知识概览、后台任务和排队时间。各档案只提交一次，再次请求验证幂等。热读每轮三次，单账号下的尾部数据只作观察。冷启动使用新进程，操作系统缓存未清除。锁等待样本可能遗漏短暂等待，数据库调用时长包括往返和调度。保留首败，不纳入不同数据或环境间的对照。
+
+`private/`、`pg/`、`work/` 内含本地实例和合成会话，不提交、不分享。中断后先确认进程、服务归属和未完成的测试库，再依照上方存储规则收尾。

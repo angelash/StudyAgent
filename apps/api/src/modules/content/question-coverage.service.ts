@@ -23,7 +23,7 @@ import {
   ExternalSourceReference,
   listSubjectOpenReferences,
 } from './open-resource-registry';
-import { ContentService } from './content.service';
+import { CONTENT_SELECTION_LIMIT, ContentService } from './content.service';
 
 type BackfillQuestionCoverageCommand = {
   subject?: Subject;
@@ -70,6 +70,16 @@ type CoverageSubjectSummary = {
 };
 
 const supportedSubjects: Subject[] = ['chinese', 'math', 'english', 'chemistry'];
+
+// Only for joins keyed by identity. The order of these lookup rows does not affect the result.
+function lookupRows<T>(keys: string[], select: (batch: string[]) => T[]) {
+  const ids = [...new Set(keys)];
+  const rows: T[] = [];
+  for (let offset = 0; offset < ids.length; offset += CONTENT_SELECTION_LIMIT) {
+    for (const row of select(ids.slice(offset, offset + CONTENT_SELECTION_LIMIT))) rows.push(row);
+  }
+  return rows;
+}
 
 @Injectable()
 export class QuestionCoverageService {
@@ -147,14 +157,10 @@ export class QuestionCoverageService {
       this.contentService.getVolumeTree(volume.id);
     });
 
-    const importedJobsBefore = this.store.questionImportJobs.length;
-    const importedRecordsBefore = this.store.questionImportRecords.length;
-    const draftQuestionsBefore = this.store.questions.filter(
-      (item) => item.subject === subject && item.status === 'draft',
-    ).length;
-    const publishedQuestionsBefore = this.store.questions.filter(
-      (item) => item.subject === subject && item.status === 'published',
-    ).length;
+    const importedJobsBefore = this.store.select('questionImportJobs', { subject }).length;
+    const importedRecordsBefore = this.store.select('questionImportRecords', { subject }).length;
+    const draftQuestionsBefore = this.store.select('questions', { subject, status: 'draft' }).length;
+    const publishedQuestionsBefore = this.store.select('questions', { subject, status: 'published' }).length;
 
     if (command.importTextbookCandidates) {
       await this.importSubjectCandidates(
@@ -170,27 +176,18 @@ export class QuestionCoverageService {
     }
 
     const coverageGroups = this.buildCoverageGroups(subject);
+    // Each generated question belongs only to its own group. Keep the original mutable
+    // rows for mapping normalization without querying the entire subject per group.
+    const published = this.store.select('questions', { subject, status: 'published' });
     coverageGroups.forEach((group, index) => {
       this.ensurePublishedCoverageForGroup(
         requestUser,
         group,
         command.minQuestionsPerKnowledgePoint,
         index,
+        published,
       );
     });
-
-    const importedJobCount =
-      this.store.questionImportJobs.length - importedJobsBefore;
-    const importedRecordCount =
-      this.store.questionImportRecords.length - importedRecordsBefore;
-    const generatedDraftQuestionCount =
-      this.store.questions.filter(
-        (item) => item.subject === subject && item.status === 'draft',
-      ).length - draftQuestionsBefore;
-    const generatedPublishedQuestionCount =
-      this.store.questions.filter(
-        (item) => item.subject === subject && item.status === 'published',
-      ).length - publishedQuestionsBefore;
 
     const summary = this.summarizeSubjectCoverage(
       subject,
@@ -199,10 +196,10 @@ export class QuestionCoverageService {
 
     return {
       ...summary,
-      importedJobCount,
-      importedRecordCount,
-      generatedDraftQuestionCount,
-      generatedPublishedQuestionCount,
+      importedJobCount: summary.importedJobCount - importedJobsBefore,
+      importedRecordCount: summary.importedRecordCount - importedRecordsBefore,
+      generatedDraftQuestionCount: summary.draftQuestionCount - draftQuestionsBefore,
+      generatedPublishedQuestionCount: summary.publishedQuestionCount - publishedQuestionsBefore,
     };
   }
 
@@ -210,54 +207,37 @@ export class QuestionCoverageService {
     subject: Subject,
     minQuestionsPerKnowledgePoint: number,
   ): CoverageSubjectSummary {
-    const knowledgePoints = this.store.knowledgePoints.filter(
-      (item) => item.subject === subject,
-    );
-    const coverageGroups = this.buildCoverageGroups(subject);
-    const questionAnswerSchemaMap = new Map(
-      this.store.questionAnswerSchemas.map((item) => [item.questionId, item]),
-    );
-
-    const publishedQuestions = this.store.questions.filter(
-      (item) => item.subject === subject && item.status === 'published',
-    );
-    const draftQuestions = this.store.questions.filter(
-      (item) => item.subject === subject && item.status === 'draft',
-    );
-
+    const knowledgePoints = this.store.select('knowledgePoints', { subject });
+    const groupKeys = new Set(knowledgePoints.map((point) => this.buildCoverageGroupKey(point)));
+    const questions = this.store.select('questions', { subject });
+    const publishedQuestions = questions.filter((item) => item.status === 'published');
+    const draftQuestions = questions.filter((item) => item.status === 'draft');
+    const sources = lookupRows(questions.map((item) => item.id),
+      (questionId) => this.store.select('questionSources', { questionId }));
+    const sourceById = new Map(sources.map((item) => [item.questionId, item]));
+    const counts = new Map<string, number>();
+    for (const question of publishedQuestions) {
+      for (const id of new Set(question.knowledgePointIds)) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
     const belowTargetKnowledgePointCount = knowledgePoints.filter(
-      (knowledgePoint) =>
-        this.countPublishedQuestionsForKnowledgePoint(
-          knowledgePoint.id,
-          publishedQuestions,
-        ) < minQuestionsPerKnowledgePoint,
+      (point) => (counts.get(point.id) ?? 0) < minQuestionsPerKnowledgePoint,
     ).length;
 
     return {
       subject,
-      textbookCount: this.store.textbookVolumes.filter(
-        (item) => item.subject === subject,
-      ).length,
+      textbookCount: this.store.select('textbookVolumes', { subject }).length,
       knowledgePointCount: knowledgePoints.length,
-      knowledgeGroupCount: coverageGroups.length,
+      knowledgeGroupCount: groupKeys.size,
       publishedQuestionCount: publishedQuestions.length,
       draftQuestionCount: draftQuestions.length,
-      importedJobCount: this.store.questionImportJobs.filter(
-        (item) => item.subject === subject,
-      ).length,
-      importedRecordCount: this.store.questionImportRecords.filter(
-        (item) => item.subject === subject,
-      ).length,
+      importedJobCount: this.store.select('questionImportJobs', { subject }).length,
+      importedRecordCount: this.store.select('questionImportRecords', { subject }).length,
       generatedPublishedQuestionCount: publishedQuestions.filter((question) => {
-        const source = this.store.questionSources.find(
-          (item) => item.questionId === question.id,
-        );
+        const source = sourceById.get(question.id);
         return Boolean(source?.notes?.includes('知识点补齐服务'));
       }).length,
       generatedDraftQuestionCount: draftQuestions.filter((question) => {
-        const source = this.store.questionSources.find(
-          (item) => item.questionId === question.id,
-        );
+        const source = sourceById.get(question.id);
         return Boolean(source?.importJobId);
       }).length,
       belowTargetKnowledgePointCount,
@@ -267,7 +247,7 @@ export class QuestionCoverageService {
   private async importSubjectCandidates(
     requestUser: InMemoryUserAccount,
     subject: Subject,
-    volumes: TextbookVolume[],
+    volumes: readonly TextbookVolume[],
     candidateVolumeLimit: number,
   ) {
     if (candidateVolumeLimit <= 0) {
@@ -275,8 +255,7 @@ export class QuestionCoverageService {
     }
 
     const alreadyImported = new Set(
-      this.store.questionImportJobs
-        .filter((item) => item.subject === subject)
+      this.store.select('questionImportJobs', { subject })
         .map((item) => item.sourcePathOrUrl),
     );
 
@@ -305,32 +284,26 @@ export class QuestionCoverageService {
     requestUser: InMemoryUserAccount,
     subject: Subject,
   ) {
-    const knowledgePoints = this.store.knowledgePoints.filter(
-      (item) => item.subject === subject,
-    );
+    const knowledgePoints = this.store.select('knowledgePoints', { subject });
     if (knowledgePoints.length === 0) {
       return;
     }
 
     const volumeBySourcePath = new Map(
-      this.store.textbookVolumes
-        .filter((item) => item.subject === subject)
+      this.store.select('textbookVolumes', { subject })
         .map((item) => [item.sourcePath, item]),
     );
 
-    const pendingRecords = this.store.questionImportRecords.filter(
-      (item) =>
-        item.subject === subject &&
-        item.reviewStatus === 'pending' &&
-        (item.qualityLevel === 'high' || item.qualityLevel === 'medium'),
-    );
+    const pendingRecords = this.store.select('questionImportRecords', {
+      subject, reviewStatus: 'pending', qualityLevel: ['high', 'medium'],
+    });
 
     pendingRecords.forEach((record) => {
       const volume = volumeBySourcePath.get(record.sourcePath) ?? null;
       const scopedKnowledgePoints =
         volume === null
           ? knowledgePoints
-          : this.getVolumeKnowledgePoints(volume.id);
+          : this.contentService.getVolumeKnowledgePoints(volume.id);
       const targetKnowledgePointId = pickBestKnowledgePointId(
         subject,
         `${record.candidateStem}\n${record.excerpt}`,
@@ -358,16 +331,14 @@ export class QuestionCoverageService {
     group: CoverageGroup,
     minQuestionsPerKnowledgePoint: number,
     subjectIndex: number,
+    published: Question[],
   ) {
-    const publishedQuestions = this.store.questions.filter(
-      (question) =>
-        question.status === 'published' &&
-        question.subject === group.subject &&
-        question.knowledgePointIds.some((knowledgePointId) =>
-          group.knowledgePoints.some((item) => item.id === knowledgePointId),
-        ),
+    const groupIds = new Set(group.knowledgePoints.map((point) => point.id));
+    const publishedQuestions = published.filter(
+      (question) => question.knowledgePointIds.some((id) => groupIds.has(id)),
     );
     this.normalizeGroupQuestionMappings(publishedQuestions, group);
+    if (publishedQuestions.length >= minQuestionsPerKnowledgePoint) return;
 
     const existingModeSet = new Set(
       publishedQuestions.map((question) => this.resolveQuestionMode(question)),
@@ -475,19 +446,19 @@ export class QuestionCoverageService {
   }
 
   private buildCoverageGroups(subject: Subject) {
-    const lessonMap = new Map(
-      this.store.textbookLessons.map((lesson) => [lesson.id, lesson]),
-    );
-    const unitMap = new Map(
-      this.store.textbookUnits.map((unit) => [unit.id, unit]),
-    );
-    const volumeMap = new Map(
-      this.store.textbookVolumes.map((volume) => [volume.id, volume]),
-    );
+    const knowledgePoints = this.store.select('knowledgePoints', { subject });
+    const lessons = lookupRows(knowledgePoints.flatMap((point) => point.lessonId ? [point.lessonId] : []),
+      (id) => this.store.select('textbookLessons', { id }));
+    const units = lookupRows(lessons.map((lesson) => lesson.unitId),
+      (id) => this.store.select('textbookUnits', { id }));
+    const volumes = lookupRows(units.map((unit) => unit.volumeId),
+      (id) => this.store.select('textbookVolumes', { id }));
+    const lessonMap = new Map(lessons.map((lesson) => [lesson.id, lesson]));
+    const unitMap = new Map(units.map((unit) => [unit.id, unit]));
+    const volumeMap = new Map(volumes.map((volume) => [volume.id, volume]));
 
     const groups = new Map<string, CoverageGroup>();
-    this.store.knowledgePoints
-      .filter((knowledgePoint) => knowledgePoint.subject === subject)
+    knowledgePoints
       .forEach((knowledgePoint) => {
         const key = this.buildCoverageGroupKey(knowledgePoint);
         if (groups.has(key)) {
@@ -522,14 +493,11 @@ export class QuestionCoverageService {
       name: item.name,
     }));
 
-    return this.store.questionImportRecords
-      .filter(
-        (record) =>
-          record.subject === group.subject &&
-          record.reviewStatus !== 'rejected' &&
-          (group.representativeVolume === null ||
-            record.sourcePath === group.representativeVolume.sourcePath),
-      )
+    return this.store.select('questionImportRecords', {
+      subject: group.subject,
+      ...(group.representativeVolume ? { sourcePath: group.representativeVolume.sourcePath } : {}),
+    })
+      .filter((record) => record.reviewStatus !== 'rejected')
       .filter((record) => {
         const knowledgePointId = pickBestKnowledgePointId(
           group.subject,
@@ -1076,9 +1044,7 @@ export class QuestionCoverageService {
     externalReference: ExternalSourceReference | null,
   ): Omit<QuestionSourceRecord, 'questionId'> {
     if (candidateRecord) {
-      const job = this.store.questionImportJobs.find(
-        (item) => item.id === candidateRecord.jobId,
-      );
+      const job = this.store.find('questionImportJobs', { id: candidateRecord.jobId });
       return {
         sourceType: 'internal_textbook',
         sourceName: candidateRecord.sourceName,
@@ -1145,31 +1111,6 @@ export class QuestionCoverageService {
     };
   }
 
-  private countPublishedQuestionsForKnowledgePoint(
-    knowledgePointId: string,
-    publishedQuestions: Question[],
-  ) {
-    return publishedQuestions.filter((question) =>
-      question.knowledgePointIds.includes(knowledgePointId),
-    ).length;
-  }
-
-  private getVolumeKnowledgePoints(volumeId: string) {
-    const unitIds = new Set(
-      this.store.textbookUnits
-        .filter((item) => item.volumeId === volumeId)
-        .map((item) => item.id),
-    );
-    const lessonIds = new Set(
-      this.store.textbookLessons
-        .filter((item) => unitIds.has(item.unitId))
-        .map((item) => item.id),
-    );
-    return this.store.knowledgePoints.filter(
-      (item) => item.lessonId && lessonIds.has(item.lessonId),
-    );
-  }
-
   private isImportableTextbookVolume(volume: TextbookVolume) {
     return !volume.sourcePath.startsWith('builtin://');
   }
@@ -1179,9 +1120,7 @@ export class QuestionCoverageService {
   }
 
   private resolveQuestionMode(question: Question): QuestionAnswerMode {
-    const answerSchema = this.store.questionAnswerSchemas.find(
-      (item) => item.questionId === question.id,
-    );
+    const answerSchema = this.store.find('questionAnswerSchemas', { questionId: question.id });
     if (answerSchema) {
       return answerSchema.mode;
     }

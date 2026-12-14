@@ -93,7 +93,7 @@ export class ProgressService {
     const masteryByKnowledgePointId = new Map(
       masteryHeatmap.snapshots.map((snapshot) => [snapshot.knowledgePointId, snapshot]),
     );
-    const sourceByQuestionId = new Map(this.store.questionSources.map((item) => [item.questionId, item]));
+    const sourceByQuestionId = new Map(this.store.inspect('questionSources').map((item) => [item.questionId, item]));
     const questions = this.collectVolumeQuestions(volume.id, subject, knowledgePointIdSet, sourceByQuestionId);
 
     this.ensureQuestionKnowledgeBindings(subject, knowledgePoints, knowledgePointIdSet, questions, sourceByQuestionId);
@@ -174,15 +174,15 @@ export class ProgressService {
     }
 
     return {
-      studentCount: this.store.students.length,
+      studentCount: this.store.inspect('students').length,
       activeParentCount: new Set(this.store.select('bindings', { status: 'active' }).map((item) => item.parentUserId)).size,
-      textbookVolumeCount: this.store.textbookVolumes.length,
-      knowledgePointCount: this.store.knowledgeAtoms.length,
-      publishedQuestionCount: this.store.select('questions', { status: 'published' }).length,
-      completedAssessmentCount: this.store.select('diagnosticSessions', { status: 'completed' }).length,
-      completedMissionCount: this.store.select('practiceSessions', { status: 'completed' }).length,
-      activeStudyPlanCount: this.store.select('diagnosticPlans', { status: 'active' }).length,
-      aiInsightCount: this.store.aiInsights.length,
+      textbookVolumeCount: this.store.inspect('textbookVolumes').length,
+      knowledgePointCount: this.store.inspect('knowledgeAtoms').length,
+      publishedQuestionCount: this.store.inspect('questions').filter(row=>row.status==='published').length,
+      completedAssessmentCount: this.store.inspect('diagnosticSessions').filter(row=>row.status==='completed').length,
+      completedMissionCount: this.store.inspect('practiceSessions').filter(row=>row.status==='completed').length,
+      activeStudyPlanCount: this.store.inspect('diagnosticPlans').filter(row=>row.status==='active').length,
+      aiInsightCount: this.store.inspect('aiInsights').length,
     };
   }
 
@@ -191,18 +191,19 @@ export class ProgressService {
       throw new ForbiddenException('Admin role is required');
     }
 
+    const insights = this.store.inspect('aiInsights');
     const sourceBreakdown = {
-      assessment: this.store.select('aiInsights', { sourceType: 'assessment' }).length,
-      hint: this.store.select('aiInsights', { sourceType: 'hint' }).length,
-      assistant: this.store.select('aiInsights', { sourceType: 'assistant' }).length,
+      assessment: insights.filter(item=>item.sourceType==='assessment').length,
+      hint: insights.filter(item=>item.sourceType==='hint').length,
+      assistant: insights.filter(item=>item.sourceType==='assistant').length,
     };
     const confidenceBreakdown = {
-      low: this.store.select('aiInsights', { 'payload.confidenceLevel': 'low' }).length,
-      medium: this.store.select('aiInsights', { 'payload.confidenceLevel': 'medium' }).length,
-      high: this.store.select('aiInsights', { 'payload.confidenceLevel': 'high' }).length,
+      low: insights.filter(item=>item.payload.confidenceLevel==='low').length,
+      medium: insights.filter(item=>item.payload.confidenceLevel==='medium').length,
+      high: insights.filter(item=>item.payload.confidenceLevel==='high').length,
     };
-    const reviewRequiredCount = this.store.aiInsights.filter((item) => item.payload.reviewRequired).length;
-    const assistantInsights = this.store.select('aiInsights', { sourceType: 'assistant' });
+    const reviewRequiredCount = insights.filter((item) => item.payload.reviewRequired).length;
+    const assistantInsights = insights.filter(item=>item.sourceType==='assistant');
     const searchBackedAssistantCount = assistantInsights.filter((item) => this.getSearchResultCount(item) > 0).length;
     const searchBackedAssistantRate =
       assistantInsights.length > 0
@@ -210,13 +211,13 @@ export class ProgressService {
         : 0;
 
     return {
-      totalInsightCount: this.store.aiInsights.length,
+      totalInsightCount: insights.length,
       sourceBreakdown,
       confidenceBreakdown,
       reviewRequiredCount,
       searchBackedAssistantCount,
       searchBackedAssistantRate,
-      recentInsights: this.store.select('aiInsights', {})
+      recentInsights: [...insights]
         .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())
         .slice(0, 8)
         .map((item) => ({
@@ -268,11 +269,7 @@ export class ProgressService {
   ) {
     const volume = this.contentService.getTextbookVolume(volumeId);
 
-    return this.store.questions.filter((question) => {
-      if (question.subject !== subject) {
-        return false;
-      }
-
+    return this.store.select('questions',{subject}).filter((question) => {
       if (question.knowledgePointIds.some((knowledgePointId) => knowledgePointIdSet.has(knowledgePointId))) {
         return true;
       }

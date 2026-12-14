@@ -139,7 +139,9 @@ export class AssistantTurnService {
         prepared.portalRequest = { id: randomUUID(), ...(share ? { prior } : {}) };
       }
       const sessions=new Set(this.store.select('assistantSessions',{ownerUserId:user.id}).map(s=>s.id));
-      const legacyCount=this.store.assistantMessages.filter(m=>sessions.has(m.sessionId)&&m.sender==='user'&&!paired.has(m.id)&&m.createdAt.startsWith(today)).length;
+      const questions=sessions.size<=10000 ? this.store.select('assistantMessages',{sessionId:[...sessions],sender:'user'})
+        : this.store.inspect('assistantMessages').filter(m=>sessions.has(m.sessionId)&&m.sender==='user');
+      const legacyCount=questions.filter(m=>!paired.has(m.id)&&m.createdAt.startsWith(today)).length;
       if(legacyCount+turns.filter(t=>t.createdAt.startsWith(today)).length>=100)throw new BadRequestException('今天的助教对话已达到100条，可以继续使用评测与指导计划');
       const now=new Date().toISOString(),id=this.store.nextId('assistant_turn'),inputHash=assistantDigest([commandHash,prepared]),authorization=this.authorization(user,session.studentId,authSession);
       const turn:AssistantTurnRecord={id,sessionId,ownerUserId:user.id,studentId:session.studentId,requestKey:c.requestKey,message:c.message,requestedModelId:c.modelId,

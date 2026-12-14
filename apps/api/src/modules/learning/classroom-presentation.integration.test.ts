@@ -33,7 +33,9 @@ describe('frozen bilingual captions, explicit historical upgrade and authorized 
     const row=await fixture(),step=row.lesson.steps[0],track=row.presentation.tracks[step.id],mock=audio();expect(track.units.map((unit:any)=>unit.text)).toEqual(['Dr. Lee measured 3.14 cm.','Next, compare 1/2 and 50%.','Finally, retain a counterexample.']);
     await call('post',base(row.id)+'/narration/'+step.id,{sentenceIndex:1},parent,409);await call('post',base(row.id)+'/narration/'+step.id,{sentenceIndex:99},parent,400);
     await call('patch',base(row.id),{expectedRevision:0,cursor:0,revealed:1,sentenceCursor:1},parent,409);expect((await call('get',base(row.id))).revision).toBe(0);
-    await request(app.getHttpServer()).post('/api'+base(row.id)+'/narration/'+step.id).set('Authorization','Bearer '+parent.token).send({sentenceIndex:1,presentationVersion:'speech-v2',unitId:track.units[1].id}).expect(201);expect(mock).toHaveBeenCalledWith(track.units[1].text,undefined,expect.any(AbortSignal));expect(mock).toHaveBeenCalledTimes(1);
+    await request(app.getHttpServer()).post('/api'+base(row.id)+'/narration/'+step.id).set('Authorization','Bearer '+parent.token).send({sentenceIndex:1,presentationVersion:'speech-v2',unitId:track.units[1].id}).expect(201);
+    expect(mock).toHaveBeenCalledWith(track.units[1].text,undefined,expect.any(AbortSignal),'adult');
+    expect(mock).toHaveBeenCalledTimes(1);
     const saved=await call('patch',base(row.id),position(row,1));expect(saved.sentenceCursor).toBe(1);await call('get',base(row.id),undefined,other,403);
   });
   it('projects the exact old rule without persisting a silent migration and keeps legacy narration usable',async()=>{

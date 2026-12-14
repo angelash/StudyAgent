@@ -421,7 +421,7 @@ export class GuidanceService {
     const all = compatibility.compatible;
     const before = all.filter((item) => item.sessionId === plan.baselineSessionId);
     const after = all.filter((item) => sessions.some((session) => session.id === item.sessionId) && !before.some((baseline) => baseline.questionId === item.questionId));
-    const mappings = this.diagnostics.allMappings(plan.studentId);
+    const mappings = this.diagnostics.allMappings(plan.studentId,all);
     // A delayed observation is labelled retention for mastery, but still measures its
     // original skill using a frozen response scale. Compare only matching scales.
     const comparisonKey = (r: typeof all[number]) => {
