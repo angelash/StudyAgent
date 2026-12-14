@@ -146,6 +146,19 @@ describe('AI topic whiteboards through real HTTP and checkpointed tasks', () => 
     expect((await call('get', base + '/' + saved.whiteboardId)).origin.review.current).toBe(false);
     expect((await call('get', base + '/drafts?search=' + encodeURIComponent('匿名公共空间') + '&limit=2')).items.length).toBe(2);
   });
+  it('withholds a child board before persistence or another model call when its narration and body form a request', async () => {
+    const { input } = await child(), { view } = await prepare(input);
+    vi.mocked(chat.structured).mockImplementationOnce(async (request: any, _schema: any, check: any) => fake(request, value => {
+      Object.assign((value as any).scenes[0], { narration: '先观察并记录数据，然后加我微', body: '信聊观察的条件。' });
+      return check(value);
+    }));
+    await worker.runNext();
+    const failed = await call('get', base + '/drafts/' + view.id);
+    expect(failed.status).toBe('failed');
+    expect(failed.task.errorCode).toBe('topic_whiteboard_output_withheld:minor_contact_request');
+    expect(chat.structured).toHaveBeenCalledTimes(1);
+    await store.requestContext(() => expect(store.find('studioTopicWhiteboardDrafts', { id: view.id }).originalContent).toBeFalsy());
+  });
   it('supports real learning-code generation while keeping other authors drafts private and sharing only confirmed child boards', async () => {
     const childScope = await child(); await call('post', base + '/preflight', adult(), childScope.learner, 403);
     const view = await ready(childScope.input, childScope.learner); await call('get', base + '/drafts/' + view.id, undefined, owner, 404);

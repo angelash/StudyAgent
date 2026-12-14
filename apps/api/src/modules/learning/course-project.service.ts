@@ -8,6 +8,8 @@ import { InMemoryStoreService, InMemoryUserAccount } from '../../infrastructure/
 import { validate } from '../../common/validation';
 import { StudentsService } from '../students/students.service';
 import { XiaojiuChatService } from '../ai/xiaojiu-chat.service';
+import { guardTeachingOutput } from '../ai/teaching-output-guard';
+import { learnerAudience } from '../ai/learner-audience';
 import { adultProjectDefinitions, curriculumProjectDefinition } from './course-project-content';
 import { withStudioFileLease } from '../../infrastructure/studio-file-coordination';
 import { projectFileRoot, verifyProjectFile } from './project-file-storage';
@@ -231,6 +233,8 @@ export class CourseProjectService {
         context, history: [],
         message: '请针对这份已保存阶段草稿给出具体改进建议，并说明哪些问题还需要更多证据。' });
       if (signal?.aborted) throw new BadRequestException('项目建议已停止');
+      if (!guardTeachingOutput(response.reply, learnerAudience(this.store, row.studentId)).allowed)
+        throw new BadRequestException('项目建议未通过教学输出检查，已保留原稿。');
       row.advice.push({ id: this.store.nextId('project_advice'), stageId: stage.id, artifactFingerprint: fingerprint,
         ...(scope?{scope:structuredClone(scope)}:{}),reply: response.reply, modelName: response.modelName, at: new Date().toISOString() });
       this.finish(row, command, 'advice', user);

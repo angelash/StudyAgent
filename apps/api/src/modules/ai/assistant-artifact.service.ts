@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { hiddenReply } from './reply-review';
 import { createHash } from 'node:crypto';
 import { assistantArtifactPreflightSchema, type AssistantArtifactOrigin, type AssistantArtifactPreflight, type AssistantSourceReference } from '@study-agent/contracts';
 import { validate } from '../../common/validation';
@@ -37,7 +38,7 @@ export class AssistantArtifactService {
     const requested = new Set(command.selection.messageIds), selected = new Set(requested), linked = new Set<string>();
     for (const id of requested) {
       const entry = byId.get(id);
-      if (!entry) throw new NotFoundException('所选原消息已不可用或不属于当前会话');
+      if (!entry || hiddenReply(entry.message)) throw new NotFoundException('所选原消息已不可用或不属于当前会话');
       if (entry.message.sender !== 'user' && entry.message.sender !== 'assistant') throw new ConflictException('原消息类型无法核对');
       if (command.selection.includeLinkedQuestions && entry.message.sender === 'assistant' && entry.message.inReplyTo) {
         const question = byId.get(entry.message.inReplyTo);

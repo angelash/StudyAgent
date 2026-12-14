@@ -40,9 +40,12 @@ export class SourceCourseCompilerService {
   }
   private async saved<T>(row:SourceCourseRecord,kind:SourceCourseStageRecord['kind'],key:string,input:unknown,parse:(payload:unknown)=>T):Promise<T|null>{
     return this.store.requestContext(()=>{const stage=this.store.find('sourceCourseStages',{id:stageId(row.id,kind,key)});if(!stage)return null;
-      return verifySavedStage(stage,row,kind,key,input,parse);});
+      const output = verifySavedStage(stage,row,kind,key,input,parse);
+      assertTeachingOutput(output, learnerAudience(this.store, row.studentId), 'course_output_withheld');
+      return output;});
   }
   private save(row:SourceCourseRecord,kind:SourceCourseStageRecord['kind'],key:string,input:unknown,payload:unknown){
+    assertTeachingOutput(payload, learnerAudience(this.store, row.studentId), 'course_output_withheld');
     const id=stageId(row.id,kind,key),existing=this.store.find('sourceCourseStages',{id});if(existing)throw new Error('course_checkpoint_incompatible');
     this.store.append('sourceCourseStages',{id,courseId:row.id,studentId:row.studentId,ownerUserId:row.ownerUserId,kind,key,inputFingerprint:generationDigest(input),outputFingerprint:generationDigest(payload),payload:structuredClone(payload),createdAt:new Date().toISOString(),modelId:row.compilation!.modelId!,modelName:row.compilation!.modelName!});
   }

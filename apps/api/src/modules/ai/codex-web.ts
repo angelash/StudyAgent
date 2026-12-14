@@ -2,10 +2,10 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { spawn } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { terminateChildProcess } from '../../common/terminate-child-process';
 import { resolveCodexInvocation } from './codex-command';
-import { codexIsolationArgs } from './codex-isolation';
+import { codexIsolationArgs, isolatedCodexEnvironment } from './codex-isolation';
 
 export type CodexWebStatus = 'ready' | 'login-required' | 'unavailable';
 export type CodexWebRequest = { prompt: string; schema: object; timeoutMs: number; signal?: AbortSignal; model?: string };
@@ -29,14 +29,19 @@ export function codexWebInvocation(createHome = false) {
   if (invocation.shell) throw new ServiceUnavailableException(unavailable);
   const excluded = [resolve(homedir(), '.codex'), process.env.CODEX_HOME].filter((path): path is string => !!path);
   if (excluded.some(path => !relative(path, home))) throw new ServiceUnavailableException(unavailable);
+  for (let path = home; ; path = dirname(path)) {
+    if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new ServiceUnavailableException(unavailable);
+    if (path === dirname(path)) break;
+  }
   if (createHome) mkdirSync(home, { recursive: true, mode: 0o700 });
   if (existsSync(home)) {
     const entry = lstatSync(home);
     const real = realpathSync(home);
+    const auth = lstatSync(resolve(home, 'auth.json'), { throwIfNoEntry: false });
     if (!entry.isDirectory() || entry.isSymbolicLink() ||
         excluded.some(path => existsSync(path) && !relative(realpathSync(path), real)) ||
         existsSync(resolve(home, 'config.toml')) ||
-        lstatSync(resolve(home, 'auth.json'), { throwIfNoEntry: false })?.isSymbolicLink()) {
+        (auth && (!auth.isFile() || auth.nlink !== 1))) {
       throw new ServiceUnavailableException(unavailable);
     }
   }
@@ -55,7 +60,7 @@ function invoke(cli: Invocation, cwd: string, args: string[], timeoutMs: number,
     if (timeoutMs <= 0) return reject(new ServiceUnavailableException(timedOut));
     const grouped = process.platform !== 'win32';
     // Do not discover skills from the operator's ~/.agents directory. The dedicated CODEX_HOME stays absolute.
-    const env = { ...cli.env, HOME: cwd, USERPROFILE: cwd };
+    const env = isolatedCodexEnvironment(cli.env, cwd);
     const child = spawn(cli.command, args, { cwd, env, windowsHide: true, shell: false, detached: grouped });
     const chunks: Buffer[] = [];
     const limit = prompt === undefined ? 16 * 1024 : 4 * 1024 * 1024;
@@ -150,9 +155,7 @@ export async function runCodexWeb(input: CodexWebRequest): Promise<string> {
     const state = await status(cli, cwd, Math.min(input.timeoutMs, 5_000), input.signal);
     if (state !== 'ready') throw new ServiceUnavailableException(state === 'login-required' ? loginRequired : unavailable);
     const args = ['exec', '--ephemeral', '--json', '--ignore-user-config', '--sandbox', 'read-only', '--skip-git-repo-check',
-      '--color', 'never', ...cli.authOptions, '-c', 'forced_login_method="chatgpt"', '-c', 'history.persistence="none"',
-      '-c', 'project_doc_max_bytes=0', '-c', 'features.view_image=false', '-c', 'features.code_mode=false',
-      '-c', 'features.auth_elicitation=false', '-c', 'features.tool_call_mcp_elicitation=false',
+      '--color', 'never', ...cli.authOptions, '-c', 'forced_login_method="chatgpt"',
       '-c', 'mcp_servers={}', '-c', 'developer_instructions="Only return the requested JSON. Never use tools, execute commands or access files."',
       ...codexIsolationArgs()];
     if (input.model) args.push('--model', input.model);

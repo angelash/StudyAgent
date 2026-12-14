@@ -14,7 +14,7 @@ const escapes: Record<string, string> = { n: '\n', t: '\t', r: '\r', b: '\b', f:
 
 /** Decodes the `reply` string from a partial JSON object; null until its opening quote has arrived. */
 export function partialReply(raw: string): { text: string; complete: boolean } | null {
-  const match = /"reply"\s*:\s*"/.exec(raw);
+  const match = /^\s*\{\s*"reply"\s*:\s*"/.exec(raw);
   if (!match) return null;
   let text = '';
   for (let index = match.index + match[0].length; index < raw.length; index++) {
@@ -38,20 +38,42 @@ export function visibleDraft(raw: string, audience: TeachingOutputAudience): str
   const reply = partialReply(raw);
   if (!reply) return '';
   if (!guardTeachingOutput({ reply: reply.text }, audience).allowed) return null;
-  let shown = reply.complete ? reply.text : reply.text.slice(0, Math.max(0, reply.text.length - DRAFT_HOLD_BACK));
+  let complete = reply.complete;
+  if (reply.complete) {
+    // A reply can end in the first half of a contact request completed by the board.
+    try {
+      const output = JSON.parse(raw);
+      if (output.reply !== reply.text || !guardTeachingOutput(output, audience).allowed) return null;
+    } catch { complete = audience === 'adult'; }
+  }
+  let shown = reply.text;
+  if (!complete) {
+    // Padding must not push a guarded word outside the withheld tail.
+    let held = 0, end = shown.length;
+    for (const char of Array.from(shown).reverse()) {
+      end -= char.length;
+      if (/[\p{L}\p{N}。！？；，、]/u.test(char) && ++held === DRAFT_HOLD_BACK) break;
+    }
+    shown = shown.slice(0, end);
+  }
+  shown = shown.slice(0, MAXIMUM_DRAFT);
   const last = shown.charCodeAt(shown.length - 1);
   if (last >= 0xd800 && last <= 0xdbff) shown = shown.slice(0, -1);
-  return shown.slice(0, MAXIMUM_DRAFT);
+  return guardTeachingOutput(shown, audience).allowed ? shown : null;
 }
 
 @Injectable()
 export class ClassroomTurnDrafts {
-  private readonly drafts = new Map<string, { text: string; withheld: boolean }>();
+  private readonly drafts = new Map<string, { text: string; withheld: boolean; audience: TeachingOutputAudience }>();
   update(turnId: string, raw: string, audience: TeachingOutputAudience) {
     if (this.drafts.get(turnId)?.withheld) return;
     const text = visibleDraft(raw, audience);
-    this.drafts.set(turnId, text === null ? { text: '', withheld: true } : { text, withheld: false });
+    this.drafts.set(turnId, { text: text ?? '', withheld: text === null, audience });
   }
-  get(turnId: string) { const draft = this.drafts.get(turnId); return draft && !draft.withheld && draft.text ? draft.text : undefined; }
+  get(turnId: string, audience?: TeachingOutputAudience) {
+    const draft = this.drafts.get(turnId);
+    if (!draft || draft.withheld || !draft.text || audience === 'minor' && draft.audience === 'adult') return;
+    return draft.text;
+  }
   clear(turnId: string) { this.drafts.delete(turnId); }
 }

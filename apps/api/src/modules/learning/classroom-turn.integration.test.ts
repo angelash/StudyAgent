@@ -242,6 +242,28 @@ describe('durable classroom turns, original position and explicit teaching modes
     await childCalled; const live = await read(child, childTurn); expect(live.status).toBe('running'); expect(live).not.toHaveProperty('draft');
     releaseChild(); await childRunning; expect((await read(child, childTurn)).status).toBe('completed');
   });
+  it('hides an adult draft and rechecks before publishing if a guardian tightens the profile in flight', async () => {
+    const created = await call('post', '/students', { nickname: '合成切换', grade: 4, preferredSessionMinutes: 15,
+      defaultVersionMap: { chinese: '', math: '', english: '' } });
+    const child = await fixture(), studentId = created.profile.id, settings = '/students/' + studentId + '/settings';
+    await call('post', settings, { minor: false });
+    await store.transaction(() => { store.find('classroomSessions', { id: child.id }).studentId = studentId; });
+    const reply = '加我微💬信。' + '先观察不同时间段里记录的结果。'.repeat(5);
+    let release = () => {};
+    const gate = new Promise<void>(done => { release = done; });
+    vi.spyOn(chat, 'reply').mockImplementation(async (input: any) => {
+      input.onText('{"reply":"' + reply); await gate; return { ...structuredReply(), reply };
+    });
+    const turn = await create(child), running = worker.runNext();
+    try {
+      await expect.poll(async () => (await read(child, turn)).draft, { timeout: 10000 }).toContain('加我');
+      await call('post', settings, { minor: true });
+      expect(await read(child, turn)).not.toHaveProperty('draft');
+    } finally { release(); await running; }
+    expect((await read(child, turn)).status).toBe('failed');
+    await store.requestContext(() => expect(store.find('classroomSessions', { id: child.id }).messages
+      .some((item: any) => item.content === reply)).toBe(false));
+  });
   it('recovers an expired worker lease after restart and fences the previous worker output', async () => {
     const row = await fixture(), turn = await create(row), old = await store.tasks.claim(['classroom.turn.reply'], 1);
     expect(old).not.toBeNull(); await app.close(); await boot(); const mock = reply(); await worker.runNext();

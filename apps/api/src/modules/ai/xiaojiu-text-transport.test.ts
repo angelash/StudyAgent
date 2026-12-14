@@ -131,6 +131,15 @@ describe('text-only model transport boundary', () => {
     expect((await pending).status).toBe(502);
     const timed = await command(await transport(upstream, undefined, 30)); expect(timed.status).toBe(502);
   });
+  it.each(['JWT_SECRET', 'database_url', 'MINIMAX_API_KEY', 'NODE_OPTIONS', 'PYTHONPATH', 'LD_PRELOAD'])(
+    'refuses reserved settings as provider credentials: %s', name => {
+      const directory = mkdtempSync(join(tmpdir(), 'text-provider-')); directories.push(directory);
+      const file = join(directory, 'config.toml');
+      for (const setting of ['env_key="' + name + '"', '[model_providers.fixture.env_http_headers]\nHeader="' + name + '"']) {
+        writeFileSync(file, 'model_provider="fixture"\n[model_providers.fixture]\nbase_url="https://fixture.invalid/v1"\n' + setting);
+        expect(() => textProviderConfiguration(file)).toThrow('凭据环境名无效');
+      }
+    });
   it('takes only connection settings and explicitly required environment, excluding service secrets', () => {
     const directory = mkdtempSync(join(tmpdir(), 'text-provider-')); directories.push(directory); const file = join(directory, 'config.toml');
     writeFileSync(file, 'developer_instructions = """\n[model_providers.fake]\nbase_url="https://fake.invalid"\n"""\nmodel_provider="fixture"\n[model_providers.fixture]\nname="Synthetic"\nbase_url="http://127.0.0.1:1234/v1"\nwire_api="responses"\nenv_key="STUDY_TEXT_TEST_KEY"\n[mcp_servers.synthetic]\ncommand="not-run"\n');

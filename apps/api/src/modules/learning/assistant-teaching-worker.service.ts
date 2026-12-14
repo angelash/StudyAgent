@@ -23,7 +23,11 @@ export class AssistantTeachingWorkerService implements OnApplicationBootstrap,On
  private async persist(task:TaskRow,signal:AbortSignal,change:(row:TeachingDraftRecord)=>void,complete=false){
   for(let attempt=0;attempt<3;attempt++)try{return await this.store.transaction(()=>{
    if(signal.aborted)throw Error('assistant_teaching_cancelled');const row=this.store.find('assistantTeachingPracticeDrafts',{id:String(task.payload.draftId),ownerUserId:task.ownerUserId,taskId:task.id});
-   if(!row||row.taskHash!==task.payloadHash||row.generation!==task.generation||!['queued','generating'].includes(row.status))throw Error('assistant_teaching_no_longer_available');this.source.authority(row);change(row);row.revision++;row.updatedAt=new Date().toISOString();return structuredClone(row);
+   if(!row||row.taskHash!==task.payloadHash||row.generation!==task.generation||!['queued','generating'].includes(row.status))throw Error('assistant_teaching_no_longer_available');
+   this.source.authority(row);change(row);
+   assertTeachingOutput([row.originalContent, row.reviewInput, row.content, row.review?.issues],
+     learnerAudience(this.store, row.studentId), 'assistant_teaching_output_withheld');
+   row.revision++;row.updatedAt=new Date().toISOString();return structuredClone(row);
   },complete?{id:task.id,token:task.leaseToken!,result:{draftId:task.payload.draftId}}:{id:task.id,token:task.leaseToken!,mode:'checkpoint',progress:{stage:'assistant-teaching-practice'}});}catch(error){if(!(error instanceof DomainWriteConflict)||attempt===2)throw error;}throw Error('assistant_teaching_checkpoint_failed');
  }
  private request(row:TeachingDraftRecord,signal:AbortSignal,message:object){if(signal.aborted)throw Error('assistant_teaching_cancelled');const text=JSON.stringify(message);if(text.length>30000||row.prepared.context.length>18000)throw Error('assistant_teaching_context_over_budget');

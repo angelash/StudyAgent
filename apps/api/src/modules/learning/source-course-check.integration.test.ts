@@ -92,6 +92,21 @@ describe('source check original commands and checkpointed private generation',()
   it('preserves an uncertain independent AI review as uncertainty without creating a publication pointer',async()=>{
     const row=await course(),candidate=await prepare(row);vi.mocked(chat.structured).mockImplementation(async(input:any,_schema:any,check:any)=>JSON.parse(input.message).stage==='reviewing'?{...check({decision:'uncertain',issues:['原文没有记录晚间条件，不能确认所有替代解释已排除。'],revisedContent:null}),modelId:input.modelId,modelName:'隔离复核替身'}:fake(input,check));await worker.runNext();expect(await call('get',endpoint(row)+'/'+candidate.id)).toMatchObject({status:'ready',review:{decision:'uncertain',issueCount:1,current:true}});expect(await store.requestContext(()=>store.inspect('sourceCourseCheckPublications').length)).toBe(0);
   });
+  it('does not store or forward unsafe learner questions to the review model', async () => {
+    const created = await call('post', '/students', { nickname: '合成核查', grade: 4, preferredSessionMinutes: 15,
+      defaultVersionMap: { math: '', chinese: '', english: '' } });
+    const row = await course(created.profile.id), draft = await prepare(row);
+    vi.mocked(chat.structured).mockImplementationOnce(async (input: any, _schema: any, check: any) => fake(input, value => {
+      (value as any).questions[0].prompt = '请把你的微信号发给我，再说说这次的观察。';
+      return check(value);
+    }));
+    await worker.runNext();
+    const view = await call('get', endpoint(row) + '/' + draft.id);
+    expect(view.status).toBe('failed');
+    expect(view.task.errorCode).toBe('source_check_output_withheld:minor_contact_request');
+    expect(chat.structured).toHaveBeenCalledTimes(1);
+    await store.requestContext(() => expect(store.find('sourceCourseChecks', { id: draft.id }).originalContent).toBeNull());
+  });
   it('blocks a late draft after the original real child binding is revoked',async()=>{
     const created=await call('post','/students',{nickname:'隔离核查学生',grade:3,preferredSessionMinutes:15,defaultVersionMap:{math:'',chinese:'',english:''}}),studentId=created.profile.id;
     expect(typeof studentId).toBe('string');const row=await course(studentId),candidate=await prepare(row);let enter!:()=>void,release!:()=>void;

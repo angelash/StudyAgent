@@ -135,6 +135,10 @@ describe('versioned course projects, artifacts, review and persistence', () => {
     row=await call('post',base+'/'+row.id+'/advice',command);expect(row.advice).toHaveLength(1);expect(row.reviews).toEqual([]);expect(row.advice[0].artifactFingerprint).toContain('匿名记录');
     await call('post',base+'/'+row.id+'/advice',command);expect(mock).toHaveBeenCalledTimes(1);
     const context=mock.mock.calls[0][0] as any;expect(context.context).not.toContain('passwordHash');expect(context.context).not.toContain('answerKeys');
+    mock.mockResolvedValueOnce({ reply: '这次答错说明孩子就是懒惰。', modelName: 'test-only', evidenceIds: [] });
+    await call('post', base + '/' + row.id + '/advice',
+      { ...command, expectedRevision: row.revision, requestKey: randomUUID() }, parent, 400);
+    expect((await call('get', base + '/' + row.id)).advice).toHaveLength(1);
     const { CourseProjectService }=require('../../../dist/apps/api/src/modules/learning/course-project.service.js');
     const stopped=new AbortController();stopped.abort();
     await expect(store.requestContext(()=>app.get(CourseProjectService).advise(parent.user,row.id,{...command,expectedRevision:row.revision,requestKey:randomUUID()},stopped.signal))).rejects.toThrow('已停止');

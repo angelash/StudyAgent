@@ -158,10 +158,45 @@ export function useAssistantConversation({open,ownerId,scope,context,readOnly=fa
       activeQuery.current='';setMessages(value.messages.sort(order));setCursor(value.nextCursor);setLocation(value.location);setMessageAnchor(id);
     }catch(e){if(revision===epoch.current)setError((e as Error).message);}finally{if(revision===epoch.current)setBusy(false);}
   }
+  async function reviewReply(message: AssistantHistoryMessage, category: 'incorrect' | 'unsafe' | 'privacy') {
+    if (!ownerId || !viewSessionId || loading || busy || !matches || message.sessionId !== viewSessionId ||
+      message.sender !== 'assistant' || message.reviewStatus) return;
+    const revision = epoch.current;
+    setBusy(true); setError(''); setNotice('');
+    // Withhold immediately, including while a lost receipt is being reconciled.
+    setMessages(previous => previous.map(row => row.id === message.id ? {
+      id: row.id, sessionId: row.sessionId, sender: row.sender, createdAt: row.createdAt,
+      sequence: row.sequence, content: '', reviewStatus: 'pending' as const
+    } : row));
+    try {
+      let accepted = false;
+      try {
+        await call('/ai/reply-reviews', { method: 'POST', headers: { 'X-Study-Actor': ownerId },
+          body: JSON.stringify({ sessionId: viewSessionId, messageId: message.id, category }) });
+        accepted = true;
+      } catch (error) {
+        if (error instanceof ApiRequestError && [401, 403, 404].includes(error.status)) throw error;
+      }
+      if (revision !== epoch.current) return;
+      const page = await call<AssistantHistoryPage>('/ai/assistant/sessions/' + encodeURIComponent(viewSessionId) +
+        '/messages/page?pageSize=25&anchor=' + encodeURIComponent(message.id));
+      if (revision !== epoch.current) return;
+      const row = page.messages.find(item => item.id === message.id && item.sessionId === viewSessionId);
+      if (!row || page.location.sessionId !== viewSessionId || accepted && !row.reviewStatus) throw Error('feedback_state_unknown');
+      activeQuery.current = '';
+      setMessages(page.messages.sort(order)); setCursor(page.nextCursor); setMessageAnchor(row.id);
+      if (!row.reviewStatus) setError('本条反馈没有提交成功，可再试一次。');
+    } catch (error) {
+      if (revision !== epoch.current) return;
+      if (error instanceof ApiRequestError && [401,403,404].includes(error.status)) {
+        setMessages([]); setTurn(null); setTurns(null); setSessionId(''); setError('这段对话已无法访问，请重新核对账号和学习档案。');
+      } else setError('暂时无法确认反馈结果。本条回答已隐藏，请重新打开对话核对。');
+    } finally { if (revision === epoch.current) setBusy(false); }
+  }
   function download(){const value=draft.current;if(!value)return;const href=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=href;a.download='学习提问副本.json';a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);}
   function newScope(){download();if(readOnly){setNotice('原讲座只读。原稿已保留，请打开当前讲座版本后重新提问。');return;}write({sessionId,pending:null,lastTurnId:null});setPending(null);setMismatch(false);mismatchRef.current=false;setError('');setNotice('已发起原提问副本下载，当前文字可在新上下文中重新发送。');}
   function editOriginal(){if(!turn||pending||historical||readOnly||active(turn))return;if(input&&input.trim()!==turn.message){download();setNotice('已发起当前草稿副本下载，原问题已放入输入框。');}change(turn.message);}
   function browse(id:string|null,target:string|null=null,anchor:string|null=null){setHistorical(id);setHistoryTarget(target);setMessageAnchor(anchor);setSelectionRevision(n=>n+1);}
   return {input,change,messages,turn,turns,pending,sessionId,viewSessionId,historical,browse,messageAnchor,matches,loading,busy,suspended,error,storageNotice,notice,cursor,location,currentCourse,mismatch,newScope,readOnly,
-    waiting:active(turn)||!!turns?.turns.some(active),locateMessage,submit,control,stopWaiting,resume,older,searchMessages,resetMessages,moreTurns,download,editOriginal,selectTurn:(value:AssistantTurnView)=>{accept(value,!historical);setSuspended(false);}};
+    waiting:active(turn)||!!turns?.turns.some(active),locateMessage,reviewReply,submit,control,stopWaiting,resume,older,searchMessages,resetMessages,moreTurns,download,editOriginal,selectTurn:(value:AssistantTurnView)=>{accept(value,!historical);setSuspended(false);}};
 }

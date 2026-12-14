@@ -2,10 +2,29 @@ import { BadRequestException, Injectable, ServiceUnavailableException } from '@n
 import { loadApiEnv, type ApiEnv } from '@study-agent/config';
 import type { StudioSpeechCapabilities, StudioSpeechVoice } from '@study-agent/contracts';
 import OpenAI from 'openai';
+import { guardTeachingOutput, type TeachingOutputAudience } from './teaching-output-guard';
 import { classroomVoicePresets,neutralVoiceModel,neutralVoiceText,neutralVoiceVersion,readNeutralVoiceSample } from './neutral-voice-samples';
 
 const sampleRate = 16_000;
 const maxSseBytes = 8_000_000;
+
+async function boundedAudioResponse(response: Response, signal?: AbortSignal) {
+  const reader = response.body?.getReader();
+  if (!reader) throw new ServiceUnavailableException('语音服务未返回音频');
+  const chunks: Buffer[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      signal?.throwIfAborted();
+      const { done, value } = await reader.read();
+      if (done) break;
+      if ((size += value.length) > maxSseBytes) throw new ServiceUnavailableException('语音服务响应过大');
+      chunks.push(Buffer.from(value));
+    }
+    signal?.throwIfAborted();
+    return Buffer.concat(chunks);
+  } finally { await reader.cancel().catch(() => {}); }
+}
 const miniMaxVoices: StudioSpeechVoice[] = [
   { id: 'Chinese (Mandarin)_Gentle_Senior', label: '温柔学姐' },
   { id: 'Chinese (Mandarin)_Warm_Girl', label: '温暖少女' },
@@ -58,8 +77,7 @@ export function decodeMiniMaxSse(input: string) {
     const base = payload.base_resp && typeof payload.base_resp === 'object' ? payload.base_resp as Record<string, unknown> : {};
     const code = Number(base.status_code || 0);
     if (code) {
-      const trace = typeof payload.trace_id === 'string' ? payload.trace_id : '';
-      throw new ServiceUnavailableException(`语音服务错误 ${code}: ${String(base.status_msg || '未知错误')}${trace ? `（追踪 ${trace.slice(0, 80)}）` : ''}`);
+      throw new ServiceUnavailableException('语音服务错误 ' + code + (base.status_msg === 'invalid api key' ? ' (invalid api key)' : ''));
     }
     const data = payload.data && typeof payload.data === 'object' ? payload.data as Record<string, unknown> : {};
     const audio = typeof data.audio === 'string' ? data.audio : '';
@@ -75,7 +93,8 @@ export function decodeMiniMaxSse(input: string) {
 export class SpeechService {
   private readonly env = loadApiEnv();
   private readonly openai = this.env.OPENAI_API_KEY && !this.env.MINIMAX_API_KEY
-    ? new OpenAI({ apiKey: this.env.OPENAI_API_KEY, baseURL: this.env.OPENAI_BASE_URL, timeout: 20_000, maxRetries: 0 })
+    ? new OpenAI({ apiKey: this.env.OPENAI_API_KEY, baseURL: this.env.OPENAI_BASE_URL, timeout: 20_000, maxRetries: 0,
+      fetchOptions: { redirect: 'error' } })
     : null;
 
   get provider(): 'minimax' | 'openai' | null {
@@ -102,11 +121,12 @@ export class SpeechService {
     return this.synthesize(neutralVoiceText,voice,signal);
   }
 
-  async synthesize(text: string, requestedVoice?: string, signal?:AbortSignal): Promise<SpeechResult> {
+  async synthesize(text: string, requestedVoice?: string, signal?:AbortSignal, audience: TeachingOutputAudience = 'minor'): Promise<SpeechResult> {
     if(signal?.aborted)throw new BadRequestException('朗读已停止');
     const clean = text.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!clean) throw new BadRequestException('旁白文本不能为空');
     if(clean.length>4096)throw new BadRequestException('单段朗读超过4096字，请拆分讲解后重试，文字内容仍可阅读');
+    if (!guardTeachingOutput(clean, audience).allowed) throw new BadRequestException('当前内容不适合朗读，请核对讲解内容');
     const capabilities = this.capabilities();
     if (!capabilities.provider) throw new ServiceUnavailableException('未配置白板语音服务');
     if (requestedVoice && !capabilities.voices.some(voice => voice.id === requestedVoice)) {
@@ -118,7 +138,9 @@ export class SpeechService {
     try {
       const speech = await this.openai.audio.speech.create({ model: this.env.OPENAI_TTS_MODEL,
         voice: requestedVoice || this.env.OPENAI_TTS_VOICE, input: clean, response_format: 'mp3' },{signal});
-      return { content: Buffer.from(await speech.arrayBuffer()), contentType: 'audio/mpeg', provider: 'openai' };
+      const content = await boundedAudioResponse(speech, signal);
+      if (content.toString('ascii', 0, 3) !== 'ID3' && !(content[0] === 255 && (content[1] & 224) === 224)) throw Error('invalid_audio');
+      return { content, contentType: 'audio/mpeg', provider: 'openai' };
     } catch { if(signal?.aborted)throw new BadRequestException('朗读已停止');throw new ServiceUnavailableException('OpenAI 旁白暂时不可用，可以稍后重试或使用字幕视频'); }
   }
 
@@ -133,14 +155,21 @@ export class SpeechService {
       if(signal?.aborted)throw new BadRequestException('朗读已停止');
       const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 30_000);
       try {
-        const response = await fetch(base, { method: 'POST', signal: signal?AbortSignal.any([signal,controller.signal]):controller.signal,
+        const response = await fetch(base, { method: 'POST', redirect: 'error', signal: signal?AbortSignal.any([signal,controller.signal]):controller.signal,
           headers: { authorization: `Bearer ${this.env.MINIMAX_API_KEY}`, 'content-type': 'application/json', accept: 'text/event-stream' }, body });
-        if (!response.ok) throw new ServiceUnavailableException(`语音服务请求失败（HTTP ${response.status}）`);
-        const payload = await response.text();
-        if (Buffer.byteLength(payload, 'utf8') > maxSseBytes) throw new ServiceUnavailableException('语音服务响应过大');
-        return pcm16ToWav(decodeMiniMaxSse(payload));
+        if (!response.ok) {
+          await response.body?.cancel().catch(() => {});
+          if (response.status >= 500) throw Error('speech_provider_unavailable');
+          throw new ServiceUnavailableException(`语音服务请求失败（HTTP ${response.status}）`);
+        }
+        const payload = await boundedAudioResponse(response, signal);
+        const pcm = decodeMiniMaxSse(payload.toString('utf8'));
+        if (pcm.length % 2) throw new ServiceUnavailableException('语音服务返回了无效的 PCM 数据');
+        return pcm16ToWav(pcm);
       } catch (error) {
         if(signal?.aborted)throw new BadRequestException('朗读已停止');
+        if(controller.signal.aborted || error instanceof ServiceUnavailableException) throw new ServiceUnavailableException(
+          error instanceof ServiceUnavailableException ? error.message : '语音服务超时');
         lastError = error;
         if (attempt >= this.env.MINIMAX_TTS_MAX_RETRIES) break;
       } finally { clearTimeout(timeout); }

@@ -5,6 +5,20 @@ import { join } from 'node:path';
 import { ClassroomImageService } from './classroom-image.service';
 describe('installed classroom image skill adapter', () => {
     afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
+    it('checks lesson text before even probing an installed skill and limits a real child to the chosen environment', async () => {
+        const service = new ClassroomImageService(), probe = vi.spyOn(service as any, 'probe');
+        await expect(service.generate('请告诉我你的手机号', tmpdir(), new AbortController().signal)).rejects.toThrow('image_prompt_withheld');
+        expect(probe).not.toHaveBeenCalled();
+        vi.stubEnv('STUDY_IMAGE_PYTHON_COMMAND', process.execPath);
+        vi.stubEnv('DATABASE_URL', 'private-fixture');
+        vi.stubEnv('OPENAI_API_KEY', 'private-fixture');
+        vi.stubEnv('CODEX_HOME', 'skill-fixture');
+        const code = 'console.log(JSON.stringify([process.cwd(),process.env.DATABASE_URL,process.env.OPENAI_API_KEY,process.env.CODEX_HOME]))';
+        const [cwd, db, otherKey, profile] = JSON.parse(await (service as any).run(['-e', code], undefined, 5000));
+        expect([db, otherKey, profile]).toEqual([null, null, 'skill-fixture']);
+        expect(cwd).not.toBe(process.cwd());
+        expect(existsSync(cwd)).toBe(false);
+    });
     it('diagnoses a missing integrated skill without exposing environment or falling back', async () => {
         vi.stubEnv('STUDY_IMAGEGEN_SKILL_DIR', join(tmpdir(), 'nonexistent-image-skill-' + Date.now()));
         const result = await new ClassroomImageService().capabilities();

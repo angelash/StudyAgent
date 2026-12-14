@@ -55,6 +55,8 @@ export class SourceCourseWorkerService implements OnApplicationBootstrap,OnModul
   }
   private validateCheckpoint(row:SourceCourseRecord){
     const generation=row.generation!;
+    const audience = learnerAudience(this.store, row.studentId);
+    assertTeachingOutput([generation.outline, generation.lessons], audience, 'course_output_withheld');
     if(generation.version!==SOURCE_COURSE_PIPELINE||generation.inputFingerprint!==generationFingerprint(row,generation.input))throw new Error('course_checkpoint_incompatible');
     if(generation.outline){checkCourseOutline(generation.outline,row);if(generation.outlineFingerprint&&generation.outlineFingerprint!==generationDigest(generation.outline))throw new Error('course_checkpoint_incompatible');}
     if(generation.lessons.length>(generation.outline?.lessons.length??0))throw new Error('course_checkpoint_incompatible');
@@ -81,7 +83,11 @@ export class SourceCourseWorkerService implements OnApplicationBootstrap,OnModul
           {stage:'outline',instruction:'生成供后续逐课编写的课程路线。'}),outlineJsonFor(snapshot),value=>checkCourseOutline(value,snapshot));
         if(response.modelId!==snapshot.generation!.modelId)throw new Error('course_model_changed');
         const{modelId:_modelId,modelName,...outline}=response;
-        snapshot=await this.persist(task,row=>{row.generation!.outline=structuredClone(outline);row.generation!.outlineAt=new Date().toISOString();row.generation!.outlineFingerprint=generationDigest(outline);row.generation!.modelName=modelName;row.modelName=modelName;row.generation!.stage='writing';});
+        snapshot=await this.persist(task,row=>{
+          assertTeachingOutput(outline, learnerAudience(this.store, row.studentId), 'course_output_withheld');
+          row.generation!.outline=structuredClone(outline);row.generation!.outlineAt=new Date().toISOString();
+          row.generation!.outlineFingerprint=generationDigest(outline);row.generation!.modelName=modelName;
+          row.modelName=modelName;row.generation!.stage='writing';});
       }
       if(snapshot.craft&&!snapshot.craft.outlineConfirmed){await this.persist(task,row=>{row.status='queued';},true);return true;}
       const total=snapshot.generation!.outline!.lessons.length;
@@ -93,14 +99,20 @@ export class SourceCourseWorkerService implements OnApplicationBootstrap,OnModul
             {stage:'lesson',lessonIndex:index,outline,target:outline.lessons[index],instruction:'编写当前课时；其他课时只作路线背景，不要重复输出。'}),courseLessonJsonSchema,value=>checkPipelineLesson(value,snapshot,index));
           if(response.modelId!==snapshot.generation!.modelId)throw new Error('course_model_changed');
           const{modelId:_modelId,modelName:_modelName,...lesson}=response;
-          snapshot=await this.persist(task,row=>{if(row.generation!.lessons.length!==index)throw new Error('course_checkpoint_incompatible');row.generation!.lessons.push({initial:structuredClone(lesson),final:structuredClone(lesson),draftedAt:new Date().toISOString(),draftFingerprint:generationDigest(lesson),review:null});row.generation!.stage='reviewing';});
+          snapshot=await this.persist(task,row=>{
+            if(row.generation!.lessons.length!==index)throw new Error('course_checkpoint_incompatible');
+            assertTeachingOutput(lesson, learnerAudience(this.store, row.studentId), 'course_output_withheld');
+            row.generation!.lessons.push({initial:structuredClone(lesson),final:structuredClone(lesson),
+              draftedAt:new Date().toISOString(),draftFingerprint:generationDigest(lesson),review:null});row.generation!.stage='reviewing';});
         }
         if(!snapshot.generation!.lessons[index].review){
           stage='reviewing';snapshot=await this.persist(task,row=>{row.generation!.stage='reviewing';});
           const response=await this.chat.structured(this.request(snapshot,abort.signal,'独立核对当前首次稿。重新计算所有数值，核对来源支持、遗漏条件、唯一正确项、解释/帮助一致性及语言。pass只允许issues=[]、changes=null和questionChanges=[]；发现可修复错误用revised并提供具体问题，只返回需要改的字段，其余字段为null；单题修订放questionChanges，避免重写无须改动的内容。不能确定用uncertain、具体待核查问题、changes=null和questionChanges=[]。每个问题的quote必须逐字来自对应field；questions可用从0起的questionIndex，其他字段该值为null。不因引用存在就推定整课正确，不输出教师批准。',
             {stage:'review',lessonIndex:index,target:snapshot.generation!.outline!.lessons[index],lesson:snapshot.generation!.lessons[index].initial}),courseReviewJsonSchema,value=>checkCourseReview(value,snapshot,index));
           if(response.modelId!==snapshot.generation!.modelId)throw new Error('course_model_changed');
-          snapshot=await this.persist(task,row=>{const entry=row.generation!.lessons[index];entry.final=structuredClone(response.lesson??entry.initial);
+          snapshot=await this.persist(task,row=>{const entry=row.generation!.lessons[index];
+            assertTeachingOutput([response.lesson ?? entry.initial, response.issues], learnerAudience(this.store, row.studentId), 'course_output_withheld');
+            entry.final=structuredClone(response.lesson??entry.initial);
             entry.review={decision:response.decision,issues:structuredClone(response.issues),at:new Date().toISOString(),modelId:response.modelId,modelName:response.modelName,inputFingerprint:generationDigest(entry.initial),outputFingerprint:generationDigest(entry.final)};
             row.generation!.stage=index+1<total?'writing':'integrating';});
         }

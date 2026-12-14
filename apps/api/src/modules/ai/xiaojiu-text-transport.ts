@@ -7,11 +7,14 @@ import { resolve } from 'node:path';
 import { codexHomeDirectory } from './xiaojiu-models.service';
 
 const maxRequestBytes = 1024 * 1024, maxResponseBytes = 4 * 1024 * 1024;
-const systemEnvironment = ['PATH', 'Path', 'SystemRoot', 'WINDIR', 'COMSPEC', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP',
-  'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'HOME', 'LANG', 'LC_ALL', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS'];
+const systemEnvironment = ['PATH', 'Path', 'SystemRoot', 'WINDIR', 'APPDATA', 'LOCALAPPDATA', 'PATHEXT', 'LANG', 'LC_ALL',
+  'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS'];
+const reserved = /^(?:DATABASE_URL$|JWT_|STUDY_(?:API_|ADMIN_|AUTH_|REGISTRATION_)|MINIMAX_|PG(?:PASSWORD|PASSFILE|USER)|NODE_|PYTHON|LD_|DYLD_|CODEX_HOME$|__proto__$)/i;
 
 /** Non-secret process settings a Codex child needs; never the API's own credentials or database settings. */
 export function codexSystemEnvironment(extraNames: readonly string[] = []): NodeJS.ProcessEnv {
+  if (extraNames.some(name => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || reserved.test(name)))
+    throw new ServiceUnavailableException('小九文本凭据环境名无效');
   const environment: NodeJS.ProcessEnv = {};
   for (const name of [...systemEnvironment, ...extraNames]) if (process.env[name] !== undefined) environment[name] = process.env[name];
   environment.CODEX_HOME = codexHomeDirectory();
@@ -59,12 +62,7 @@ export function textProviderConfiguration(configPath = resolve(codexHomeDirector
   if (provider === 'openai') { credentials.add('OPENAI_API_KEY'); credentials.add('CODEX_API_KEY'); }
   for (const [heading, values] of tables) if (heading === 'model_providers.' + provider + '.env_http_headers')
     for (const value of values.values()) { const name = string(value); if (name) credentials.add(name); }
-  const environment: NodeJS.ProcessEnv = {};
-  for (const name of [...systemEnvironment, ...credentials]) {
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new ServiceUnavailableException('小九文本凭据环境名无效');
-    if (process.env[name] !== undefined) environment[name] = process.env[name];
-  }
-  environment.CODEX_HOME = codexHomeDirectory();
+  const environment = codexSystemEnvironment([...credentials]);
   const disabledMcp = new Set<string>();
   if (tables.get('')?.has('mcp_servers')) throw new ServiceUnavailableException('纯文本任务暂不支持内联MCP配置');
   for (const [heading, values] of tables) {

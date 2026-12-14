@@ -33,6 +33,8 @@ export class SourceCourseCheckWorkerService implements OnApplicationBootstrap,On
       if(!row||row.courseId!==task.payload.courseId||row.requestHash!==task.payloadHash||!['queued','generating'].includes(row.status))throw Error('source_check_no_longer_available');
       sourceCheckAuthority(this.store,this.students,row);
       change(row);
+      assertTeachingOutput([row.originalContent, row.content, row.modelReview?.issues],
+        learnerAudience(this.store, row.studentId), 'source_check_output_withheld');
       if(row.content&&sourceCheckHasOverlap(this.store,row,row.content))throw Error('source_check_question_repeated');
       row.revision++;row.updatedAt=new Date().toISOString();return structuredClone(row);
     },complete?{id:task.id,token:task.leaseToken!,result:{checkId:task.payload.checkId}}:{id:task.id,token:task.leaseToken!,mode:'checkpoint',progress:{stage:'source-check'}});

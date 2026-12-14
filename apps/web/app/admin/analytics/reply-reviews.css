@@ -1,0 +1,7 @@
+.reply-reviews { background: #fff; color: #242f44; margin: 24px 0; padding: 20px; border-radius: 16px; border: 1px solid #d7e0ec; overflow-wrap: anywhere; }
+.reply-reviews h2 { margin-top: 0; }
+.reply-reviews article { margin-top: 16px; border-top: 1px solid #d7e0ec; padding-top: 16px; }
+.reply-reviews p { font-size: 14px; line-height: 1.65; white-space: pre-wrap; }
+.reply-reviews button { background: #edf3fd; color: #1e477e; border: 1px solid #bbd2f5; padding: 8px 12px; min-height: 44px; margin: 4px 8px 4px 0; border-radius: 8px; }
+.reply-reviews button:focus-visible { outline: 2px solid #1e477e; outline-offset: 2px; }
+.reply-reviews [role="alert"] { color: #992f25; }

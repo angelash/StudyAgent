@@ -97,6 +97,12 @@ test('family library adds the rounding template once, confirms grade differences
     await expect(lab.getByRole('status')).toContainText(number + ' ≈ ' + output + '万');
   }
   await expect(lab.getByRole('img', { name:'放大中点附近，各刻度相差1' })).toBeVisible();
+  if (process.env.E2E_LIBRARY_SNAPSHOT) {
+    await page.setViewportSize({width:390,height:844});
+    await lab.scrollIntoViewIfNeeded();
+    await capture(page,'rounding-class');
+    await lab.screenshot({path:'data/qa/course-library/rounding-lab.png'});
+  }
   await page.getByRole('button', { name:'离开课堂', exact:true }).click();
   await page.getByRole('button', { name:'保存并离开' }).click();
   await page.getByRole('link', { name:/返回我的课程/ }).click();
@@ -109,6 +115,7 @@ test('family library adds the rounding template once, confirms grade differences
   await page.goto(library(different));
   await page.setViewportSize({ width:390, height:844 });
   await expect(add).toBeDisabled();
+  await capture(page,'add-template');
   await templates.getByRole('checkbox', { name:/确认跨年级添加/ }).check();
   await expect(add).toBeEnabled();
   const second = added();

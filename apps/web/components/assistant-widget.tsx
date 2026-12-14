@@ -7,6 +7,7 @@ import { useSessionUser } from '../lib/session-user';
 import { useAssistantConversation } from '../lib/assistant-conversation';
 import { XiaojiuModelPicker,useXiaojiuModels } from './xiaojiu-model-picker';
 import { internalAssistantHref } from '../lib/assistant-course-navigation';
+import { AssistantReplyFeedback, reusableReply } from './assistant-reply-feedback';
 import { AssistantNotesPanel } from './assistant-notes';
 import { AssistantWhiteboardsPanel } from './assistant-whiteboards';
 import { AssistantGuidancePanel } from './assistant-guidance';
@@ -61,6 +62,7 @@ export function AssistantWidget(props:AssistantWidgetProps){
     },
   };
   const locationSessionId=conversation.historical??conversation.viewSessionId;
+  const reusable = React.useMemo(() => conversation.messages.filter(reusableReply), [conversation.messages]);
   const locationKey=JSON.stringify([identity?.id,context,conversation.historical,locationSessionId,open]);
   const locationBoundary=React.useRef({key:locationKey,version:0});
   if(locationBoundary.current.key!==locationKey)locationBoundary.current={key:locationKey,version:locationBoundary.current.version+1};
@@ -115,7 +117,14 @@ export function AssistantWidget(props:AssistantWidgetProps){
       </form>}
       <div ref={log} className="assistant-history" role="log" aria-live="polite" aria-label="当前学习对话" onScroll={e=>{const el=e.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<40;}}>
         {conversation.cursor&&<button className="assistant-load-older" disabled={conversation.busy} onClick={()=>{follow.current=false;void conversation.older();}}>更早的消息</button>}
-        {conversation.messages.map(m=><article className={'assistant-message from-'+m.sender} key={m.id} data-message-id={m.id} id={'assistant-message-'+m.id} tabIndex={-1}><strong>{m.sender==='assistant'?'学习助教':'我'}</strong><p>{m.content}</p>
+        {conversation.messages.map(m=><article className={'assistant-message from-'+m.sender}
+          key={m.id} data-message-id={m.id} id={'assistant-message-'+m.id} tabIndex={-1}>
+          <strong>{m.sender==='assistant'?'学习助教':'我'}</strong>
+          {!reusableReply(m) ? <p className="assistant-withheld" role="status">
+            {m.reviewStatus === 'withdrawn' ? '管理员已撤回这条回答。' : '这条回答已隐藏，等待审核。'}
+          </p> : <>
+          <p>{m.content}</p>
+          {m.reviewStatus === 'restored' && <small>管理员已审核并恢复这条回答。</small>}
           {m.sender==='assistant'&&!!m.sourceReferences?.length&&<nav className="assistant-source-references" aria-label="本次回答的教学出处">{m.sourceReferences.map(ref=>{
             const href=internalAssistantHref(ref.href);if(!href)return null;const url=new URL(href,'https://study.invalid');
             if(url.pathname!=='/studio'||url.searchParams.get('assistantSourceSession')!==m.sessionId||url.searchParams.get('assistantSourceKey')!==ref.key)return null;
@@ -138,6 +147,13 @@ export function AssistantWidget(props:AssistantWidgetProps){
           <button type="button" className="assistant-note-entry" onClick={()=>{
             follow.current=false;setPractices(null);setNotes(null);setWhiteboards(null);setGuidance({boundary:locationKey,ids:[m.id]});
           }}>核对困难与指导</button>
+          {m.sender === 'assistant' && !m.reviewStatus && <AssistantReplyFeedback disabled={conversation.busy || conversation.waiting || conversation.loading}
+            onSubmit={category => {
+              follow.current = false; historyEpoch.current++; historyAbort.current?.abort();
+              setHistoryOpen(false); setHistory(null); setMessageQuery('');
+              void conversation.reviewReply(m, category);
+            }} />}
+          </>}
         </article>)}
         {!conversation.loading&&!conversation.messages.length&&<p className="assistant-empty">{conversation.pending?'原提问已在本机保留，发送结果仍需核对。':conversation.historical?'这段会话暂无已保存回答，可以查看下方提问记录。':'可以先写下卡住的一步，再一起核对已有证据。'}</p>}
       </div>
@@ -167,9 +183,9 @@ export function AssistantWidget(props:AssistantWidgetProps){
       {conversation.mismatch&&!props.readOnly&&<button className="assistant-stop-waiting" onClick={conversation.newScope}>下载原稿并转为新提问</button>}
       {(!props.inline||conversation.input||conversation.messages.length||conversation.pending||t)&&<button className="assistant-export" onClick={conversation.download}>下载提问副本</button>}
     </div>}
-    {notes?.boundary===locationKey&&identity&&locationSessionId&&<AssistantNotesPanel key={locationKey} ownerId={identity.id} sessionId={locationSessionId} initialIds={notes.ids} messages={conversation.messages} assessmentBlock={conversation.currentCourse?.blocked} hasOlder={!!conversation.cursor} loadOlder={conversation.older} searchMessages={conversation.searchMessages} resetMessages={conversation.resetMessages} onClose={()=>setNotes(null)} onLocate={id=>{setNotes(null);follow.current=false;window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search+'#assistant-message-'+encodeURIComponent(id));void conversation.locateMessage(id);}}/>}
-    {whiteboards?.boundary===locationKey&&identity&&locationSessionId&&<AssistantWhiteboardsPanel key={locationKey} ownerId={identity.id} sessionId={locationSessionId} initialIds={whiteboards.ids} messages={conversation.messages} assessmentBlock={conversation.currentCourse?.blocked} hasOlder={!!conversation.cursor} loadOlder={conversation.older} searchMessages={conversation.searchMessages} resetMessages={conversation.resetMessages} onClose={()=>setWhiteboards(null)} onLocate={id=>{setWhiteboards(null);follow.current=false;window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search+'#assistant-message-'+encodeURIComponent(id));void conversation.locateMessage(id);}}/>}
-    {guidance?.boundary===locationKey&&identity&&locationSessionId&&<AssistantGuidancePanel key={locationKey} ownerId={identity.id} sessionId={locationSessionId} studentId={props.studentId} subject={props.subject??null} initialIds={guidance.ids} messages={conversation.messages} hasOlder={!!conversation.cursor} loadOlder={conversation.older} searchMessages={conversation.searchMessages} resetMessages={conversation.resetMessages} onClose={()=>setGuidance(null)} onLocate={id=>{setGuidance(null);follow.current=false;window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search+'#assistant-message-'+encodeURIComponent(id));void conversation.locateMessage(id);}}/>}
-    {practices?.boundary===locationKey&&identity&&locationSessionId&&<AssistantPracticesPanel key={locationKey} ownerId={identity.id} sessionId={locationSessionId} studentId={props.studentId} subject={props.subject??null} initialIds={practices.ids} messages={conversation.messages} hasOlder={!!conversation.cursor} loadOlder={conversation.older} searchMessages={conversation.searchMessages} resetMessages={conversation.resetMessages} onClose={()=>setPractices(null)} onLocate={id=>{setPractices(null);follow.current=false;window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search+'#assistant-message-'+encodeURIComponent(id));void conversation.locateMessage(id);}}/>}
+    {notes?.boundary===locationKey&&identity&&locationSessionId&&<AssistantNotesPanel key={locationKey} ownerId={identity.id} sessionId={locationSessionId} initialIds={notes.ids} messages={reusable} assessmentBlock={conversation.currentCourse?.blocked} hasOlder={!!conversation.cursor} loadOlder={conversation.older} searchMessages={conversation.searchMessages} resetMessages={conversation.resetMessages} onClose={()=>setNotes(null)} onLocate={id=>{setNotes(null);follow.current=false;window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search+'#assistant-message-'+encodeURIComponent(id));void conversation.locateMessage(id);}}/>}
+    {whiteboards?.boundary===locationKey&&identity&&locationSessionId&&<AssistantWhiteboardsPanel key={locationKey} ownerId={identity.id} sessionId={locationSessionId} initialIds={whiteboards.ids} messages={reusable} assessmentBlock={conversation.currentCourse?.blocked} hasOlder={!!conversation.cursor} loadOlder={conversation.older} searchMessages={conversation.searchMessages} resetMessages={conversation.resetMessages} onClose={()=>setWhiteboards(null)} onLocate={id=>{setWhiteboards(null);follow.current=false;window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search+'#assistant-message-'+encodeURIComponent(id));void conversation.locateMessage(id);}}/>}
+    {guidance?.boundary===locationKey&&identity&&locationSessionId&&<AssistantGuidancePanel key={locationKey} ownerId={identity.id} sessionId={locationSessionId} studentId={props.studentId} subject={props.subject??null} initialIds={guidance.ids} messages={reusable} hasOlder={!!conversation.cursor} loadOlder={conversation.older} searchMessages={conversation.searchMessages} resetMessages={conversation.resetMessages} onClose={()=>setGuidance(null)} onLocate={id=>{setGuidance(null);follow.current=false;window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search+'#assistant-message-'+encodeURIComponent(id));void conversation.locateMessage(id);}}/>}
+    {practices?.boundary===locationKey&&identity&&locationSessionId&&<AssistantPracticesPanel key={locationKey} ownerId={identity.id} sessionId={locationSessionId} studentId={props.studentId} subject={props.subject??null} initialIds={practices.ids} messages={reusable} hasOlder={!!conversation.cursor} loadOlder={conversation.older} searchMessages={conversation.searchMessages} resetMessages={conversation.resetMessages} onClose={()=>setPractices(null)} onLocate={id=>{setPractices(null);follow.current=false;window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search+'#assistant-message-'+encodeURIComponent(id));void conversation.locateMessage(id);}}/>}
   </Frame>;
 }

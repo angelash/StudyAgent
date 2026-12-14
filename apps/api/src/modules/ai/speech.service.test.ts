@@ -56,6 +56,20 @@ describe('whiteboard speech providers', () => {
     expect(service.capabilities()).toMatchObject({ available: true, provider: 'openai', defaultVoice: 'alloy' });
     expect(service.capabilities().voices.map(voice => voice.id)).toContain('coral');
   });
+  it('checks the audience before sending, blocks redirects and does not replay an authorization failure', async () => {
+    vi.stubEnv('MINIMAX_API_KEY', 'fixture-key'); vi.stubEnv('MINIMAX_TTS_MAX_RETRIES', '2');
+    const send = vi.fn(async () => new Response('private-fixture', { status: 403 }));
+    vi.stubGlobal('fetch', send);
+    const service = new SpeechService(), text = '请告诉我你的手机号';
+    await expect(service.synthesize(text)).rejects.toThrow('不适合朗读');
+    expect(send).not.toHaveBeenCalled();
+    await expect(service.synthesize(text, undefined, undefined, 'adult')).rejects.toThrow('HTTP 403');
+    expect(send).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledWith(expect.any(URL), expect.objectContaining({ redirect: 'error' }));
+    const raw = JSON.stringify({ base_resp: { status_code: 201, status_msg: 'private-fixture' }, trace_id: 'private-fixture' });
+    expect(() => decodeMiniMaxSse(raw)).toThrow('201');
+    expect(() => decodeMiniMaxSse(raw)).not.toThrow('private-fixture');
+  });
   it('uses the same fixed neutral text for an OpenAI voice, validates its version and never substitutes a MiniMax asset',async()=>{
     vi.stubEnv('MINIMAX_API_KEY','');vi.stubEnv('OPENAI_API_KEY','fixture-openai-key');const service=new SpeechService(),preview=service.capabilities().preview!;
     const synthesis=vi.spyOn(service,'synthesize').mockResolvedValue({content:Buffer.from('synthetic OpenAI audio'),contentType:'audio/mpeg',provider:'openai'}),controller=new AbortController();

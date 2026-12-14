@@ -52,6 +52,62 @@ describe('ordinary assistant durable turns and immutable publication context',()
     expect((await call('post',base(s.id)+'/turns',c)).assistantMessageId).toBe(done.assistantMessageId);
     await call('post',base(s.id)+'/turns',{...c,modelId:'gpt-6.1-sol'},parent,409);expect(await worker.runNext()).toBe(false);
   });
+  it('moderates only a submitted answer, freezes queued reuse and checks access again after restart',async()=>{
+    const reviewer=await call('post','/auth/register',{principal:'feedback-reviewer@local.test',credential:'Synthetic-review-20261215'},null);
+    await store.transaction(()=>{store.find('users',{id:reviewer.user.id}).role='admin';});
+    const endpoint='/ai/reply-reviews', queue=()=>call('get',endpoint,undefined,reviewer);
+    const s=await open(other), url=base(s.id), mock=reply(), post=async()=>call('post',url+'/turns',await input(s,other),other);
+    const t=await post();
+    await worker.runNext();
+    const done=await call('get',url+'/turns/'+t.id,undefined,other), pending=await post();
+    const body={sessionId:s.id,messageId:done.assistantMessageId,category:'incorrect'}, decision=endpoint+'/'+body.messageId;
+    await call('post',endpoint,body,parent,404);
+    await call('post',endpoint,{...body,messageId:done.userMessageId},other,404);
+    await call('post',endpoint,{...body,content:'forged'},other,400);
+    await call('get',endpoint,undefined,parent,403);
+    expect(await queue()).toEqual([]);
+    const stats=await call('get','/admin/analytics/ai-quality',undefined,reviewer);
+    expect(JSON.stringify(stats)).not.toContain('新情境');
+    for(let n=0;n<2;n++)expect(await call('post',endpoint,body,other)).toEqual({status:'pending'});
+    expect(await queue()).toEqual([{id:body.messageId,category:'incorrect',submittedAt:expect.any(String),content:'先比较已有条件，再用一个新情境验证。'}]);
+    expect(JSON.stringify(await call('get',url+'/messages/page',undefined,other))).not.toMatch(/新情境|moderation|incorrect/);
+    await worker.runNext();
+    expect((await call('get',url+'/turns/'+pending.id,undefined,other)).status).toBe('failed');
+    expect(mock).toHaveBeenCalledTimes(1);
+    await app.close();
+    await boot();
+    expect(await queue()).toHaveLength(1);
+    await call('post',decision,{action:'withdraw'},other,403);
+    for(let n=0;n<2;n++)expect(await call('post',decision,{action:'withdraw'},reviewer)).toEqual({status:'withdrawn'});
+    await call('post',decision,{action:'restore'},reviewer,409);
+    expect(await queue()).toEqual([]);
+    expect((await call('get',url+'/messages',undefined,other))[1]).toMatchObject({reviewStatus:'withdrawn',content:'这条回答已撤回。'});
+    const {portableRecords}=require('../../../dist/apps/api/src/modules/privacy/privacy-records.js');
+    const {portalIncludesHiddenReply}=require('../../../dist/apps/api/src/modules/ai/reply-review.js');
+    const archive=await store.requestContext(()=>{
+      const sessionId=s.id;
+      const turns=store.select('assistantTurns',{sessionId});
+      const linked=turns.map((row:any)=>row.id===done.id ? {...row,portalLink:{conversationId:'desktop-only'}} : row);
+      const messages=store.select('assistantMessages',{sessionId});
+      const context={select:(name:string)=>name==='assistantMessages'?messages:linked};
+      expect(portalIncludesHiddenReply(context,s.id,'desktop-only')).toBe(true);
+      expect(portalIncludesHiddenReply(context,s.id,'new-conversation')).toBe(false);
+      return portableRecords({assistantSessions:store.select('assistantSessions',{id:sessionId}),assistantTurns:linked,assistantMessages:messages,
+        aiInsights:store.select('aiInsights',{sourceId:s.id})},other.user.id);
+    });
+    expect(JSON.stringify(archive)).not.toMatch(/新情境|moderation|reviewedBy|desktop-only/);
+    expect(archive.assistantMessages[1].reviewStatus).toBe('withdrawn');
+    const again=reply(), next=await post();
+    await worker.runNext();
+    expect(again).toHaveBeenCalledWith(expect.objectContaining({history:[]}));
+    const messageId=(await call('get',url+'/turns/'+next.id,undefined,other)).assistantMessageId;
+    await call('post',endpoint,{...body,messageId},other);
+    expect(await queue()).toHaveLength(1);
+    await store.transaction(()=>{store.find('bindings',{studentId:s.studentId,parentUserId:other.user.id}).status='inactive';});
+    expect(await queue()).toEqual([]);
+    await call('post',endpoint+'/'+messageId,{action:'restore'},reviewer,404);
+  });
+
   it('attributes both messages and analysis to the resolved API, isolates history and never retries refusals',async()=>{
     const {configureDeepSeek}=require('../../../dist/apps/api/src/modules/ai/assistant-connections.js');
     const platformKey='synthetic-platform-key',personalKey='synthetic-private-key';

@@ -179,6 +179,11 @@ export type AssistantMessage = {
   createdAt: string;
   requestKey?: string;
   inReplyTo?: string;
+  reviewStatus?: 'pending'|'restored'|'withdrawn';
+  moderation?: {
+    category: 'incorrect'|'unsafe'|'privacy'; submittedAt:string;
+    reviewedAt?:string; reviewedBy?:string;
+  };
   source?: import('@study-agent/contracts').AssistantReplySource;
   modelId?: string | null;
   modelName?: string | null;

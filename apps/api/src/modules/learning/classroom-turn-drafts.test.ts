@@ -32,6 +32,18 @@ describe('classroom turn drafts (232 §5 step two)', () => {
     drafts.clear('turn-2'); expect(drafts.get('turn-2')).toBeUndefined();
   });
 
+  it('does not expose split requests through padded tails, nested JSON or a stricter profile', () => {
+    const raw = '{"reply":"' + long + '加我微';
+    expect(visibleDraft(raw + '✨\u200b'.repeat(50), 'minor')).not.toContain('加我微');
+    expect(visibleDraft(raw + '","board":', 'minor')).not.toContain('加我微');
+    expect(visibleDraft(raw + '","board":{"title":"信吧"}}', 'minor')).toBeNull();
+    expect(visibleDraft('{"metadata":{"reply":"' + long + '"}}', 'minor')).toBe('');
+    const drafts = new ClassroomTurnDrafts();
+    drafts.update('profile', raw + '信。' + long, 'adult');
+    expect(drafts.get('profile', 'adult')).toContain('微信');
+    expect(drafts.get('profile', 'minor')).toBeUndefined();
+  });
+
   it('reads output text deltas from an event stream split at arbitrary byte positions', () => {
     const seen: string[] = [], observe = outputTextObserver(text => seen.push(text));
     const events = [{ type: 'response.created' }, { type: 'response.output_text.delta', delta: '{"reply":"光合' },

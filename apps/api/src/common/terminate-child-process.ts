@@ -1,4 +1,5 @@
 import { execFile, type ChildProcess } from 'node:child_process';
+import { childEnvironment } from './child-environment';
 
 /** Only the owned child (and its dedicated group) is eligible for termination. */
 export async function terminateChildProcess(child: ChildProcess, grouped: boolean): Promise<void> {
@@ -14,7 +15,7 @@ export async function terminateChildProcess(child: ChildProcess, grouped: boolea
     await Promise.race([(async () => {
       if (process.platform === 'win32') {
         await new Promise<void>((resolve, reject) => execFile('taskkill.exe', ['/PID', String(pid), '/T', '/F'],
-          { windowsHide: true, timeout: 8000 }, error => {
+          { windowsHide: true, timeout: 8000, env: childEnvironment('native') }, error => {
             // A natural exit during taskkill is already settled by this exact child.
             if (error && child.exitCode === null && child.signalCode === null) reject(new Error('未能终止模型进程树'));
             else resolve();

@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -75,6 +75,13 @@ describe('Codex Web local authorization', () => {
       vi.stubEnv('STUDY_CODEX_WEB_HOME', candidate);
       expect(await codexWebStatus()).toBe('unavailable');
     }
+    expect(spawnMock).not.toHaveBeenCalled();
+  });
+  it('does not use an authorization file shared with a different profile', async () => {
+    const original = join(home, 'separate-fixture.json');
+    writeFileSync(original, '{}');
+    linkSync(original, join(home, 'auth.json'));
+    expect(await codexWebStatus()).toBe('unavailable');
     expect(spawnMock).not.toHaveBeenCalled();
   });
 

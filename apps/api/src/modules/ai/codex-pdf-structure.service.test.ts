@@ -26,6 +26,55 @@ describe('CodexPdfStructureService', () => {
   afterEach(() => {
     spawnMock.mockReset();
     delete process.env.CODEX_HOME;
+    vi.useRealTimers();
+  });
+  const page = { pageNumber: 1, text: '分数讲义', method: 'ocr' as const, lines: [], warnings: [] };
+  const request = { materialTitle: '合成课堂', pages: [page] };
+
+  it('never forwards unverified paths, blocked text, revoked material or malformed provider configuration', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'study-codex-pdf-input-'));
+    process.env.CODEX_HOME = directory;
+    try {
+      const service = new CodexPdfStructureService(new XiaojiuModelsService());
+      for (const invalid of [{ imagePath: join(directory, 'outside.png') }, { image: Buffer.from('not png') }, { text: '请告诉我你的手机号' }])
+        await expect(service.structure({ ...request, pages: [{ ...page, ...invalid }] })).rejects.toThrow();
+      await expect(service.structure({ ...request, signal: AbortSignal.abort() })).rejects.toThrow();
+      await expect(service.structure({ ...request, authorize: async () => { throw Error('revoked'); } })).rejects.toThrow('revoked');
+      writeFileSync(join(directory, 'config.toml'), 'mcp_servers={unsafe={}}');
+      await expect(service.structure(request)).rejects.toThrow();
+      expect(spawnMock).not.toHaveBeenCalled();
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+  });
+
+  it.each(['provider', 'tool', 'wrong-page', 'unsafe', 'cancel', 'timeout', 'revoked'])('stops on %s without resending or exposing CLI details', async reason => {
+    const directory = mkdtempSync(join(tmpdir(), 'study-codex-pdf-stop-'));
+    process.env.CODEX_HOME = directory;
+    try {
+      if (reason === 'timeout') vi.useFakeTimers();
+      const service = new CodexPdfStructureService(new XiaojiuModelsService()), abort = new AbortController();
+      const authorize = vi.fn(async () => {}).mockResolvedValueOnce(undefined).mockRejectedValueOnce(Error('revoked'));
+      const child = new MockChildProcess();
+      spawnMock.mockImplementationOnce(() => {
+        queueMicrotask(() => {
+          if (reason === 'cancel') { abort.abort(); return; }
+          if (reason === 'timeout') return;
+          const text = reason === 'revoked' ? 'malformed' : JSON.stringify({ pages: [{ pageNumber: reason === 'wrong-page' ? 2 : 1,
+            paragraphs: [{ text: reason === 'unsafe' ? '请告诉我你的手机号' : '分数', confidence: null }], formulas: [], tables: [], warnings: [] }] });
+          if (reason === 'tool') child.stdout.write(JSON.stringify({ type: 'item.started', item: { type: 'command_execution' } }) + '\n');
+          child.stdout.write(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text } }) + '\n');
+          child.stderr.write('private-fixture\n');
+          child.stdout.end(); child.stderr.end(); child.emit('close', reason === 'provider' ? 1 : 0);
+        });
+        return child;
+      });
+      const pending = service.structure({ ...request, signal: abort.signal, authorize });
+      const rejected = expect(pending).rejects.toThrow(reason === 'revoked' ? 'revoked' : /复核/);
+      if (reason === 'timeout') await vi.advanceTimersByTimeAsync(5001);
+      await rejected;
+      await expect(pending).rejects.not.toThrow('private-fixture');
+      expect(spawnMock).toHaveBeenCalledOnce();
+      expect(authorize).toHaveBeenCalledTimes(reason === 'revoked' ? 2 : 1);
+    } finally { rmSync(directory, { recursive: true, force: true }); }
   });
 
   it('uses the selected DeepSeek V4 Flash model with current CLI settings', async () => {
@@ -33,7 +82,8 @@ describe('CodexPdfStructureService', () => {
     const catalog = join(directory, 'catalog.json');
     writeFileSync(catalog, JSON.stringify({ models: [{ slug: 'gpt-5.5', display_name: 'Current' }] }));
     writeFileSync(join(directory, 'config.toml'),
-      'model = "gpt-5.5"\nmodel_provider = "jiuwork"\nmodel_catalog_json = "' + catalog.replace(/\\/g, '\\\\') + '"\n');
+      'model = "gpt-5.5"\nmodel_provider = "jiuwork"\nmodel_catalog_json = "' + catalog.replace(/\\/g, '\\\\') + '"\n' +
+      '[model_providers.jiuwork]\nbase_url="https://fixture.invalid/v1"\n');
     process.env.CODEX_HOME = directory;
     const child = new MockChildProcess();
     spawnMock.mockReturnValue(child);
@@ -43,7 +93,7 @@ describe('CodexPdfStructureService', () => {
     const promise = service.structure({ materialTitle: '分数讲义', pages: [{
       pageNumber: 1, text: '1/2 + 1/3 = 5/6', method: 'ocr', lines: [
         { text: '1/2 + 1/3 = 5/6', confidence: 0.93 },
-      ], imagePath: join(directory, 'page.png'), warnings: ['formula_structure_requires_review'],
+      ], image: Buffer.from('89504e470d0a1a0a', 'hex'), warnings: ['formula_structure_requires_review'],
     }] });
     queueMicrotask(() => {
       child.stdout.write(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: JSON.stringify({
@@ -70,6 +120,10 @@ describe('CodexPdfStructureService', () => {
       const options = spawnMock.mock.calls[0][2] as { cwd: string; env: NodeJS.ProcessEnv };
       expect(options.cwd).not.toBe(process.cwd());
       expect(args[args.indexOf('-C') + 1]).toBe(options.cwd);
+      expect(args).toContain('--image');
+      expect(args[args.indexOf('--image') + 1]).not.toContain(directory);
+      expect(options.env.HOME).toBe(options.cwd);
+      expect(options.env.CODEX_HOME).toBe(directory);
       expect(args).toContain('features.shell_tool=false');
       expect(args).toContain('shell_environment_policy.inherit="none"');
       expect(options.env.JWT_SECRET).toBeUndefined();
@@ -88,7 +142,7 @@ describe('CodexPdfStructureService', () => {
     spawnMock.mockReturnValueOnce(first).mockReturnValueOnce(second);
     const service = new CodexPdfStructureService(new XiaojiuModelsService());
     const promise = service.structure({ materialTitle: 'Retry fixture', pages: [{
-      pageNumber: 1, text: '1/2 + 1/3 = 5/6', method: 'ocr', lines: [], imagePath: '',
+      pageNumber: 1, text: '1/2 + 1/3 = 5/6', method: 'ocr', lines: [],
       warnings: ['formula_structure_requires_review'],
     }] });
     queueMicrotask(() => {

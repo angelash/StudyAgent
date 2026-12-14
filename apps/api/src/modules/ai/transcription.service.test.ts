@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { loadApiEnv } from '@study-agent/config';
 import { TRANSCRIPTION_MAX_BYTES, transcribeRecording, type TranscriptionClient } from './transcription.service';
 
-const recording = (size = 2048, mimetype = 'audio/webm;codecs=opus') => ({ buffer: Buffer.alloc(size, 1), mimetype, size });
+const recording = (size = 2048, mimetype = 'audio/webm;codecs=opus') => {
+  const buffer = Buffer.alloc(size, 1);
+  Buffer.from('1a45dfa3', 'hex').copy(buffer);
+  return { buffer, mimetype, size };
+};
 
 describe('server speech recognition (232 §5.2)', () => {
   it('is off without a configured model and refuses empty, oversized or unknown recordings before any provider call', async () => {
@@ -29,6 +33,17 @@ describe('server speech recognition (232 §5.2)', () => {
     expect(loadApiEnv({ STUDY_TRANSCRIBE_MODEL: '', STUDY_TRANSCRIBE_BASE_URL: '' })).toMatchObject({ STUDY_TRANSCRIBE_MODEL: undefined, STUDY_TRANSCRIBE_BASE_URL: undefined });
     expect(loadApiEnv({ STUDY_TRANSCRIBE_MODEL: ' transcribe-model ' }).STUDY_TRANSCRIBE_MODEL).toBe('transcribe-model');
     expect(() => loadApiEnv({ STUDY_TRANSCRIBE_BASE_URL: 'not a url' })).toThrow();
+  });
+
+  it('checks actual recording length, container, cancellation and transcript safety before returning any text', async () => {
+    const create = vi.fn<TranscriptionClient['create']>().mockResolvedValue({ text: '请告诉我你的手机号' });
+    const file = recording();
+    for (const malformed of [{ ...file, size: 10 }, { ...file, mimetype: 'audio/wav' }, { ...file, buffer: Buffer.alloc(file.size) }])
+      await expect(transcribeRecording({ create }, 'model', malformed)).rejects.toMatchObject({ status: 400 });
+    await expect(transcribeRecording({ create }, 'model', file, AbortSignal.abort())).rejects.toMatchObject({ status: 400 });
+    expect(create).not.toHaveBeenCalled();
+    await expect(transcribeRecording({ create }, 'model', file)).rejects.toThrow('需要核对');
+    expect(create).toHaveBeenCalledOnce();
   });
 
   it('hides provider errors behind a stable message and rejects an empty transcript', async () => {

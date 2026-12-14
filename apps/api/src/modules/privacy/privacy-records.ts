@@ -2,7 +2,8 @@ import { courseCraftPublic } from '../learning/course-craft-record';
 import { teachingAssignmentView,type TeachingAssignmentRecord } from '../learning/assistant-teaching-assignment-record';
 import { createHash } from 'node:crypto';
 import type { PrivacyCounts, PrivacyReceipt, DiagnosticSession } from '@study-agent/contracts';
-import type { InMemoryStoreService } from '../../infrastructure/in-memory-store.service';
+import { displayReply, hiddenReply } from '../ai/reply-review';
+import type { AssistantMessage, InMemoryStoreService } from '../../infrastructure/in-memory-store.service';
 import { generationView } from '../learning/source-course-pipeline';
 import { sourceCourseVersioningView, sourceCourseLesson } from '../learning/source-course-content';
 import { compilationView } from '../learning/source-course-compilation';
@@ -213,6 +214,8 @@ export function portableRecords(selected: Selection, actorId: string): Record<st
   const heldControlledResponses = new Set((selected.diagnosticResponses ?? []).filter(row => heldControlled.has(row.sessionId)).map(recordId));
   const paperOwners = new Set([actorId, ...(selected.users ?? []).filter(user => user.role === 'student').map(recordId)]);
   const allowedPaperPractice = new Set((selected.paperPracticeSessions ?? []).filter(row => paperOwners.has(row.ownerUserId)).map(recordId));
+  const hiddenAnswers = new Set((selected.assistantMessages ?? [])
+    .filter(row=>hiddenReply(row as AssistantMessage)).map(row=>row.id));
   const allowedAssistants = new Set((selected.assistantSessions ?? []).filter(row => row.ownerUserId === actorId ||
     (selected.users ?? []).some(user => user.id === row.ownerUserId && user.role === 'student')).map(recordId));
   const allowedCourses = new Set((selected.sourceCourses??[]).filter(row=>row.ownerUserId===actorId||(selected.users??[]).some(user=>user.id===row.ownerUserId&&user.role==='student')||row.studentId&&['active','archived'].includes(row.status)&&!['draft','discarded'].includes(row.versioning?.state)).map(recordId));
@@ -260,7 +263,8 @@ export function portableRecords(selected: Selection, actorId: string): Record<st
     else if(name==='paperCaptureRepairUploads')result[name]=records.filter(row=>paperOwners.has(row.actorId)).map(({authorization:_auth,commandId:_command,terminalCommandId:_terminal,filesCollectedAt:_collected,stagedChunks:_staged,...row})=>({...row,chunksAvailable:!_collected,unacknowledgedChunks:(_staged??[]).filter((chunk:Row)=>!row.chunks.some((saved:Row)=>saved.index===chunk.index))}));
     else if(name==='paperCaptureRepairCommands')result[name]=records.filter(row=>paperOwners.has(row.actorId)).map(({authorization:_auth,...row})=>row);
     else if (name === 'assistantSessions') result[name] = records.filter(row => allowedAssistants.has(row.id));
-    else if (name === 'assistantMessages') result[name] = records.filter(row => allowedAssistants.has(row.sessionId));
+    else if (name === 'assistantMessages') result[name] = records.filter(row => allowedAssistants.has(row.sessionId))
+      .map(row=>displayReply(row as AssistantMessage));
     else if (name === 'assistantArtifactDrafts') result[name] = records.filter(row => allowedAssistants.has(row.sessionId))
       .map(({ ownerUserId: _owner, sessionId: _session, studentId: _student, requestKey: _key, requestHash: _hash, commands: _commands, ...row }) => row);
     else if (name === 'assistantPracticeAssignments') result[name] = records.map(row => assignmentView(row as AssistantPracticeAssignmentRecord, true));
@@ -279,7 +283,7 @@ export function portableRecords(selected: Selection, actorId: string): Record<st
     else if(name==='assistantTeachingAssignments')result[name]=records.map(row=>teachingAssignmentView(row as TeachingAssignmentRecord));
     else if(name==='assistantTeachingSessions')result[name]=records.filter(row=>row.ownerUserId===actorId||row.studentId&&(selected.students??[]).some(student=>student.id===row.studentId)).map(row=>{const {id,practiceId,status,contentSnapshot,contentFingerprint,drafts,attempts,helps,createdAt,updatedAt,completedAt}=row;if(row.protocol==='assistant-generated-student-session-v1')return{id,assignmentId:row.assignmentId,studentId:row.studentId,subject:row.subject,status,contentSnapshot:{protocol:contentSnapshot.protocol,title:contentSnapshot.title,objective:contentSnapshot.objective,questions:contentSnapshot.questions.map(({sourceMap:_sourceMap,...question}:any)=>question)},drafts,attempts,helps,createdAt,updatedAt,completedAt,isTeachingOnly:true,formalEvidenceCreated:false,independentFirstPass:0};return{id,practiceId,status,contentSnapshot,contentFingerprint,drafts,attempts,helps,createdAt,updatedAt,completedAt,isTeachingOnly:true,formalEvidenceCreated:false,independentFirstPass:0};});
     else if (name === 'assistantTurns') result[name] = records.filter(row => allowedAssistants.has(row.sessionId))
-      .map(({prepared:_prepared,authorization:_auth,inputHash:_hash,commandHash:_command,taskId:_task,...row})=>row);
+      .map(({prepared:_prepared,authorization:_auth,inputHash:_hash,commandHash:_command,taskId:_task,portalLink:_link,portalAttempted:_attempt,...row})=>row);
     else if (name === 'teachingToolRuns') result[name] = records.filter(row => row.ownerUserId === actorId)
       .map(row => ({ id: row.id, purpose: row.purpose, snapshot: row.snapshot, modelId: row.modelId, modelName: row.modelName,
           status: row.status === 'completed' && row.result ? 'completed' : 'not_completed', result: row.result, revision: row.revision, createdAt: row.createdAt, updatedAt: row.updatedAt, advisoryOnly: true, reviewRequired: true }));
@@ -324,7 +328,9 @@ export function portableRecords(selected: Selection, actorId: string): Record<st
       });
     else if(name==='studioTopicWhiteboards')result[name]=records.filter(row=>row.ownerUserId===actorId||!(row.privateToCreator||row.sourceProtocol==='assistant-topic-whiteboard-v1'
       ||(selected.studioTopicWhiteboardDrafts??[]).some(draft=>draft.id===row.sourceDraftId&&draft.prepared?.version==='assistant-topic-whiteboard-v1'))).map(row=>publicTopicWhiteboard(row as any,actorId));
-    else if (name === 'aiInsights') result[name] = records.filter(row => row.sourceType !== 'assistant' || allowedAssistants.has(row.sourceId) || (selected.diagnosticPlans ?? []).some(plan => plan.id === row.sourceId));
+    else if (name === 'aiInsights') result[name] = records.filter(row => row.sourceType !== 'assistant' ||
+      (!hiddenAnswers.has(row.payload?.structuredResult?.assistantMessageId) &&
+        (allowedAssistants.has(row.sourceId) || (selected.diagnosticPlans ?? []).some(plan => plan.id === row.sourceId))));
     else result[name] = records;
   }
   return scrub(result) as Record<string, unknown[]>;

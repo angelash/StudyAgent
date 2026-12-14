@@ -18,6 +18,7 @@ export type AssistantSourcePreview = { reference: AssistantSourceReference; curr
 export type AssistantReply = { reply: string; source: AssistantReplySource; evidenceIds: string[]; modelId: string | null; modelName: string | null;
   sourceReferences?: AssistantSourceReference[] };
 export type AssistantHistoryMessage = { id: string; sessionId: string; sender: 'user' | 'assistant'; content: string; createdAt: string;
+  reviewStatus?: 'pending'|'restored'|'withdrawn';
   sequence?: number; source?: AssistantReplySource; modelId?: string | null; modelName?: string | null; evidenceIds?: string[]; assistanceRecorded?: boolean; inReplyTo?: string;
   sourceReferences?: AssistantSourceReference[] };
 export type AssistantLocation = { sessionId: string; pageContext: string; studentId: string | null; subject: string | null;

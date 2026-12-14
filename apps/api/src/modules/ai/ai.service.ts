@@ -30,6 +30,7 @@ import {
   DiagnosticGuidancePlan,
 } from '@study-agent/contracts';
 import { z } from 'zod';
+import { displayReply, reusableConversation } from './reply-review';
 import { validate } from '../../common/validation';
 import OpenAI from 'openai';
 import { createHash } from 'node:crypto';
@@ -135,6 +136,7 @@ export class AiService {
       }
 
       const parsed = this.parseAnalysisResponse(raw);
+      if (!guardTeachingOutput(parsed, 'minor').allowed) throw new ServiceUnavailableException('评估分析未通过教学输出检查');
       const response = {
         summary: parsed.summary,
         structuredResult: parsed.structuredResult,
@@ -184,6 +186,7 @@ export class AiService {
       if (!hint) {
         throw new ServiceUnavailableException('AI 提示生成返回了空结果');
       }
+      if (!guardTeachingOutput(hint, 'minor').allowed) return fallback;
 
       const response = {
         hint,
@@ -587,7 +590,7 @@ export class AiService {
     if (JSON.stringify(safe).length > 18000) throw new BadRequestException('当前学习上下文过长，请缩小到具体题目或活动后重新提问');
     const eligible = (session.userRole === 'parent' || bound || context.course) && !(bound?.kind === 'diagnostic' && ['in_progress','paused'].includes(bound.assessmentStatus));
     const modelAvailable = this.assistantModelAvailable();
-    const rows = this.store.select('assistantMessages', { sessionId });
+    const rows = reusableConversation(this.store.select('assistantMessages', { sessionId }));
     if (isPersonal(requestedModelId)) {
       if (!eligible || !context.independentStudy || !this.independentStudioContext(session))
         throw new ForbiddenException('个人连接仅限成人独立助教');
@@ -606,6 +609,9 @@ export class AiService {
 
   async renderAssistant(prepared: AssistantPreparation, signal?: AbortSignal, owner = ''): Promise<RenderedAssistantReply> {
     const session=prepared.session, message=prepared.message, command={modelId:prepared.modelId,signal};
+    // This worker runs outside the request transaction. Read the profile in a fresh context.
+    const audience = session.studentId === null ? 'adult'
+      : await this.store.requestContext(() => learnerAudience(this.store, session.studentId));
     const context=JSON.parse(prepared.contextJson) as ReturnType<AiService['assistantContext']>;
     const { withheldAnswer, bound, ...safeContext } = context;
     const teaching = assistantTeachingSources(context);
@@ -642,7 +648,7 @@ export class AiService {
         const reveals = session.userRole === 'student' && withheldAnswer !== undefined &&
           ['string', 'number'].includes(typeof withheldAnswer) && result.reply.includes(String(withheldAnswer));
         if (result.evidenceIds.some(id => !context.evidenceIds.includes(id)) || reveals ||
-            !guardTeachingOutput({ reply: result.reply }, learnerAudience(this.store, session.studentId)).allowed) {
+            !guardTeachingOutput({ reply: result.reply }, audience).allowed) {
           if (prepared.execution === 'direct-api') throw new DirectApiError('invalid-output');
           throw new ServiceUnavailableException('所选模型返回了不符合证据边界的回答，请重试或切换模型');
         }
@@ -673,7 +679,8 @@ export class AiService {
         const result = teaching ? base.extend({ sourceKeys: z.array(z.string().min(1).max(100)).max(50).optional() }).parse(raw) : base.parse(raw);
         const reveals = session.userRole === 'student' && withheldAnswer !== undefined &&
           ['string', 'number'].includes(typeof withheldAnswer) && result.reply.includes(String(withheldAnswer));
-        if (result.evidenceIds.some((id) => !context.evidenceIds.includes(id)) || reveals || !guardTeachingOutput({ reply: result.reply }, learnerAudience(this.store, session.studentId)).allowed) throw new Error('Unsupported output');
+        if (result.evidenceIds.some((id) => !context.evidenceIds.includes(id)) || reveals ||
+            !guardTeachingOutput({ reply: result.reply }, audience).allowed) throw new Error('Unsupported output');
         reply = result.reply; citations = result.evidenceIds; source = 'openai';
         sourceReferences = trustedAssistantSources(session, teaching, 'sourceKeys' in result ? result.sourceKeys : undefined);
         selectedModelId = prepared.modelId; selectedModelName = prepared.modelName;
@@ -691,6 +698,11 @@ export class AiService {
     const session=prepared.session, message=prepared.message, context=JSON.parse(prepared.contextJson) as ReturnType<AiService['assistantContext']>;
     const bound=context.bound, {reply,source,evidenceIds:citations,modelId:selectedModelId}=result;
     if (source !== prepared.execution || selectedModelId !== prepared.modelId) throw new ConflictException('回答与原模型不一致');
+    // Recheck the current profile inside the publication transaction, including rule-based excerpts.
+    if (!guardTeachingOutput(reply, learnerAudience(this.store, session.studentId)).allowed) {
+      if (source === 'direct-api') throw new DirectApiError('invalid-output');
+      throw new ServiceUnavailableException('助教回答未通过教学输出检查');
+    }
     const selectedModelName = source === 'direct-api' ? prepared.modelName : result.modelName;
     const attribution = { source, modelId: selectedModelId, modelName: selectedModelName };
     const providerKey = isPersonal(selectedModelId) ? 'personal' : source === 'direct-api' ? 'api' : source;
@@ -717,7 +729,55 @@ export class AiService {
   }
 
   listMessages(sessionId: string) {
-    return this.store.select('assistantMessages', { sessionId: sessionId }).slice(-50);
+    return this.store.select('assistantMessages', { sessionId }).slice(-50).map(displayReply);
+  }
+
+  requestReplyReview(user: InMemoryUserAccount, input:unknown) {
+    const {sessionId,messageId,category} = validate(z.object({
+      sessionId:z.string().min(1).max(180),messageId:z.string().min(1).max(180),
+      category:z.enum(['incorrect','unsafe','privacy'])
+    }).strict(),input);
+    this.assertSessionOwner(sessionId,user,false);
+    const row = this.store.find('assistantMessages',{id:messageId,sessionId,sender:'assistant'});
+    if (!row) throw new NotFoundException('找不到这条回答');
+    if (!row.reviewStatus) {
+      row.reviewStatus='pending';
+      row.moderation={category,submittedAt:new Date().toISOString()};
+    }
+    return {status:row.reviewStatus};
+  }
+
+  private canReviewConversation(sessionId:string) {
+    const session=this.store.find('assistantSessions',{id:sessionId});
+    if (!session || session.status!=='active') return false;
+    const owner=this.store.find('users',{id:session.ownerUserId,status:'active'});
+    if (!owner) return false;
+    try { this.assertSessionOwner(sessionId,owner,false); return true; }
+    catch (error) {
+      if (error instanceof ForbiddenException || error instanceof NotFoundException) return false;
+      throw error;
+    }
+  }
+
+  pendingReplyReviews(user: InMemoryUserAccount) {
+    if (user.role!=='admin') throw new ForbiddenException('仅管理员可以复核反馈');
+    return this.store.select('assistantMessages',{sender:'assistant',reviewStatus:'pending'})
+      .filter(row=>row.moderation && this.canReviewConversation(row.sessionId))
+      .sort((a,b)=>a.moderation!.submittedAt.localeCompare(b.moderation!.submittedAt)).slice(0,100)
+      .map(row=>({id:row.id,category:row.moderation!.category,submittedAt:row.moderation!.submittedAt,content:row.content}));
+  }
+
+  decideReplyReview(user:InMemoryUserAccount,id:string,input:unknown) {
+    if (user.role!=='admin') throw new ForbiddenException('仅管理员可以复核反馈');
+    const command=validate(z.object({action:z.enum(['restore','withdraw'])}).strict(),input);
+    const row=this.store.find('assistantMessages',{id,sender:'assistant'});
+    if (!row?.moderation || !this.canReviewConversation(row.sessionId)) throw new NotFoundException('找不到可复核的反馈');
+    const status=command.action==='withdraw'?'withdrawn':'restored';
+    if (row.reviewStatus===status) return {status};
+    if (row.reviewStatus!=='pending') throw new ConflictException('复核结果已变化，请刷新核对');
+    row.reviewStatus=status;
+    row.moderation={...row.moderation,reviewedAt:new Date().toISOString(),reviewedBy:user.id};
+    return {status};
   }
 
   async structureImportRecord(command: StructureImportRecordCommand): Promise<QuestionImportAiSuggestion> {

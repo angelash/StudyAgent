@@ -70,6 +70,10 @@ describe('long-source compilation, original coverage and independently persisted
       if(task.stage==='lesson')value.concept='这位学习者懒惰，所以总是记不住条件。'+value.concept;return{...check(value),modelId:input.modelId,modelName:'Anonymous long-source fixture'};});
     await worker.runNext();mock.mockRestore();const row=await call('get',base+'/'+opened.row.id);
     expect(row.status).toBe('failed');expect(row.task.errorCode).toBe('course_output_withheld:unsupported_learner_label');expect(row.lessons).toEqual([]);
+    await store.requestContext(() => {
+      expect(store.select('sourceCourseStages', { courseId: row.id, kind: 'draft' })).toHaveLength(0);
+      expect(store.select('sourceCourseStages', { courseId: row.id, kind: 'review' })).toHaveLength(0);
+    });
   });
   it('detects a corrupt saved stage before calling another model instead of silently rebuilding the checkpoint',async()=>{
     const opened=await queued(await materials(1,2)),failing=model(task=>{if(task.stage==='lesson')throw new Error('Anonymous stop before draft');});await worker.runNext();failing.mockRestore();let row=await call('get',base+'/'+opened.row.id);await store.transaction(()=>{store.select('sourceCourseStages',{courseId:row.id,kind:'index'})[0].payload={title:'Fabricated replacement'};});await call('post',base+'/'+row.id+'/retry',{expectedRevision:row.revision,expectedTaskVersion:row.task.version,requestKey:randomUUID()});const resumed=model();await worker.runNext();expect(resumed).not.toHaveBeenCalled();row=await call('get',base+'/'+row.id);expect(row.status).toBe('failed');expect(row.task.errorCode).toBe('course_checkpoint_incompatible');

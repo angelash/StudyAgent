@@ -10,7 +10,9 @@ import { workspaceRoot } from '../../infrastructure/workspace-paths';
 import { DomainEventBusService } from '../../infrastructure/domain-event-bus.service';
 import { ImportFilesService } from './import-files.service';
 import { QuestionImportService } from '../question-workspace/question-import.service';
-import { CodexPdfStructureService } from '../ai/codex-pdf-structure.service';
+import { CodexPdfStructureService, needsPdfReview, type PdfStructurePageInput } from '../ai/codex-pdf-structure.service';
+import { learnerAudience } from '../ai/learner-audience';
+import { childEnvironment } from '../../common/child-environment';
 import { mergeStudioPdfPages, RawStudioPdfPage } from '../learning/studio-pdf-structure';
 import { assertStudioAssetAvailable,studioMaterialRoot,studioMaterialCache, studioMaterialFile } from '../learning/studio-material-storage';
 import { acquireStudioFileLease,studioCoordinationRoot,assertNoFileLinks } from '../../infrastructure/studio-file-coordination';
@@ -86,7 +88,9 @@ export class ProcessingWorkerService implements OnApplicationBootstrap, OnModule
 
   private async prepare(task: TaskRow, signal: AbortSignal, progress: (data: Record<string, unknown>) => void): Promise<{ apply: () => void; result: Record<string, unknown> }> {
     if (task.kind === 'question.local_explain') throw new ProcessingError('feature_retired');
-    const runRoot = this.files.withinRoot(`runs/${task.id}/${task.leaseToken}`); await fs.mkdir(runRoot, { recursive: true });
+    const runRoot = this.files.withinRoot(`runs/${task.id}/${task.leaseToken}`);
+    await assertNoFileLinks(runRoot);
+    await fs.mkdir(runRoot, { recursive: true, mode: 0o700 });
     if (task.kind === 'studio.material.process') {
       const materialId = String(task.payload.materialId ?? '');
       let material = await this.store.transaction(() => structuredClone(
@@ -107,22 +111,47 @@ export class ProcessingWorkerService implements OnApplicationBootstrap, OnModule
         if (!Array.isArray(raw.pages) || !raw.pages.length) throw new ProcessingError('invalid_processor_output');
         const rawPages = raw.pages as RawStudioPdfPage[];
         let modeled = null;
-        const needsModelReview = rawPages.some(page => page.method === 'ocr' || page.method === 'hybrid' ||
-          page.tables.length > 0 || page.formulas.length > 0);
+        const needsModelReview = rawPages.some(needsPdfReview);
         const modelEnabled = needsModelReview && process.env.STUDY_PDF_STRUCTURE_MODEL !== 'false';
+        const snapshot: Pick<StudioMaterialRecord, 'pageFiles' | 'processingVersion'> & { audience?: 'adult' | 'minor' } = {};
+        await this.studioCheckpoint(task, row => {
+          snapshot.pageFiles = structuredClone(row.pageFiles);
+          snapshot.processingVersion = row.processingVersion;
+          snapshot.audience = learnerAudience(this.store, row.studentId);
+        });
+        const pageFiles = snapshot.pageFiles ?? [], cache = studioMaterialCache(material.sha256);
+        if (pageFiles.length !== rawPages.length || raw.pageCount !== rawPages.length ||
+            !/^study-pdf-structure-v\d+$/.test(snapshot.processingVersion ?? '')) throw new ProcessingError('invalid_processor_output');
+        const pages: PdfStructurePageInput[] = [];
+        for (const [index, page] of rawPages.entries()) {
+          const entry = pageFiles.find(item => item.page === index + 1);
+          if (signal.aborted) throw new ProcessingError('interrupted');
+          if (page.pageNumber !== index + 1 || !entry || entry.name !== snapshot.processingVersion + '/page-' + (index + 1) + '.png' ||
+              page.imagePath !== resolve(cache, entry.name)) throw new ProcessingError('invalid_processor_output');
+          const path = resolve(cache, entry.name);
+          await assertNoFileLinks(path);
+          if (modelEnabled && needsPdfReview(page) && pages.length < 8) {
+            const stat = await fs.lstat(path);
+            if (!stat.isFile() || stat.size !== entry.size || entry.size > 30 * 1024 * 1024) throw new ProcessingError('invalid_processor_output');
+            const image = await fs.readFile(path);
+            if (createHash('sha256').update(image).digest('hex') !== entry.sha256) throw new ProcessingError('invalid_processor_output');
+            pages.push({ pageNumber: page.pageNumber, text: page.text, method: page.method, lines: page.lines, image, warnings: page.warnings });
+          } else await verifyImmutableFile(path, entry.sha256, entry.size);
+        }
         if (modelEnabled) {
           try {
-            modeled = await this.codexPdf.structure({ materialTitle: material.title,
-              pages: rawPages.map(page => ({ pageNumber: page.pageNumber, text: page.text, method: page.method,
-                lines: page.lines, imagePath: page.imagePath, warnings: page.warnings })) });
+            modeled = await this.codexPdf.structure({ materialTitle: material.title, pages, signal, audience: snapshot.audience,
+              authorize: () => this.studioCheckpoint(task, row => {
+                if (row.studentId !== material.studentId || learnerAudience(this.store, row.studentId) !== snapshot.audience)
+                  throw new ProcessingError('author_permission_changed');
+              }) });
           } catch (error) {
-            this.logger.warn('Studio PDF model structure review fell back to local extraction: ' +
-              (error instanceof Error ? error.message.slice(0, 160) : 'unavailable'));
+            if (error instanceof ProcessingError || signal.aborted) throw error;
+            this.logger.warn('Studio PDF model structure review fell back to local extraction');
           }
         }
         const merged = mergeStudioPdfPages(rawPages, modeled, { modelAttempted: modelEnabled,
           modelId: modelEnabled ? process.env.CODEX_PDF_MODEL ?? 'deepseek-v4-flash' : null });
-        const pageFiles=await Promise.all(rawPages.map(async page=>{const name=relative(studioMaterialCache(material.sha256),page.imagePath).replace(/\\/g,'/');if(!/^study-pdf-structure-v\d+\/page-\d+\.png$/u.test(name))throw new ProcessingError('invalid_processor_output');const bytes=await fs.readFile(page.imagePath);return{page:page.pageNumber,name,sha256:createHash('sha256').update(bytes).digest('hex'),size:bytes.length};}));
         return { result: { materialId, pageCount: merged.pages.length, ocrPageCount: merged.structure.ocrPageCount,
           tableCount: merged.structure.tableCount, formulaCount: merged.structure.formulaCount,
           modelAssisted: merged.structure.modelAssisted }, apply: () => {
@@ -200,14 +229,13 @@ export class ProcessingWorkerService implements OnApplicationBootstrap, OnModule
       : resolve(workspaceRoot(), 'scripts/processing/process_document.py');
     if (!processor || !isAbsolute(processor) || !(await fs.stat(processor).catch(() => undefined))?.isFile())
       throw new ProcessingError('external_processor_unavailable');
-    const configPath = resolve(runRoot, `${name}-config.json`); await fs.writeFile(configPath, JSON.stringify(config), { flag: 'wx' });
+    for (const path of [config.input, config.cache, config.output]) if (typeof path === 'string') await assertNoFileLinks(path);
+    const configPath = resolve(runRoot, `${name}-config.json`); await fs.writeFile(configPath, JSON.stringify(config), { flag: 'wx', mode: 0o600 });
     let failureCode = 'processor_failed',checkpointPending=Promise.resolve(),checkpointError:unknown,processingError:unknown;
     try{await new Promise<void>((done, reject) => {
       const python = process.env.STUDY_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
-      const childEnv = Object.fromEntries(['PATH', 'Path', 'SystemRoot', 'WINDIR', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'HOME', 'PYTHONPATH', 'LD_LIBRARY_PATH']
-        .filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]!]));
-      const child = spawn(python, ['-X', 'utf8', processor, configPath],
-        { cwd: workspaceRoot(), shell: false, windowsHide: true, signal, stdio: ['ignore', 'pipe', 'pipe'], env: { ...childEnv, PYTHONIOENCODING: 'utf-8', HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1' } });
+      const child = spawn(python, ['-E', '-B', '-X', 'utf8', processor, configPath],
+        { cwd: runRoot, shell: false, windowsHide: true, signal, stdio: ['ignore', 'pipe', 'pipe'], env: childEnvironment('document', runRoot) });
       const timeout = setTimeout(() => { failureCode = 'processor_timeout'; child.kill(); }, 15 * 60_000); timeout.unref();
       let pending = '', totalBytes = 0;
       child.stdout.on('data', bytes => {
@@ -229,14 +257,18 @@ export class ProcessingWorkerService implements OnApplicationBootstrap, OnModule
       child.once('close', code => { clearTimeout(timeout); code === 0 ? done() : reject(new ProcessingError(failureCode, failureCode === 'processor_timeout')); });
     });}catch(error){processingError=error;}
     await checkpointPending;if(checkpointError)throw checkpointError;if(processingError)throw processingError;
-    const path = String(config.output), stat = await fs.stat(path);
-    if (stat.size > 80 * 1024 * 1024) throw new ProcessingError('processor_output_limit');
+    const path = String(config.output);
+    await assertNoFileLinks(path);
+    const stat = await fs.lstat(path);
+    if (!stat.isFile() || stat.size > 80 * 1024 * 1024) throw new ProcessingError('processor_output_limit');
     return JSON.parse(await fs.readFile(path, 'utf8'));
   }
 
   private async makeArtifact(taskId: string, fileId: string, input: unknown, expected: unknown, purpose: ProcessingArtifact['purpose']): Promise<ProcessingArtifact> {
     if (typeof input !== 'string' || typeof expected !== 'string' || !/^[a-f0-9]{64}$/.test(expected)) throw new ProcessingError('invalid_artifact');
-    const relativePath = relative(this.files.root, resolve(input)), path = this.files.withinRoot(relativePath), stat = await fs.lstat(path);
+    const relativePath = relative(this.files.root, resolve(input)), path = this.files.withinRoot(relativePath);
+    await assertNoFileLinks(path);
+    const stat = await fs.lstat(path);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 30 * 1024 * 1024) throw new ProcessingError('invalid_artifact');
     const hash = createHash('sha256').update(await fs.readFile(path)).digest('hex'); if (hash !== expected) throw new ProcessingError('artifact_checksum');
     const id = `artifact_${createHash('sha256').update(`${taskId}:${fileId}:${purpose}:${hash}`).digest('hex')}`;
@@ -269,6 +301,7 @@ export class ProcessingWorkerService implements OnApplicationBootstrap, OnModule
     const data=z.object({...common,stage:z.literal('checkpoint'),page:z.number().int().min(1).max(120),method:z.enum(['pdf_text','ocr','hybrid','unreadable']),warnings:z.array(z.string().max(180)).max(30),completedAt:z.string().datetime({offset:true}),resumedPage:z.boolean(),imageName:z.string(),imageSha256:z.string().regex(/^[a-f0-9]{64}$/),imageSize:z.number().int().min(1).max(30*1024*1024),checkpointName:z.string(),checkpointSha256:z.string().regex(/^[a-f0-9]{64}$/),checkpointSize:z.number().int().min(1).max(40*1024*1024)}).strict().parse(input);
     if(data.page>data.pages||data.pages>120||data.imageName!==`${data.processorVersion}/page-${data.page}.png`||data.checkpointName!==`${data.processorVersion}/page-${data.page}.json`)throw new ProcessingError('invalid_processor_output');
     const root=studioMaterialCache(String(task.payload.sha256));
+    await assertNoFileLinks(resolve(root,data.imageName));await assertNoFileLinks(resolve(root,data.checkpointName));
     await verifyImmutableFile(resolve(root,data.imageName),data.imageSha256,data.imageSize);await verifyImmutableFile(resolve(root,data.checkpointName),data.checkpointSha256,data.checkpointSize);
     await this.studioCheckpoint(task,row=>{
       if(row.processingVersion!==data.processorVersion||row.pageCount!==data.pages)throw new ProcessingError('studio_material_changed');

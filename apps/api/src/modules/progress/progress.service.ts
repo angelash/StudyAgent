@@ -216,14 +216,14 @@ export class ProgressService {
       reviewRequiredCount,
       searchBackedAssistantCount,
       searchBackedAssistantRate,
-      recentInsights: [...this.store.aiInsights]
+      recentInsights: this.store.select('aiInsights', {})
         .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())
         .slice(0, 8)
         .map((item) => ({
           id: item.id,
           sourceType: item.sourceType,
-          studentId: item.studentId,
-          summary: item.summary,
+          studentId: item.sourceType === 'assistant' ? null : item.studentId,
+          summary: item.sourceType === 'assistant' ? '助教内容仅在原会话或主动反馈后查看。' : item.summary,
           confidenceLevel: item.payload.confidenceLevel,
           reviewRequired: item.payload.reviewRequired,
           searchResultCount: this.getSearchResultCount(item),

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { displayReply, hiddenReply, portalIncludesHiddenReply } from './reply-review';
 import { ModuleRef } from '@nestjs/core';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -13,6 +14,7 @@ import { routedItemAvailable } from '../diagnostics/adaptive-routing';
 import { assistantDigest, assistantTurnKind, assistantWorkerPort, type AssistantChatCommand, type AssistantLegacyResult, type AssistantTurnRecord, type AssistantWorkerPort } from './assistant-turn-record';
 
 const commandSchema=z.object({requestKey:z.string().min(8).max(180),message:z.string().trim().min(1).max(3000),modelId:z.string().trim().min(1).max(180),contextVersion:z.string().regex(/^[a-f0-9]{64}$/)}).strict();
+
 const activeStates=new Set(['queued','running','retry_wait','cancel_requested']);
 const compare=(a:string,b:string)=>a===b?0:a>b?1:-1;
 
@@ -21,6 +23,14 @@ export function assistantAuthority(store:InMemoryStoreService,students:StudentsS
   if(!user)throw new ForbiddenException('原助教身份已不可用');
   const session=ai.assertSessionOwner(turn.sessionId,user), auth=turn.authorization;
   assertPersonalVersion(user.id, turn.prepared);
+  const remote = turn.prepared.portalRequest?.prior;
+  if (remote && portalIncludesHiddenReply(store,session.id,remote.conversationId))
+    throw new ConflictException('原项目对话包含复核中的回答，请重新提问');
+  if (turn.prepared.history.length) {
+    const hidden = store.select('assistantMessages',{sessionId:session.id,reviewStatus:['pending','withdrawn']});
+    if (hidden.some(row=>turn.prepared.history.some(item=>item.role==='assistant' && item.content===row.content)))
+      throw new ConflictException('原回答已进入复核，请重新提问');
+  }
   if(session.status!=='active'||session.studentId!==turn.studentId)throw new ForbiddenException('原助教会话已不可用');
   if(auth.bindingId&&!store.find('bindings',{id:auth.bindingId,studentId:turn.studentId,parentUserId:auth.guardianId??user.id,status:'active'}))throw new ForbiddenException('原监护授权已撤回');
   if(user.role==='student'){
@@ -124,7 +134,9 @@ export class AssistantTurnService {
         const lastProject = prepared.modelId === portalProject ? turns.filter(t => t.sessionId === sessionId &&
           t.modelId === portalProject && t.prepared.connectionVersion === prepared.connectionVersion).at(-1) : undefined;
         const prior = lastProject?.status === 'completed' ? lastProject.portalLink : undefined;
-        prepared.portalRequest = { id: randomUUID(), ...(prior ? { prior } : {}) };
+        // Desktop keeps its own context. Fork a clean conversation when an earlier answer is unavailable here.
+        const share = prior && !portalIncludesHiddenReply(this.store,sessionId,prior.conversationId);
+        prepared.portalRequest = { id: randomUUID(), ...(share ? { prior } : {}) };
       }
       const sessions=new Set(this.store.select('assistantSessions',{ownerUserId:user.id}).map(s=>s.id));
       const legacyCount=this.store.assistantMessages.filter(m=>sessions.has(m.sessionId)&&m.sender==='user'&&!paired.has(m.id)&&m.createdAt.startsWith(today)).length;
@@ -165,7 +177,7 @@ export class AssistantTurnService {
     let before:{at:string;id:string}|null=null;
     if(c.cursor){try{const v=z.object({sessionId:z.literal(sessionId),query:z.literal(c.query),at:z.string(),id:z.string()}).strict().parse(JSON.parse(Buffer.from(c.cursor,'base64url').toString('utf8')));before={at:v.at,id:v.id};}catch{throw new BadRequestException('历史游标无效，请重新检索');}}
     // Frozen collection positions preserve causality when user and reply share a millisecond.
-    const entries=rows.map((message,sequence)=>({...message,sequence})),marker=before?entries.find(m=>m.id===before!.id&&m.createdAt===before!.at):null;
+    const entries=rows.map((message,sequence)=>({...displayReply(message),sequence})),marker=before?entries.find(m=>m.id===before!.id&&m.createdAt===before!.at):null;
     if(before&&!marker)throw new BadRequestException('历史游标对应消息已不可用，请重新检索');
     const selected=entries.filter(m=>(!c.query||m.content.toLocaleLowerCase().includes(c.query.toLocaleLowerCase()))&&(!marker||m.createdAt<marker.createdAt||m.createdAt===marker.createdAt&&m.sequence<marker.sequence))
       .sort((a,b)=>compare(b.createdAt,a.createdAt)||b.sequence-a.sequence);
@@ -178,7 +190,9 @@ export class AssistantTurnService {
     const sessions=this.store.select('assistantSessions',{ownerUserId:user.id,status:'active'});
     if(sessions.length>3000)throw new BadRequestException('会话数量超出本次检索预算，请从具体学习活动进入');
     let scanned=0;
-    const selected=sessions.flatMap(s=>{try{const location=this.location(s.id,user),messages=this.store.select('assistantMessages',{sessionId:s.id}),turns=this.store.select('assistantTurns',{sessionId:s.id,ownerUserId:user.id});
+    const selected=sessions.flatMap(s=>{try{const location=this.location(s.id,user);
+      const messages=this.store.select('assistantMessages',{sessionId:s.id}).map(displayReply);
+      const turns=this.store.select('assistantTurns',{sessionId:s.id,ownerUserId:user.id});
       scanned+=messages.length+turns.length;if(scanned>10000)throw new BadRequestException('历史超出本次检索预算，请从具体学习活动进入');
       const matching=c.query?messages.filter(m=>m.content.toLocaleLowerCase().includes(c.query.toLocaleLowerCase())):messages;
       const turnMatches=(c.query?turns.filter(t=>t.message.toLocaleLowerCase().includes(c.query.toLocaleLowerCase())):turns).sort((a,b)=>compare(a.updatedAt,b.updatedAt)||compare(a.id,b.id));
@@ -209,8 +223,10 @@ export class AssistantTurnService {
       const previous=command.requestKey?this.store.find('assistantMessages',{sessionId:s.id,requestKey:command.requestKey,sender:'user'}):null;
       const durable=command.requestKey?this.store.find('assistantTurns',{ownerUserId:user.id,requestKey:command.requestKey}):null;
       if(previous&&!durable){if(previous.content!==command.message.trim())throw new ConflictException('请求键已用于另一条提问');const reply=this.store.find('assistantMessages',{sessionId:s.id,inReplyTo:previous.id});
-        if(!reply)throw new ConflictException('历史回答暂不可用');if(command.modelId&&reply.modelId!==command.modelId)throw new ConflictException('历史请求的模型不同');
-        return {user,previousResult:{reply:reply.content,source:reply.source??'rules',modelId:reply.modelId??null,modelName:reply.modelName??null,evidenceIds:reply.evidenceIds??[],...(reply.sourceReferences?.length?{sourceReferences:reply.sourceReferences}:{}),assistanceRecorded:reply.assistanceRecorded??false,messages:this.ai.listMessages(s.id)} as AssistantLegacyResult,contextVersion:''};}
+        if(!reply||hiddenReply(reply))throw new ConflictException('历史回答暂不可用');if(command.modelId&&reply.modelId!==command.modelId)throw new ConflictException('历史请求的模型不同');
+        return {user,previousResult:{reply:reply.content,source:reply.source??'rules',modelId:reply.modelId??null,
+          modelName:reply.modelName??null,evidenceIds:reply.evidenceIds??[],
+          ...(reply.sourceReferences?.length?{sourceReferences:reply.sourceReferences}:{}),assistanceRecorded:reply.assistanceRecorded??false,messages:this.ai.listMessages(s.id)} as AssistantLegacyResult,contextVersion:''};}
       return {user,previousResult:null,contextVersion:durable?.contextVersion??this.ai.assistantSnapshot(s).contextVersion};});
     if(initial.previousResult)return initial.previousResult;
     let turn=await this.create(initial.user,command.sessionId,{requestKey:command.requestKey??randomUUID(),message:command.message,modelId:command.modelId??null,contextVersion:initial.contextVersion},command.authSession,true);
@@ -218,7 +234,13 @@ export class AssistantTurnService {
     while(Date.now()<deadline){
       if(command.signal?.aborted){const cancelled=await this.cancelLatest(initial.user,turn.sessionId,turn.id).catch(()=>null);
         throw new BadRequestException(cancelled&&['cancelling','cancelled'].includes(cancelled.status)?'本次对话已请求取消，请读取实际终态':'本次等待已停止，取消尚未确认，请读取实际提问状态');}
-      if(turn.status==='completed')return this.store.requestContext(()=>{this.ai.assertSessionOwner(turn.sessionId,initial.user,false);const m=this.store.find('assistantMessages',{id:turn.assistantMessageId,sessionId:turn.sessionId});if(!m)throw new NotFoundException('回答已不可用');return {reply:m.content,source:m.source??'rules',evidenceIds:m.evidenceIds??[],...(m.sourceReferences?.length?{sourceReferences:m.sourceReferences}:{}),modelId:m.modelId??null,modelName:m.modelName??null,assistanceRecorded:m.assistanceRecorded??false,messages:this.ai.listMessages(turn.sessionId)};});
+      if(turn.status==='completed')return this.store.requestContext(()=>{
+        this.ai.assertSessionOwner(turn.sessionId,initial.user,false);
+        const m=this.store.find('assistantMessages',{id:turn.assistantMessageId,sessionId:turn.sessionId});
+        if(!m||hiddenReply(m))throw new NotFoundException('回答已不可用');
+        return {reply:m.content,source:m.source??'rules',evidenceIds:m.evidenceIds??[],...(m.sourceReferences?.length?{sourceReferences:m.sourceReferences}:{}),
+          modelId:m.modelId??null,modelName:m.modelName??null,assistanceRecorded:m.assistanceRecorded??false,messages:this.ai.listMessages(turn.sessionId)};
+      });
       if(['failed','cancelled'].includes(turn.status))throw new ServiceUnavailableException(turn.status==='cancelled'?'本次对话已取消':'提问未完成，可从已保存任务重试或在当前上下文重新提问');
       void worker.runNext().catch(()=>{});await new Promise(resolve=>setTimeout(resolve,80));turn=await this.store.requestContext(()=>this.get(initial.user,turn.sessionId,turn.id));
     }

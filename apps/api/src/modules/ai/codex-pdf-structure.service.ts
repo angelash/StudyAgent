@@ -1,24 +1,30 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { loadApiEnv } from '@study-agent/config';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import readline from 'node:readline';
 import { z } from 'zod';
+import { terminateChildProcess } from '../../common/terminate-child-process';
 import { resolveCodexInvocation } from './codex-command';
-import { codexIsolationArgs } from './codex-isolation';
+import { codexIsolationArgs, isolatedCodexEnvironment } from './codex-isolation';
 import { XiaojiuModelsService } from './xiaojiu-models.service';
-import { codexSystemEnvironment, textProviderConfiguration } from './xiaojiu-text-transport';
+import { textProviderConfiguration } from './xiaojiu-text-transport';
+import { guardTeachingOutput, type TeachingOutputAudience } from './teaching-output-guard';
 
 export type PdfStructurePageInput = {
   pageNumber: number;
   text: string;
   method: 'pdf_text' | 'ocr' | 'hybrid' | 'unreadable';
   lines: Array<{ text: string; confidence: number | null }>;
-  imagePath: string;
+  image?: Buffer;
   warnings: string[];
 };
+
+export function needsPdfReview(page: Pick<PdfStructurePageInput, 'method' | 'warnings'>) {
+  return ['ocr', 'hybrid'].includes(page.method) || page.warnings.includes('table_structure_requires_review') ||
+    page.warnings.includes('formula_structure_requires_review');
+}
 
 export type PdfStructureModelResult = {
   pages: Array<{
@@ -82,105 +88,116 @@ export class CodexPdfStructureService {
     materialTitle: string;
     pages: PdfStructurePageInput[];
     modelId?: string;
+    signal?: AbortSignal;
+    authorize?: () => Promise<void>;
+    audience?: TeachingOutputAudience;
   }): Promise<PdfStructureModelResult> {
-    const directory = mkdtempSync(resolve(tmpdir(), 'study-agent-pdf-structure-'));
-    // Uploaded pages are untrusted input. The CLI runs in an empty directory with an
-    // allowlisted environment and every tool disabled, never in the repository root.
-    const workDirectory = resolve(directory, 'empty-work');
-    mkdirSync(workDirectory);
-    const schemaPath = resolve(directory, 'output.schema.json');
-    const configPath = resolve(directory, 'model-catalog.json');
-    writeFileSync(schemaPath, JSON.stringify(outputSchema, null, 2));
-    const args = [
-      'exec', '--ephemeral', '--json', '--sandbox', 'read-only', '--skip-git-repo-check',
-      '--color', 'never', '-C', workDirectory,
-    ];
+    const pages = input.pages.filter(needsPdfReview).slice(0, 8);
+    const numbers = new Set(pages.map(page => page.pageNumber));
+    const audience = input.audience ?? 'minor';
+    const invalid = () => new ServiceUnavailableException('小九AI PDF 结构复核暂不可用');
+    if (input.signal?.aborted || !pages.length || numbers.size !== pages.length ||
+        pages.some(page => !Number.isSafeInteger(page.pageNumber) || page.pageNumber < 1 || page.pageNumber > 120 || 'imagePath' in page)) throw invalid();
+    const prompt = this.buildPrompt({ materialTitle: input.materialTitle, pages });
+    if (Buffer.byteLength(prompt) > 1024 * 1024 || !guardTeachingOutput(prompt, audience).allowed) throw invalid();
     const model = this.models.resolve(input.modelId ?? this.env.CODEX_PDF_MODEL);
-    args.push('-m', model.id);
+    if (model.providerKey === 'api' || (pages.some(page => page.image) && !model.inputModalities.includes('image'))) throw invalid();
+    // Invalid provider or MCP configuration must never fall back to another credential or client.
+    const connection = textProviderConfiguration(undefined, { requireResponses: false });
+    if (connection.provider === 'openai') connection.environment.OPENAI_BASE_URL = connection.upstream.replace(/\/responses$/, '');
+    const directory = mkdtempSync(resolve(tmpdir(), 'study-agent-pdf-structure-'));
     try {
-      let environment: NodeJS.ProcessEnv;
-      try {
-        const connection = textProviderConfiguration(undefined, { requireResponses: false });
-        environment = connection.environment;
-        for (const setting of connection.disabledMcp) args.push('-c', setting);
-      } catch {
-        // Unrecognized provider settings still never expose the API's full environment.
-        environment = codexSystemEnvironment(['OPENAI_API_KEY', 'CODEX_API_KEY']);
-      }
-      args.push(...codexIsolationArgs());
-      const configured = this.models.writeCompatibleCatalog(configPath);
+      const workDirectory = resolve(directory, 'empty-work');
+      mkdirSync(workDirectory, { mode: 0o700 });
+      const schemaPath = resolve(directory, 'output.schema.json');
+      writeFileSync(schemaPath, JSON.stringify(outputSchema), { mode: 0o600, flag: 'wx' });
+      const args = ['exec', '--ephemeral', '--json', '--sandbox', 'read-only', '--skip-git-repo-check',
+        '--color', 'never', '-C', workDirectory, '-m', model.id, '-c', 'developer_instructions=""', ...codexIsolationArgs()];
+      for (const setting of connection.disabledMcp) args.push('-c', setting);
+      const configured = this.models.writeCompatibleCatalog(resolve(directory, 'model-catalog.json'));
       if (configured) args.push('-c', configured);
-      const reviewPages = input.pages.filter(page => ['ocr', 'hybrid'].includes(page.method) ||
-        page.warnings.includes('table_structure_requires_review') ||
-        page.warnings.includes('formula_structure_requires_review')).slice(0, 8);
-      for (const page of reviewPages) if (existsSync(page.imagePath)) args.push('--image', page.imagePath);
-      args.push('--output-schema', schemaPath, '-');
-      let lastError: unknown;
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        try {
-          const finalMessage = await this.run(args, this.buildPrompt({
-            materialTitle: input.materialTitle, pages: reviewPages, strictRetry: attempt > 0,
-          }), workDirectory, environment);
-          const checked = resultSchema.safeParse(this.parseJson(finalMessage));
-          if (checked.success) return checked.data;
-          lastError = checked.error;
-        } catch (error) {
-          lastError = error;
-        }
+      // Only verified bytes enter a private, short-lived file. No processor-supplied path reaches the CLI.
+      for (const page of pages) if (page.image) {
+        if (!Buffer.isBuffer(page.image) || page.image.length > 30 * 1024 * 1024 ||
+            !page.image.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) throw invalid();
+        const image = resolve(directory, 'page-' + page.pageNumber + '.png');
+        writeFileSync(image, page.image, { mode: 0o600, flag: 'wx' });
+        args.push('--image', image);
       }
-      throw new ServiceUnavailableException('小九AI PDF 结构复核连续两次返回无效结构' +
-        (lastError instanceof Error ? '：' + lastError.message.slice(0, 120) : ''));
+      args.push('--output-schema', schemaPath, '-');
+      const deadline = Date.now() + this.env.CODEX_PDF_TIMEOUT_MS;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (input.authorize) await input.authorize();
+        if (input.signal?.aborted || Date.now() >= deadline) throw invalid();
+        const message = await this.run(args, attempt ? this.buildPrompt({ materialTitle: input.materialTitle, pages, strictRetry: true }) : prompt,
+          workDirectory, connection.environment, deadline - Date.now(), input.signal);
+        if (input.signal?.aborted || !guardTeachingOutput(message, audience).allowed) throw invalid();
+        let parsed: unknown;
+        try { parsed = this.parseJson(message); } catch { continue; }
+        const checked = resultSchema.safeParse(parsed);
+        if (!checked.success) continue;
+        const result = checked.data.pages;
+        if (!result.length || result.some(page => !numbers.has(page.pageNumber)) ||
+            new Set(result.map(page => page.pageNumber)).size !== result.length ||
+            !guardTeachingOutput(result, audience).allowed) throw invalid();
+        return checked.data;
+      }
+      throw new ServiceUnavailableException('小九AI PDF 结构复核连续两次返回无效结构');
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
   }
 
-  private run(args: string[], prompt: string, workDirectory: string, environment: NodeJS.ProcessEnv) {
-    return new Promise<string>((resolvePromise, reject) => {
+  private run(args: string[], prompt: string, cwd: string, environment: NodeJS.ProcessEnv, timeoutMs: number, signal?: AbortSignal) {
+    return new Promise<string>((accept, reject) => {
       const invocation = resolveCodexInvocation(this.env.CODEX_COMMAND);
-      const child = spawn(invocation.command, args, { cwd: workDirectory, env: environment,
-        windowsHide: true, shell: invocation.shell });
-      const errors: string[] = [];
-      let finalMessage = '';
-      let structuredError = '';
-      const timeout = setTimeout(() => {
-        child.kill();
-        reject(new ServiceUnavailableException('小九AI PDF 结构复核超时'));
-      }, this.env.CODEX_PDF_TIMEOUT_MS);
-      child.once('error', error => {
-        clearTimeout(timeout);
-        reject(new ServiceUnavailableException('小九AI CLI 无法启动：' + error.message));
+      const failed = () => new ServiceUnavailableException('小九AI PDF 复核调用失败');
+      if (invocation.shell || signal?.aborted || timeoutMs < 1) return reject(failed());
+      const grouped = process.platform !== 'win32';
+      const child = spawn(invocation.command, args, { cwd, env: isolatedCodexEnvironment(environment, cwd),
+        windowsHide: true, shell: false, detached: grouped });
+      const chunks: Buffer[] = [];
+      let size = 0, settled = false;
+      const timer = setTimeout(() => stop(), timeoutMs);
+      function finish() {
+        if (settled) return false;
+        settled = true;
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', stop);
+        return true;
+      }
+      function stop() {
+        if (!finish()) return;
+        void terminateChildProcess(child, grouped).then(() => reject(failed()), () => reject(failed()));
+      }
+      signal?.addEventListener('abort', stop, { once: true });
+      child.once('error', stop);
+      child.stdin.once('error', stop);
+      child.stdout.on('data', (chunk: Buffer) => {
+        if (settled) return;
+        if ((size += chunk.length) > 4 * 1024 * 1024) return stop();
+        chunks.push(chunk);
+      });
+      child.stderr.resume();
+      child.once('close', code => {
+        if (!finish()) return;
+        if (code !== 0) return reject(failed());
+        let finalMessage = '';
+        for (const line of Buffer.concat(chunks).toString('utf8').split(/\r?\n/)) {
+          if (!line.trim()) continue;
+          let event;
+          try { event = JSON.parse(line); } catch { return reject(failed()); }
+          if (!event || event.type === 'error' || event.type === 'turn.failed') return reject(failed());
+          if (event.type === 'item.started' || event.type === 'item.completed') {
+            if (!['agent_message', 'reasoning'].includes(event.item?.type)) return reject(failed());
+            if (event.type === 'item.completed' && event.item.type === 'agent_message' && typeof event.item.text === 'string')
+              finalMessage = event.item.text.trim();
+          }
+        }
+        if (finalMessage) accept(finalMessage);
+        else reject(failed());
       });
       child.stdin.end(prompt);
-      const stdout = readline.createInterface({ input: child.stdout });
-      stdout.on('line', line => {
-        try {
-          const event = JSON.parse(line) as Record<string, unknown>;
-          if (event.type === 'item.completed' && event.item && typeof event.item === 'object') {
-            const item = event.item as Record<string, unknown>;
-            if (item.type === 'agent_message' && typeof item.text === 'string') finalMessage = item.text.trim();
-          }
-          if (event.type === 'error' || event.type === 'turn.failed') {
-            const error = event.error && typeof event.error === 'object'
-              ? event.error as Record<string, unknown> : null;
-            structuredError = typeof error?.message === 'string' ? error.message : structuredError;
-          }
-        } catch { /* Ignore non-JSON progress output. */ }
-      });
-      const stderr = readline.createInterface({ input: child.stderr });
-      stderr.on('line', line => { if (line.trim()) errors.push(line.trim()); });
-      child.once('close', code => {
-        clearTimeout(timeout); stdout.close(); stderr.close();
-        if (code !== 0) {
-          reject(new ServiceUnavailableException(structuredError || errors.slice(-6).join(' | ') || '小九AI CLI 处理失败'));
-          return;
-        }
-        if (!finalMessage) {
-          reject(new ServiceUnavailableException('小九AI CLI 没有返回结构化 PDF 复核结果'));
-          return;
-        }
-        resolvePromise(finalMessage);
-      });
     });
   }
 
@@ -190,7 +207,7 @@ export class CodexPdfStructureService {
       extractionMethod: page.method,
       warnings: page.warnings,
       text: page.text.slice(0, 12000),
-      lines: page.lines.slice(0, 500),
+      lines: page.lines.slice(0, 500).map(({ text, confidence }) => ({ text, confidence })),
     }));
     return [
       '你是 StudyAgent 的 PDF 版面结构核对器。请根据附带的原页图片和 OCR/文字层恢复段落、表格和公式。',

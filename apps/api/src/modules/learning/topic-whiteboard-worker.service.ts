@@ -47,7 +47,10 @@ export class TopicWhiteboardWorkerService implements OnApplicationBootstrap, OnM
         if (!row || row.requestHash !== task.payloadHash || row.generation !== task.generation || !['queued', 'generating'].includes(row.status))
           throw Error('topic_whiteboard_no_longer_available');
         topicWhiteboardAuthority(this.store, this.students, row, this.source);
-        change(row); row.revision++; row.updatedAt = new Date().toISOString(); return structuredClone(row);
+        change(row);
+        assertTeachingOutput([row.originalContent, row.content, row.modelReview?.issues],
+          learnerAudience(this.store, row.studentId), 'topic_whiteboard_output_withheld');
+        row.revision++; row.updatedAt = new Date().toISOString(); return structuredClone(row);
       }, complete ? { id: task.id, token: task.leaseToken!, result: { draftId: task.payload.draftId } } :
         { id: task.id, token: task.leaseToken!, mode: 'checkpoint', progress: { stage: 'topic-whiteboard' } });
     } catch (error) {

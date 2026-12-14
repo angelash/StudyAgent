@@ -22,6 +22,21 @@ export class AiController {
     return this.aiService.modelUsage();
   }
 
+  @Post('reply-reviews')
+  requestReview(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
+    return this.aiService.requestReplyReview(req.user,body);
+  }
+
+  @Get('reply-reviews')
+  pendingReviews(@Req() req: AuthenticatedRequest) {
+    return this.aiService.pendingReplyReviews(req.user);
+  }
+
+  @Post('reply-reviews/:id')
+  decideReview(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) {
+    return this.aiService.decideReplyReview(req.user,id,body);
+  }
+
   @Post('assessment/analyze')
   async analyzeAssessment(@Req() req: AuthenticatedRequest, @Body() body: unknown, @Res({ passthrough: true }) response: Response) {
     if (req.user.role !== 'admin') throw new ForbiddenException('该工具仅供教研使用');

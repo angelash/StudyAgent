@@ -7,9 +7,10 @@ import { normalizeAudio, normalizeImage, withMediaDecoder } from '../student-med
 import { workspaceRoot } from '../../infrastructure/workspace-paths';
 import { assertNoFileLinks, studioCoordinationRoot } from '../../infrastructure/studio-file-coordination';
 import { projectFileRoot, projectOriginalExtension } from './project-file-storage';
+import { childEnvironment } from '../../common/child-environment';
 
 const run=promisify(execFile);
-function previewResult(output:string){
+export function previewResult(output:string){
   const prefix='PROJECT_FILE_RESULT ',frames=output.split(/\r?\n/).filter(line=>line.startsWith(prefix));
   if(frames.length!==1)throw Error('project_processor_protocol_invalid');
   let value:any;try{value=JSON.parse(frames[0].slice(prefix.length));}catch{throw Error('project_processor_protocol_invalid');}
@@ -32,12 +33,15 @@ export async function processProjectFile(input:{assetId:string;path:string;direc
     const image=await withMediaDecoder(()=>fs.readFile(path).then(bytes=>normalizeImage(bytes,mediaType)));
     result.files.push({name:'display.png',bytes:image.bytes,mediaType:image.type});result.width=image.width;result.height=image.height;
   }else if(kind==='audio'){
-    const audio=await withMediaDecoder(()=>normalizeAudio(path,directory,mediaType));
+    const audio=await withMediaDecoder(()=>normalizeAudio(path,directory,mediaType,signal));
     result.files.push({name:'display.wav',bytes:audio.bytes,mediaType:audio.type});result.durationMs=audio.durationMs;
   }else{
-    const childEnv=Object.fromEntries(['PATH','Path','SystemRoot','WINDIR','USERPROFILE','APPDATA','LOCALAPPDATA','TEMP','TMP','HOME','PYTHONPATH','LD_LIBRARY_PATH'].filter(key=>process.env[key]!==undefined).map(key=>[key,process.env[key]!]));
     let output:string;
-    try{({stdout:output}=await run(process.env.STUDY_PYTHON??(process.platform==='win32'?'python':'python3'),['-X','utf8',resolve(workspaceRoot(),'scripts/processing/project_file_preview.py'),path,directory,kind==='pdf'?'pdf':projectOriginalExtension(mediaType),studioCoordinationRoot(projectFileRoot(),'project-asset',input.assetId)],{windowsHide:true,timeout:120000,maxBuffer:65536,encoding:'utf8',signal,env:{...childEnv,PYTHONIOENCODING:'utf-8'}}));}
+    const script=resolve(workspaceRoot(),'scripts/processing/project_file_preview.py');
+    const args=['-E','-B','-X','utf8',script,path,directory,kind==='pdf'?'pdf':projectOriginalExtension(mediaType),
+      studioCoordinationRoot(projectFileRoot(),'project-asset',input.assetId)];
+    try{({stdout:output}=await run(process.env.STUDY_PYTHON??(process.platform==='win32'?'python':'python3'),args,
+      {cwd:directory,windowsHide:true,timeout:120000,maxBuffer:65536,encoding:'utf8',signal,env:childEnvironment('document',directory)}));}
     catch(error){const code=(error as NodeJS.ErrnoException).code;if(code==='ENOENT')throw Error('project_processor_unavailable');let reported:unknown;try{reported=previewResult(String((error as {stdout?:unknown}).stdout)).error;}catch{/* Raw processor logs never become API errors. */}throw Error(typeof reported==='string'&&reported.startsWith('project_')?reported:'project_document_invalid');}
     const metadata=previewResult(output);if(metadata.error||!metadata.result||typeof metadata.result!=='object'||Array.isArray(metadata.result))throw Error('project_processor_protocol_invalid');result.pageCount=metadata.result.pageCount;if(kind==='office'&&result.pageCount!==null)throw Error('project_processor_protocol_invalid');
     if(kind==='pdf'){

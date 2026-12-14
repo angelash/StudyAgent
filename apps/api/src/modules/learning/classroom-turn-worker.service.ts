@@ -62,7 +62,10 @@ export class ClassroomTurnWorkerService implements OnApplicationBootstrap, OnMod
       }, { ...fence, mode: 'checkpoint', progress: { stage: 'reading' } });
       // 232 §5.1: visible steps on the existing task progress field; no new stored records.
       await this.store.tasks.heartbeat(task.id, task.leaseToken!, { stage: 'explaining' });
-      const audience = await this.store.requestContext(() => learnerAudience(this.store, snapshot.studentId));
+      const audience = await this.store.requestContext(() => {
+        turnAuthority(this.store, this.students, snapshot);
+        return learnerAudience(this.store, snapshot.studentId);
+      });
       // 232 §5 step two: the reply shows while it is written, through the same guard (see classroom-turn-drafts).
       const response = await this.chat.reply({ modelId: snapshot.modelId, signal: abort.signal, classroomBoard: true, classroomPresentation: true,
         onText: raw => this.drafts.update(id, raw, audience),
@@ -82,6 +85,8 @@ export class ClassroomTurnWorkerService implements OnApplicationBootstrap, OnMod
         const turn = this.store.find('classroomTurns', { id, taskId: task.id, ownerUserId: task.ownerUserId });
         if (!turn || turn.status !== 'running' || turn.inputHash !== snapshot.inputHash) throw new Error('turn_unavailable');
         const session = turnAuthority(this.store, this.students, turn), now = new Date().toISOString();
+        if (audience === 'adult' && learnerAudience(this.store, turn.studentId) === 'minor' &&
+            !guardTeachingOutput({ reply: response.reply, board: response.board }, 'minor').allowed) throw Error('turn_policy_withheld');
         if (session.messages.length >= 100) throw new Error('turn_message_limit');
         this.retention.prepareClassroom(session,now);
         const userMessageId = this.store.nextId('classroom_message'), assistantMessageId = this.store.nextId('classroom_message');

@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 import readline from 'node:readline';
 import { z } from 'zod';
 import { resolveCodexInvocation } from './codex-command';
-import { codexIsolationArgs } from './codex-isolation';
+import { codexIsolationArgs, isolatedCodexEnvironment } from './codex-isolation';
 import { GatewayError } from './gateway-error';
 import { GatewayUsage, type ModelPurpose, type ModelOperation } from './gateway-usage';
 import { directApiSettings, runDirectApi, DirectApiError } from './direct-api';
@@ -226,9 +226,10 @@ export class XiaojiuChatService {
         return;
       }
       const invocation = resolveCodexInvocation(this.env.CODEX_COMMAND);
+      if (invocation.shell) return reject(new GatewayError('upstream'));
       const grouped = process.platform !== 'win32';
-      const child = spawn(invocation.command, args, { cwd: workDirectory, env: environment,
-        windowsHide: true, shell: invocation.shell, detached: grouped });
+      const child = spawn(invocation.command, args, { cwd: workDirectory, env: isolatedCodexEnvironment(environment, workDirectory),
+        windowsHide: true, shell: false, detached: grouped });
       let finalMessage = '', finished = false, failed = false;
       const abort = () => stop(new ServiceUnavailableException('本次对话已取消'));
       const timeout = setTimeout(() => stop(new ServiceUnavailableException('小九AI模型对话超时')),
@@ -243,12 +244,18 @@ export class XiaojiuChatService {
         )).finally(() => { stdout.close(); stderr.close(); });
       }
       signal?.addEventListener('abort', abort, { once: true });
-      child.once('error', error => stop(new ServiceUnavailableException('无法启动小九AI CLI：' + error.message)));
-      child.stdin.end(prompt);
+      child.once('error', () => stop(new GatewayError('upstream')));
+      child.stdin.once('error', () => stop(new GatewayError('upstream')));
+      let bytes = 0;
+      child.stdout.on('data', chunk => { if ((bytes += chunk.length) > 8 * 1024 * 1024) stop(new GatewayError('upstream')); });
       const stdout = readline.createInterface({ input: child.stdout });
       stdout.on('line', line => {
         try {
           const event = JSON.parse(line) as Record<string, unknown>;
+          if (event.type === 'item.started' || event.type === 'item.completed') {
+            const item = event.item as { type?: string } | undefined;
+            if (item?.type !== 'agent_message' && item?.type !== 'reasoning') return stop(new GatewayError('upstream'));
+          }
           if (event.type === 'item.completed' && event.item && typeof event.item === 'object') {
             const item = event.item as Record<string, unknown>;
             if (item.type === 'agent_message' && typeof item.text === 'string')
@@ -260,6 +267,7 @@ export class XiaojiuChatService {
         } catch { /* Ignore non-JSON progress output from the CLI. */ }
       });
       const stderr = readline.createInterface({ input: child.stderr });
+      child.stdin.end(prompt);
       stderr.on('line', () => { /* Drain only. Never store CLI diagnostics or forward them to a user. */ });
       child.once('close', code => {
         if (finished) return;

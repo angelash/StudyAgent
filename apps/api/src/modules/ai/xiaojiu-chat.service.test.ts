@@ -7,10 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { spawnMock } = vi.hoisted(() => ({ spawnMock: vi.fn() }));
 vi.mock('node:child_process', () => ({ spawn: spawnMock }));
-vi.mock('./codex-command', () => ({ resolveCodexInvocation: (command: string) => ({ command, shell: false }) }));
+vi.mock('./codex-command', () => ({ resolveCodexInvocation: vi.fn((command: string) => ({ command, shell: false })) }));
 
 import { XiaojiuChatService } from './xiaojiu-chat.service';
 import { XiaojiuModelsService } from './xiaojiu-models.service';
+import { resolveCodexInvocation } from './codex-command';
 
 class MockChildProcess extends EventEmitter {
   stdin = new PassThrough();
@@ -31,6 +32,19 @@ describe('XiaojiuChatService', () => {
     else process.env.XIAOJIU_MODEL_CATALOG = previousCatalog;
   });
 
+  it('refuses a shell wrapper and stops on an unexpected CLI tool event before accepting any answer', async () => {
+    const service = new XiaojiuChatService(new XiaojiuModelsService());
+    const run = () => (service as any).run([], 'synthetic fixture', tmpdir(), {});
+    vi.mocked(resolveCodexInvocation).mockReturnValueOnce({ command: 'cli-wrapper', shell: true });
+    await expect(run()).rejects.toMatchObject({ failure: 'upstream' });
+    expect(spawnMock).not.toHaveBeenCalled();
+    const child = new MockChildProcess();
+    spawnMock.mockReturnValueOnce(child);
+    const pending = run();
+    child.stdout.write(JSON.stringify({ type: 'item.started', item: { type: 'command_execution' } }) + '\n');
+    await expect(pending).rejects.toMatchObject({ failure: 'upstream' });
+    expect(spawnMock.mock.calls[0][2]).toMatchObject({ shell: false, env: { HOME: tmpdir(), USERPROFILE: tmpdir() } });
+  });
   it('never resends a failed CLI turn as a schema correction or publishes raw model diagnostics',async ()=>{
     spawnMock.mockImplementation(()=>{
       const child = new MockChildProcess();

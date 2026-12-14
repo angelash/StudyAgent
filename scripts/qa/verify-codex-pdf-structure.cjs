@@ -13,6 +13,7 @@ const evidencePath = join(root, 'doc/evidence/2026-10-22/pdf-ocr-structure-model
 const python = process.env.STUDY_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
 const { resolveCodexInvocation } = require(join(root, 'apps/api/dist/apps/api/src/modules/ai/codex-command.js'));
 const codex = resolveCodexInvocation(process.env.CODEX_COMMAND ?? 'codex');
+if (codex.shell) throw Error('No direct Codex executable available');
 const evidence = {
   at: new Date().toISOString(),
   fixture: 'synthetic table and fraction formula; no learner data',
@@ -23,7 +24,7 @@ const evidence = {
   requestedModelId: 'deepseek-v4.1-flash',
   requestedModelAvailable: false,
   fallbackReason: 'Gateway returned 503: no available channel for deepseek-v4.1-flash',
-  codexVersion: execFileSync(codex.command, ['--version'], { encoding: 'utf8', shell: codex.shell }).trim(),
+  codexVersion: execFileSync(codex.command, ['--version'], { encoding: 'utf8', shell: false, windowsHide: true }).trim(),
   passed: false,
 };
 
@@ -48,11 +49,12 @@ async function main() {
   });
   const raw = JSON.parse(readFileSync(output, 'utf8'));
   const { CodexPdfStructureService } = require(join(root, 'apps/api/dist/apps/api/src/modules/ai/codex-pdf-structure.service.js'));
-  const service = new CodexPdfStructureService();
+  const { XiaojiuModelsService } = require(join(root, 'apps/api/dist/apps/api/src/modules/ai/xiaojiu-models.service.js'));
+  const service = new CodexPdfStructureService(new XiaojiuModelsService());
   const modeled = await service.structure({
     materialTitle: 'Synthetic table and formula',
     pages: raw.pages.map(page => ({ pageNumber: page.pageNumber, text: page.text, method: page.method,
-      lines: page.lines, imagePath: page.imagePath, warnings: page.warnings })),
+      lines: page.lines, image: readFileSync(join(cache, raw.processorVersion, 'page-' + page.pageNumber + '.png')), warnings: page.warnings })),
   });
   const modelPage = modeled.pages[0];
   evidence.local = {

@@ -6,6 +6,7 @@ import { apiRequest, getAuthToken } from '../../../lib/api';
 import { useSessionUser } from '../../../lib/session-user';
 import type { OperationsOverview } from '@study-agent/contracts';
 import { RuntimeCapabilities } from './runtime-capabilities';
+import { AssistantReplyReviews } from './reply-reviews';
 
 
 type AnalyticsOverview = {
@@ -236,6 +237,7 @@ export default function AdminAnalyticsPage() {
       ) : null}
 
       {identity?.role === 'admin' && <RuntimeCapabilities key={identity.id} ownerId={identity.id} />}
+      {identity?.role === 'admin' && <AssistantReplyReviews key={identity.id} ownerId={identity.id} />}
 
       {aiQuality && current ? (
         <section style={{ marginTop: 28, display: 'grid', gap: 20 }}>

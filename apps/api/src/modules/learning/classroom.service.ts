@@ -367,7 +367,7 @@ export class ClassroomService {
     const sentence = unit?.text??text;
     if (!sentence) throw new BadRequestException('讲解句子不存在');
     if(signal?.aborted)throw new BadRequestException('朗读已停止');
-    const audio = await this.speech.synthesize(sentence, command.voice, signal);
+    const audio = await this.speech.synthesize(sentence, command.voice, signal, learnerAudience(this.store, row.studentId));
     if(signal?.aborted)throw new BadRequestException('朗读已停止');
     return new StreamableFile(audio.content, { type: audio.contentType, disposition: 'inline', length: audio.content.length });
   }
