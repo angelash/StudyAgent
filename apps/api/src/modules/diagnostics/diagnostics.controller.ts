@@ -118,8 +118,9 @@ export class DiagnosticsController {
   @Post('diagnostics/sessions/:sessionId/state')
   changeState(@Req() req: AuthenticatedRequest, @Param('sessionId') id: string, @Body() body: unknown) { return this.diagnostics.changeState(req.user, id, body); }
   @Get('diagnostics/sessions')
-  list(@Req() req: AuthenticatedRequest, @Query('studentId') id: string, @Query('subject') subject?: string) {
-    return this.diagnostics.listSessions(req.user, id, parseSubject(subject));
+  list(@Req() req: AuthenticatedRequest, @Query('studentId') id: string, @Query('subject') subject?: string,
+    @Query('courseId') courseId?: string, @Query('unitId') unitId?: string) {
+    return this.diagnostics.listSessions(req.user, id, parseSubject(subject), courseId, unitId);
   }
   @Get('diagnostics/sessions/:sessionId')
   session(@Req() req: AuthenticatedRequest, @Param('sessionId') id: string) { return this.diagnostics.sessionView(req.user, id); }
@@ -141,6 +142,8 @@ export class DiagnosticsController {
   complete(@Req() req: AuthenticatedRequest, @Param('sessionId') id: string) { return this.diagnostics.complete(req.user, id); }
   @Get('diagnostics/sessions/:sessionId/report')
   report(@Req() req: AuthenticatedRequest, @Param('sessionId') id: string) { return this.diagnostics.report(req.user, id); }
+  @Get('diagnostics/sessions/:sessionId/report-links')
+  reportLinks(@Req() req: AuthenticatedRequest, @Param('sessionId') id: string) { return this.diagnostics.reportLinks(req.user, id); }
   @Get('diagnostics/sessions/:sessionId/study-trace')
   reportStudyTrace(@Req() req: AuthenticatedRequest, @Param('sessionId') id: string) { return this.diagnostics.reportStudyTrace(req.user, id); }
   @Get('diagnostics/sessions/:sessionId/analysis-status')

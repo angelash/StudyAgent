@@ -30,6 +30,11 @@ export type StudioUnit = {
   lessons: StudioLesson[];
 };
 
+export function unitTargetAtomIds(unit: StudioUnit) {
+  const learn = unit.lessons.filter(lesson => lesson.kind === 'learn');
+  return [...new Set(learn.flatMap(lesson => lesson.targetAtomIds ?? (lesson.atomId ? [lesson.atomId] : [])))];
+}
+
 export type StudioCoursePace = {
   version: 'course-pace-v1';
   minutesPerSession: number;

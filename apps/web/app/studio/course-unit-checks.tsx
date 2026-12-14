@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import type { DiagnosticBlueprintView, StudioCourse, StudioUnit } from '@study-agent/contracts';
+import { unitTargetAtomIds, type DiagnosticBlueprintView, type DiagnosticSession, type StudioCourse, type StudioUnit } from '@study-agent/contracts';
 import { apiRequest } from '../../lib/api';
 import { sharedRequest } from '../../lib/shared-resource';
 import { CourseAssessmentLink, useCourseAssessment } from './course-assessment';
@@ -11,7 +11,7 @@ import './course-assessments.css';
  * covers the unit's own targets before teaching; the independent check opens after that baseline is complete.
  * Both open the existing assessment preview, so coverage gaps, exposure rules and scoring stay with the assessment engine.
  */
-type SessionRow = { id: string; intent: string; status: 'in_progress' | 'paused' | 'completed' | 'aborted'; startedAt: string; coverage?: Array<{ atomId: string }> };
+type SessionRow = Pick<DiagnosticSession, 'id' | 'intent' | 'status' | 'startedAt' | 'coverage' | 'courseOrigin'> & { courseTargetsCovered?: boolean };
 const statusNames: Record<SessionRow['status'] | 'not_started', string> = { not_started: '未开始', in_progress: '正在作答', paused: '已暂停', completed: '已完成', aborted: '已结束' };
 // Like the chemistry unit checks, the independent check uses the verification intent, which only selects items the learner has not seen.
 const checks = {
@@ -19,29 +19,31 @@ const checks = {
   unit: { intent: 'verification', title: '本单元独立核查', action: '准备本单元核查', note: '讲完后用没做过的新题核对，题量不够时预览里会列出缺口。' },
 } as const;
 
-export function unitTargetAtomIds(unit: StudioUnit) {
-  const learn = unit.lessons.filter(lesson => lesson.kind === 'learn');
-  return [...new Set(learn.flatMap(lesson => lesson.targetAtomIds ?? (lesson.atomId ? [lesson.atomId] : [])))];
-}
-
 export function CourseUnitCheck({ course, unit, kind }: { course: StudioCourse; unit: StudioUnit; kind: keyof typeof checks }) {
   const check = checks[kind], targets = unitTargetAtomIds(unit), context = { studentId: course.studentId, subject: course.subject };
+  const courseOrigin = { courseId: course.id, courseRevision: course.contentRevision ?? 0, courseFingerprint: course.fingerprint, unitId: unit.id };
   const assessment = useCourseAssessment();
   const assessmentRevision = assessment?.revision;
   const [sessions, setSessions] = React.useState<SessionRow[] | null>(null), [error, setError] = React.useState(''), [busy, setBusy] = React.useState(false);
   // One preview per click sequence: a lost response is replayed with the same key instead of creating another blueprint.
   const requestKey = React.useRef('');
   React.useEffect(() => {
-    const controller = new AbortController(); setSessions(null); setError('');
-    sharedRequest<SessionRow[]>('/diagnostics/sessions?' + new URLSearchParams({ studentId: course.studentId, subject: course.subject }), { signal: controller.signal })
+    const controller = new AbortController(); setSessions(null); setError(''); requestKey.current = '';
+    const query = new URLSearchParams({ studentId: course.studentId, subject: course.subject, courseId: course.id, unitId: unit.id });
+    sharedRequest<SessionRow[]>('/diagnostics/sessions?' + query, { signal: controller.signal })
       .then(rows => { if (!controller.signal.aborted) setSessions(rows); })
       .catch(caught => { if (!controller.signal.aborted) setError((caught as Error).message); });
     return () => controller.abort();
-  }, [course.studentId, course.subject, assessmentRevision]);
+  }, [course.studentId, course.subject, course.id, course.contentRevision, course.fingerprint, unit.id, assessmentRevision]);
   if (!targets.length) return null;
-  const covers = (row: SessionRow) => (row.coverage ?? []).some(item => targets.includes(item.atomId));
-  const latest = sessions?.filter(row => row.intent === check.intent && covers(row)).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
-  const baselineDone = Boolean(sessions?.some(row => row.intent === 'baseline' && row.status === 'completed' && covers(row)));
+  const matching = sessions?.filter(({ courseOrigin: source }) => source?.courseId === course.id && source.unitId === unit.id &&
+    source.courseRevision === courseOrigin.courseRevision && source.courseFingerprint === course.fingerprint &&
+    source.targetVersions?.length === targets.length && targets.every(id => source.targetVersions.some(target => target.atomId === id)));
+  const covers = (row: SessionRow) => row.courseTargetsCovered && targets.every(id =>
+    row.coverage.some(item => item.role === 'target' && item.atomId === id && item.selected > 0));
+  const latest = matching?.find(row => row.intent === check.intent && row.status !== 'aborted' && (row.status !== 'completed' || covers(row)));
+  const partial = matching?.find(row => row.intent === check.intent && row.status === 'completed' && !covers(row));
+  const baselineDone = Boolean(matching?.some(row => row.intent === 'baseline' && row.status === 'completed' && covers(row)));
   const waiting = kind === 'unit' && !baselineDone;
   async function prepare() {
     if (busy || waiting) return;
@@ -49,7 +51,7 @@ export function CourseUnitCheck({ course, unit, kind }: { course: StudioCourse; 
     try {
       requestKey.current ||= crypto.randomUUID();
       const view = await apiRequest<DiagnosticBlueprintView>('/diagnostics/blueprints', { method: 'POST', body: JSON.stringify({
-        ...context, intent: check.intent, targetAtomIds: targets, maxItems: Math.min(30, Math.max(4, targets.length * 2)), includePrerequisites: false,
+        ...context, courseOrigin, intent: check.intent, targetAtomIds: targets, maxItems: Math.min(30, Math.max(4, targets.length * 2)), includePrerequisites: false,
         requestKey: requestKey.current }) });
       requestKey.current = '';
       if (assessment) assessment.open({ blueprint: view.id });
@@ -67,8 +69,10 @@ export function CourseUnitCheck({ course, unit, kind }: { course: StudioCourse; 
     </CourseAssessmentLink>;
   } else action = <button className="cl-course-action" disabled={busy || waiting} onClick={() => void prepare()}>{busy ? '正在准备…' : check.action}</button>;
   return <article className="cl-course-check" aria-label={check.title} data-unit-check={kind}>
-    <div><small>{statusNames[latest?.status ?? 'not_started']}</small><h3>{check.title}</h3><p>{targets.length} 个目标 · {check.note}</p></div>
+    <div><small>{!latest && partial ? '目标未覆盖完整' : statusNames[latest?.status ?? 'not_started']}</small><h3>{check.title}</h3><p>{targets.length} 个目标 · {check.note}</p></div>
     {action}
+    {!latest && partial && <p className="cl-check-reason">上次题组未覆盖全部目标。<CourseAssessmentLink
+      href={'/studio/reports?' + new URLSearchParams({ ...context, session: partial.id })} target={{ session: partial.id }}>相关学习记录</CourseAssessmentLink></p>}
     {sessions && waiting && <p className="cl-check-reason">先完成本单元课前摸底</p>}
     {error && <p role="alert">{error}</p>}
   </article>;

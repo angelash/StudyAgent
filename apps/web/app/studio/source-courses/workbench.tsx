@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import type { CourseSourceSnapshot, SourceCoursePreflight, SourceCoverage, SourceCourseAuthoring, SourceCourseContent, SourceCourseSummary, SourceCourseView, StudioSourceMaterial, StudioSubject } from '@study-agent/contracts';
 import { apiBaseUrl, apiRequest, getAuthToken } from '../../../lib/api';
+import { refusedCourseWrite } from '../../../lib/course-craft-recovery';
 import { loadLearners } from '../../../lib/learners';
 import { useSessionUser } from '../../../lib/session-user';
 import { XiaojiuModelPicker,useXiaojiuModels } from '../../../components/xiaojiu-model-picker';
@@ -16,6 +17,7 @@ import { SourceCourseContentEditor, downloadTeachingDraft } from './content-edit
 import { GenerationOrigin, GenerationProgress, GenerationReview } from './generation-panel';
 import {PdfMaterialUploader,PdfProcessingProgress,MaterialPageSelection} from './pdf-material';
 import { SourcePreflightDialog,SourceCoveragePanel } from './compilation-panel';
+import { MissingCheckAction } from './missing-check-action';
 import { courseLibraryHref,copyCourseFilters } from '../course-library-state';
 import { SourceCourseCheckPanel } from './check-panel';
 import { SourceCourseObjectiveEstimates } from './objective-estimates';
@@ -54,8 +56,22 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
   const authorDirty=Boolean(author&&JSON.stringify(author.content)!==authorBaseline.current),authorDirtyRef=React.useRef(false);authorDirtyRef.current=authorDirty;
   const scope:Record<string,string>=studentId?{studentId,subject}:{};
   const scopeRef=React.useRef('');scopeRef.current=JSON.stringify([identity?.id,studentId,studentId?subject:null]);
+  const scopeKey=scopeRef.current;
+  const [uncertain,setUncertain]=React.useState<Record<string,Record<string,unknown>>>({});
+  const original=uncertain[scopeKey];
+  function resetCreation(){
+    setTitle('');setGoal('');setSourceTitle('');setSourceText('');setTextOpen(false);
+    setPagePreview(null);setPreflight(null);preflightInput.current=null;setError('');setNotice('');
+  }
   function route(params:URLSearchParams,push=true){window.history[push?'pushState':'replaceState'](null,'','/studio/source-courses?'+params);setSearch(params.toString());displayedHref.current=window.location.href;}
-  const query=new URLSearchParams(search),materialBack=materialsReturn(new URLSearchParams(search).get('materialsReturn')),backHref=materialBack??courseLibraryHref(search);
+  const query=new URLSearchParams(search),materialBack=materialsReturn(new URLSearchParams(search).get('materialsReturn')),backHref=materialBack??courseLibraryHref(row && !row.studentId ? search + '&courseScope=adult' : search);
+  const returnLesson = query.get('returnLesson');
+  const currentPanel = restoreSourceCoursePanel(query.get('panel'));
+  React.useEffect(() => {
+    if (!returnLesson || !row?.lessons.some(lesson=>lesson.id===returnLesson) || loading) return;
+    const item = document.getElementById('sc-return-'+returnLesson);
+    if (item) { item.focus({ preventScroll: true }); item.scrollIntoView({block:'center'}); }
+  }, [row?.id, returnLesson, loading, currentPanel]);
   const selectedSource=row?.sources.find(source=>source.key===sourceKey)??row?.sources[0];
   const selectedMaterials=materials.filter(item=>item.material.studentId===(studentId||null)&&item.material.subject===(studentId?subject:null));
   const chosenCount=Object.values(choices).reduce((sum,item)=>sum+item.pages.length,0),chosenChars=selectedMaterials.reduce((sum,item)=>sum+item.material.pages.filter(page=>choices[item.material.id]?.pages.includes(page.page)).reduce((count,page)=>count+(page.textCharacters??page.text.length),0),0);
@@ -91,6 +107,7 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
         const requestedSubject=params.get('subject'),nextSubject=(requestedSubject??course?.subject??'math') as StudioSubject;
         if(selected&&!available.some(profile=>profile.id===selected)&&course?.studentId!==selected)throw new Error('这个学习档案当前不可用，请返回学习首页核对。');
         if(course&&((requested!==null&&course.studentId!==(selected||null))||(independent&&course.studentId)||(course.studentId&&requestedSubject&&course.subject!==requestedSubject)))throw new Error('课程与链接中的学习档案或学科不一致，请从原资料重新选择。');
+        if(scopeRef.current!==JSON.stringify([identity.id,selected,selected?nextSubject:null]))resetCreation();
         setProfiles(available);setStudentId(selected);setSubject(nextSubject);
         const filters=new URLSearchParams(selected?{studentId:selected,subject:nextSubject}:{}),[files,list]=await Promise.all([apiRequest<Material[]>('/learning/source-courses/materials?view=catalog&'+filters,{signal:controller.signal}),apiRequest<SourceCourseSummary[]>('/learning/source-courses?'+filters,{signal:controller.signal})]);
         if(version!==generation.current||controller.signal.aborted)return;
@@ -118,7 +135,9 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
   function contextParams(){const params=copyCourseFilters(search,new URLSearchParams(studentId?{studentId,subject}:{}));if(materialBack)params.set('materialsReturn',materialBack);return params;}
   function open(value:{id:string}){const version=++generation.current,params=contextParams();params.set('course',value.id);route(params);setLoading(true);setRow(null);setEditing(false);setCreating(false);void apiRequest<SourceCourseView>('/learning/source-courses/'+value.id).then(row=>{if(version===generation.current)setRow(row);}).catch(caught=>{if(version===generation.current)setError(caught.message);}).finally(()=>{if(version===generation.current)setLoading(false);});}
   function startNew(){generation.current++;setRow(null);setCreating(true);setEditing(false);setError('');setNotice('');const params=contextParams();params.set('new','1');route(params);}
-  function changeScope(value:string,nextSubject=subject){generation.current++;setRow(null);setAuthor(null);setEditing(false);preflightOperation.current?.abort();setPreflightOpen(false);setBusy(value=>value==='preflight'?'':value);setStudentId(value);setSubject(nextSubject);setChoices({});setMaterials([]);setCourses([]);const params=copyCourseFilters(search,new URLSearchParams(value?{studentId:value,subject:nextSubject}:{}));if(creating)params.set('new','1');if(materialBack)params.set('materialsReturn',materialBack);route(params);void refresh(value?{studentId:value,subject:nextSubject}:{}).catch(caught=>setError(caught.message));}
+  function changeScope(value:string,nextSubject=subject){
+    resetCreation();
+    generation.current++;setRow(null);setAuthor(null);setEditing(false);preflightOperation.current?.abort();setPreflightOpen(false);setBusy(value=>value==='preflight'?'':value);setStudentId(value);setSubject(nextSubject);setChoices({});setMaterials([]);setCourses([]);const params=copyCourseFilters(search,new URLSearchParams(value?{studentId:value,subject:nextSubject}:{}));if(creating)params.set('new','1');if(materialBack)params.set('materialsReturn',materialBack);route(params);void refresh(value?{studentId:value,subject:nextSubject}:{}).catch(caught=>setError(caught.message));}
   function toggle(item:Material,page:number,checked:boolean){setChoices(current=>{const pages=checked?[...new Set([...(current[item.material.id]?.pages??[]),page])]:current[item.material.id]?.pages.filter(value=>value!==page)??[];const next={...current};if(pages.length)next[item.material.id]={version:item.version,pages:pages.sort((a,b)=>a-b)};else delete next[item.material.id];return next;});}
   async function addText(event:React.FormEvent){event.preventDefault();const value=await write<Material>('text','/learning/source-courses/materials/text',{title:sourceTitle,sections:sourceText.split(/\n\s*---\s*\n/).map(value=>value.trim()).filter(Boolean),...scope});
     if(value){setTextOpen(false);setSourceText('');setSourceTitle('');await refresh();setChoices(current=>({...current,[value.material.id]:{version:value.version,pages:[1]}}));setNotice('文字资料已保存，已选中第一段。');}}
@@ -130,10 +149,42 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
   async function refreshPdf(id:string){const version=generation.current;try{const value=await apiRequest<Material>('/learning/source-courses/materials/'+id);if(mounted.current&&version===generation.current)setMaterials(current=>current.map(item=>item.material.id===id?value:item));}catch(caught){if(mounted.current&&version===generation.current)setError((caught as Error).message);}}
   function choosePages(item:Material,pages:number[]){setChoices(current=>{const next={...current};if(pages.length)next[item.material.id]={version:item.version,pages};else delete next[item.material.id];return next;});}
   function closePreflight(){if(busy==='generate')return;preflightOperation.current?.abort();setPreflightOpen(false);setBusy(value=>value==='preflight'?'':value);}
-  async function generate(event:React.FormEvent){event.preventDefault();if(busy)return;const input={title,goal,language,minutesPerSession:minutes,modelId:models.modelId,...scope,selections:Object.entries(choices).map(([materialId,selection])=>({materialId,...selection}))},operation=new AbortController();preflightOperation.current?.abort();preflightOperation.current=operation;preflightInput.current=structuredClone(input);preflightScope.current=scopeRef.current;setPreflight(null);setPreflightOpen(true);setBusy('preflight');setError('');
+  async function generate(event:React.FormEvent){event.preventDefault();if(busy||original)return;
+    const input={title,goal,language,minutesPerSession:minutes,modelId:models.modelId,...scope,selections:Object.entries(choices).map(([materialId,selection])=>({materialId,...selection}))},operation=new AbortController();preflightOperation.current?.abort();preflightOperation.current=operation;preflightInput.current=structuredClone(input);preflightScope.current=scopeRef.current;setPreflight(null);setPreflightOpen(true);setBusy('preflight');setError('');
     try{const value=await apiRequest<SourceCoursePreflight>('/learning/source-courses/preflight',{method:'POST',body:JSON.stringify(input),signal:operation.signal});if(!operation.signal.aborted&&scopeRef.current===preflightScope.current)setPreflight(value);}
     catch(caught){if(!operation.signal.aborted)setError((caught as Error).message);}finally{if(preflightOperation.current===operation){preflightOperation.current=null;if(!operation.signal.aborted)setBusy('');}}}
-  async function confirmPreflight(){if(!preflight?.valid||!preflightInput.current||scopeRef.current!==preflightScope.current)return;const value=await write<SourceCourseView>('generate','/learning/source-courses',{...preflightInput.current,...(preflight.requiresLongMode?{mode:'long'}:{}),previewFingerprint:preflight.fingerprint});if(value){setRow(value);setPreflightOpen(false);setCreating(false);const params=contextParams();params.set('course',value.id);route(params);}}
+  async function confirmPreflight(){
+    if(!preflight?.valid||!preflightInput.current||scopeKey!==preflightScope.current||original)return;
+    await submitCourse({...preflightInput.current,...(preflight.requiresLongMode?{mode:'long'}:{}),
+      previewFingerprint:preflight.fingerprint,requestKey:crypto.randomUUID()});
+  }
+  async function submitCourse(command:Record<string,unknown>){
+    if(busy||!identity)return;
+    const path='/learning/source-courses',version=generation.current;
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+    const current=()=>mounted.current&&generation.current===version&&scopeRef.current===scopeKey;
+    setBusy('generate');setError('');
+    function clearCommand(){setUncertain(value=>{const next={...value};delete next[scopeKey];return next;});}
+    try{
+      const value=await apiRequest<SourceCourseView>(path,{method:'POST',body:JSON.stringify(command),
+        signal:controller.signal,headers:{'X-Study-Actor':identity.id}});
+      if(!value?.id||(value.studentId??'')!==studentId||studentId&&value.subject!==subject)throw Error('未收到原课程回执');
+      if(!current())return;
+      clearCommand();setRow(value);setPreflightOpen(false);setCreating(false);
+      const params=contextParams();params.set('course',value.id);route(params);
+    }catch(caught){
+      if(!current())return;
+      if(refusedCourseWrite(caught,path)){
+        clearCommand();setError((caught as Error).message);
+      }else{
+        setUncertain(value=>({...value,[scopeKey]:command}));setPreflightOpen(false);
+        setError('暂时无法确认资料课程是否已受理，原资料选择和目标已保留。');
+      }
+    }finally{
+      clearTimeout(timer);
+      if(mounted.current)setBusy(value=>value==='generate'?'':value);
+    }
+  }
   function locateSource(sourceKey:string,chunkKey?:string){setSourceKey(sourceKey);const params=new URLSearchParams(search);params.set('source',sourceKey);if(chunkKey)params.set('chunk',chunkKey);else params.delete('chunk');route(params,false);requestAnimationFrame(()=>document.getElementById('sc-source-panel')?.scrollIntoView({block:'start'}));}
   function beginEdit(){if(!row)return;editRevision.current=row.revision;setEditTitle(row.title);setEditGoal(row.goal);setLessons(row.lessons.map(lesson=>({id:lesson.id,title:lesson.title,objective:lesson.objective})));setEditing(true);}
   async function saveEdit(event:React.FormEvent){event.preventDefault();if(!row)return;const value=await write<SourceCourseView>('edit','/learning/source-courses/'+row.id,{expectedRevision:editRevision.current,title:editTitle,goal:editGoal,lessons},'PATCH');if(value){setRow(value);setEditing(false);setNotice('修改已保存，请重新审阅后确认。');}}
@@ -145,17 +196,27 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
   const lessonHref=(lessonId:string,tab='history',sessionId?:string,returnPanel?:SourceCoursePanel)=>withMaterialsReturn('/studio/classroom?'+copyCourseFilters(search,new URLSearchParams({sourceCourseId:row!.id,lesson:lessonId,tab,...(sessionId?{session:sessionId}:{}),...(returnPanel?{returnPanel}:{}),...(row?.studentId?{returnStudent:row.studentId,returnSubject:row.subject??'math'}:{})})),materialBack);
   // 232 §4.2: once a course is open for learning it shows the five course tabs; review and generation keep one page.
   const learning=Boolean(row&&['active','archived'].includes(row.status)&&!['draft','discarded'].includes(row.versioning?.state??'')&&row.lessons.length);
-  const panel=restoreSourceCoursePanel(query.get('panel')),shows=(value:SourceCoursePanel)=>!learning||panel===value;
-  function selectPanel(value:SourceCoursePanel){const params=new URLSearchParams(search);params.set('panel',value);route(params,false);}
+  const panel=currentPanel,shows=(value:SourceCoursePanel)=>!learning||panel===value;
+  function selectPanel(value:SourceCoursePanel){
+    const params=new URLSearchParams(search);
+    params.set('panel',value);
+    params.delete('returnLesson');
+    route(params,false);
+  }
   const sourceAside=row&&<aside className="sc-evidence" id="sc-source-panel"><header><small>LEARN WITH THE SOURCE</small><h2>回到原文核查</h2></header>
     <label>课程引用的页或段<select aria-label="课程引用来源" value={selectedSource?.key??''} onChange={event=>locateSource(event.target.value)}>
       {row.sources.map(source=><option key={source.key} value={source.key}>{source.title} · 第{source.page}{source.kind==='text'?'段':'页'}</option>)}</select></label>
+    {!selectedSource&&<p role="status">这门课没有可打开的原文。请在单元中查看讲解，或返回资料区补充来源。</p>}
     {selectedSource&&<SourceReader key={selectedSource.key+':'+(query.get('chunk')??'')} source={selectedSource} courseId={row.compilation?row.id:undefined} chunkKey={query.get('chunk')??undefined}/>}</aside>;
   if(identity===undefined||loading)return <main className="sc-gate" role="status">正在恢复资料课程…</main>;
   if(!identity)return <main className="sc-gate"><h1>把自己的资料，变成可以学下去的课程。</h1><p>登录后保留原文、课程和课堂断点。</p><LoginLink>登录学习工作台 →</LoginLink></main>;
   return <main className="sc-shell"><StudioNavigation active="materials" context={{subject,...(studentId?{studentId}:{audience:'self' as const})}}/><div className="sc-body">
     <header className="sc-top"><div><Link href={backHref}>{materialBack?'‹ 返回来源资料':'‹ 返回我的课程'}</Link><small>SOURCE TO COURSE</small><h1>{row?row.title:'让资料成为一条学习路线。'}</h1><p>{row?row.goal:'选中真正需要的原页，先审阅讲解，再开始学习。'}</p></div><button disabled={Boolean(busy)||Boolean(author)} onClick={startNew}>＋ 从资料创建课程</button></header>
     {error&&!preflightOpen&&<div className="sc-error" role="alert"><b>这次操作尚未确认成功</b><p>{error}</p><button disabled={Boolean(busy)} onClick={()=>void reload()}>读取已保存状态</button></div>}{notice&&<p className="sc-notice" role="status">{notice}</p>}
+    {creating&&!row&&original&&<div className="sc-error" role="status">
+      <p>请先核对「{String(original.title)}」的建课回执。恢复只使用上次确认的资料和目标。</p>
+      <button type="button" disabled={Boolean(busy)} onClick={()=>void submitCourse(original)}>用同一请求恢复资料课程</button>
+    </div>}
     {!row&&<div className="sc-context"><label>学习对象<select aria-label="资料课程学习对象" disabled={Boolean(busy)||identity.role==='student'} value={studentId} onChange={event=>changeScope(event.target.value)}>{identity.role!=='student'&&<option value="">我自己 · 私人资料</option>}{studentId&&!profiles.some(profile=>profile.id===studentId)&&<option value={studentId}>当前课程的学习档案</option>}{profiles.map(profile=><option key={profile.id} value={profile.id}>{profile.nickname} · {profile.grade}年级</option>)}</select></label>{studentId&&<label>学科<select value={subject} onChange={event=>changeScope(studentId,event.target.value as StudioSubject)}><option value="math">数学</option><option value="chinese">语文</option><option value="english">英语</option><option value="chemistry">化学</option></select></label>}<span>{studentId?'仅使用当前档案授权的材料':'不用创建儿童档案，私人资料保存在当前账号。'}</span></div>}
     {!row&&!creating&&<section className="sc-library"><header><h2>资料课程与生成记录</h2><Link href={'/studio/source-courses?'+contextParams()}>刷新列表</Link></header>{!courses.length?<div className="sc-empty"><span>▤</span><h3>从一份熟悉的资料开始。</h3><p>保留原文、提炼讲解、练习与下次继续的位置。</p><button className="sc-primary" onClick={startNew}>选择资料 →</button></div>:courses.map(course=><button className="sc-course-row" key={course.id} onClick={()=>open(course)}><span>▤</span><div><small>{course.versioning?'第 '+course.versioning.number+' 版 · ':''}{course.versioning?.state==='withdrawn'?'已撤回':course.versioning?.state==='discarded'?'已放弃修订':states[course.status]} · {course.studentId?'学生资料课':'成人资料课'}</small><h3>{course.title}</h3><p>{course.goal}</p><small>{course.lessonCount} 课 · {course.viewed} 课讲解已读 · {when(course.updatedAt)}</small></div><b>打开 →</b></button>)}</section>}
     {!row&&creating&&<form className="sc-create" onSubmit={event=>void generate(event)}><section className="sc-sources"><header><div><small>01 · SOURCE MATERIALS</small><h2>选择原页与正文</h2></div><div><button type="button" disabled={Boolean(busy)} onClick={()=>setTextOpen(true)}>粘贴文字</button><button type="button" disabled={Boolean(busy)} onClick={()=>textUpload.current?.click()}>导入文字文件</button><input type="file" hidden ref={textUpload} accept=".txt,.md,text/plain,text/markdown" onChange={event=>{const file=event.target.files?.[0];if(file)void uploadText(file);}}/></div></header>
@@ -171,11 +232,13 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
       </details>)}
       {hasChanged&&<p className="sc-error">已选资料的版本发生变化，请取消勾选后重新对照正文。</p>}<div className="sc-source-budget" data-over={chosenCount>120||chosenChars>180000}><b>已选 {chosenCount} 页/段</b><span>{chosenChars.toLocaleString()} / 180,000 字</span></div></section>
       <section className="sc-goal"><small>02 · LEARNING GOAL</small><h2>想从中学会什么？</h2><label>课程名称<input required maxLength={180} value={title} onChange={event=>setTitle(event.target.value)} placeholder="例如：从社区观察理解社会学"/></label><label>学习目标<textarea required minLength={5} maxLength={1000} value={goal} onChange={event=>setGoal(event.target.value)} placeholder="写清想理解、解释或做到什么。"/></label><div className="sc-preferences"><label>讲解语言<select value={language} onChange={event=>setLanguage(event.target.value as typeof language)}><option value="source">沿用来源语言</option><option value="zh-CN">中文</option><option value="en">English</option></select></label><label>每次学习预算<select value={minutes} onChange={event=>setMinutes(Number(event.target.value))}>{[5,10,15,20,30,45,60].map(value=><option key={value} value={value}>{value} 分钟</option>)}</select></label></div><p>预算用于编排短课，实际耗时以自己的学习节奏为准。</p><XiaojiuModelPicker error={models.error} onRetry={models.reload} catalog={models.catalog} value={models.modelId} onChange={models.setModelId} disabled={Boolean(busy)}/>{models.error&&<p>{models.error}</p>}
-        <div className="sc-confirm-note"><b>先生成候选，再由你确认。</b><p>模型只读取所选正文。课程保留来源引用与版本；生成题用于学习反馈，内容仍需核查。</p></div><button className="sc-primary" disabled={Boolean(busy)||!chosenCount||chosenCount>120||chosenChars>180000||hasChanged}>{busy==='generate'?'正在保存生成任务…':'生成课程蓝图 →'}</button></section></form>}
+        <div className="sc-confirm-note"><b>先生成候选，再由你确认。</b><p>模型只读取所选正文。课程保留来源引用与版本；生成题用于学习反馈，内容仍需核查。</p></div><button className="sc-primary" disabled={Boolean(busy)||Boolean(original)||!chosenCount||chosenCount>120||chosenChars>180000||hasChanged}>{busy==='generate'?'正在保存生成任务…':'生成课程蓝图 →'}</button></section></form>}
     {row&&<>
       <div className="sc-course-meta"><span data-state={row.status}>{row.versioning?.state==='withdrawn'?'已撤回':row.versioning?.state==='discarded'?'已放弃修订':states[row.status]}</span><small>{row.modelName??'所选模型'} · {row.input.language==='en'?'英文讲解':row.input.language==='zh-CN'?'中文讲解':'沿用来源语言'} · 每次预算 {row.input.minutesPerSession} 分钟</small><small>内容待核查 · 不作为正式能力测量</small></div>
       <SourceCourseLifecyclePanel key={identity.id+':'+row.id} row={row} viewerId={identity.id} resumeHref={row.lastSessionId&&row.lastLessonId?lessonHref(row.lastLessonId,'history',row.lastSessionId):undefined} canManage={row.permissions.manage&&identity.role!=='student'} disabled={Boolean(busy)||editing||Boolean(author)} onUpdated={value=>{setRow(value);void refresh().catch(error=>setError(error.message));}} onOpen={open} onRevision={value=>{generation.current++;setRow(value);setAuthor(null);setEditing(false);const params=contextParams();params.set('course',value.id);route(params);if(value.status==='ready')void beginContent(undefined,value);}}/>
       <SourceCourseTabs enabled={learning} value={panel} onChange={selectPanel}>
+      {learning&&(panel==='baseline'||panel==='checks')&&
+        <MissingCheckAction course={row} panel={panel} onSwitch={selectPanel}/>}
       {learning&&panel==='baseline'&&<SourceCourseBaselinePanel row={row}>
         <SourceCourseCheckPanel key={'source-baseline:'+identity.id+':'+row.id} course={row} ownerId={identity.id} query={search} onRefresh={reload} purpose="baseline"/>
       </SourceCourseBaselinePanel>}
@@ -189,7 +252,7 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
       {row.lessons.length>0&&!author&&shows('materials')&&<GenerationReview row={row}/>}{row.lessons.length>0&&shows('materials')&&<SourceCoveragePanel row={row} onSource={(part:SourceCoverage)=>locateSource(part.sourceKey,part.key)}/>}
       {learning&&panel==='materials'&&sourceAside}
       {row.lessons.length>0&&shows('outline')&&<div className="sc-review-layout" data-editor={Boolean(author)}><section className="sc-outline">{author?<>{author.lessonId&&<div className="sc-long-author-choice"><label>正在核对的课时<select aria-label="长课程审阅课时" value={author.lessonId} disabled={Boolean(busy)} onChange={event=>{const id=event.target.value;if(authorDirty)setLeave(()=>()=>void beginContent(id));else void beginContent(id);}}>{row.lessons.map((lesson,index)=><option key={lesson.id} value={lesson.id}>{index+1}. {lesson.title}</option>)}</select></label></div>}<SourceCourseContentEditor courseId={author.courseId} revision={author.revision} content={author.content} sources={author.sources??row.sources} busy={Boolean(busy)} dirty={authorDirty} generationInfo={author} onChange={content=>setAuthor(current=>current?{...current,content}:null)} onSave={saveContent} onCancel={closeContent}/></>:<><header><div><small>{row.status==='ready'?'03 · REVIEW BEFORE LEARNING':'COURSE OUTLINE'}</small><h2>{row.status==='ready'?'先看一遍这条学习路线。':'从原文走向理解'}</h2></div>{row.status==='ready'&&row.permissions.manage&&!editing&&<div className="sc-author-actions"><button onClick={beginEdit}>修改蓝图</button>{identity.role!=='student'&&<button disabled={Boolean(busy)} onClick={()=>void beginContent()}>编辑讲解与练习</button>}</div>}</header>{row.overview&&<p className="sc-course-overview">{row.overview}</p>}
-        {editing?<form className="sc-edit" onSubmit={event=>void saveEdit(event)}><label>审阅课程名称<input required maxLength={180} value={editTitle} onChange={event=>setEditTitle(event.target.value)}/></label><label>审阅课程目标<textarea required minLength={5} maxLength={1000} value={editGoal} onChange={event=>setEditGoal(event.target.value)}/></label>{lessons.map((lesson,index)=><fieldset key={lesson.id}><legend>课时 {index+1}</legend><label>课时标题<input required maxLength={100} value={lesson.title} onChange={event=>setLessons(current=>current.map(item=>item.id===lesson.id?{...item,title:event.target.value}:item))}/></label><label>课时目标<textarea required maxLength={350} value={lesson.objective} onChange={event=>setLessons(current=>current.map(item=>item.id===lesson.id?{...item,objective:event.target.value}:item))}/></label><button type="button" disabled={lessons.length<=1} onClick={()=>setLessons(current=>current.filter(item=>item.id!==lesson.id))}>移除此课时</button></fieldset>)}<footer><button type="button" onClick={()=>setEditing(false)}>放弃本次蓝图修改</button><button className="sc-primary" disabled={Boolean(busy)}>保存蓝图修改</button></footer></form>:row.lessons.map((lesson,index)=><article className="sc-lesson" key={lesson.id}><small>LESSON {String(index+1).padStart(2,'0')}</small><h3>{lesson.title}</h3><p>{lesson.objective}</p><div className="sc-citations">{lesson.sourceReferences?.map((reference,referenceIndex)=><button key={reference.sourceKey+':'+referenceIndex} onClick={()=>locateSource(reference.sourceKey,reference.chunkKey)}>↗ {reference.title} · {row.sources.find(source=>source.key===reference.sourceKey)?.kind==='text'?'段':'页'} {reference.page}</button>)}</div><details><summary>预览讲解与提炼板书</summary>{lesson.steps.map(step=><section className="sc-preview-step" key={step.id}><h4>{step.title}</h4><p>{step.narration}</p><ul>{step.blocks.filter(block=>block.kind==='points').flatMap(block=>block.items??[]).map((point,index)=><li key={index}>{point}</li>)}</ul></section>)}</details><small>{lesson.questions.length} 道生成练习 · 两级提示</small>{(row.status==='active'||row.status==='ready'&&row.permissions.manage&&identity.role!=='student')&&<a className="sc-assistant-entry" href={courseAssistantHref('material_lesson',row.id,lesson.id,row.studentId,row.subject)}>获取课时帮助</a>}<CourseLessonStatus value={row.journey?.lessons.find(item=>item.lessonId===lesson.id)}/>{row.status==='active'&&<footer><Link className="sc-primary" href={lessonHref(lesson.id,'history',row.journey?.lessons.find(item=>item.lessonId===lesson.id)?.reading.sessionId??undefined)}>{row.journey?.lessons.find(item=>item.lessonId===lesson.id)?.reading.sessionId?'继续讲解 →':'开始讲解 →'}</Link><Link href={lessonHref(lesson.id,'practice',row.journey?.lessons.find(item=>item.lessonId===lesson.id)?.practice.sessionId??undefined)}>进入课堂练习</Link></footer>}</article>)}
+        {editing?<form className="sc-edit" onSubmit={event=>void saveEdit(event)}><label>审阅课程名称<input required maxLength={180} value={editTitle} onChange={event=>setEditTitle(event.target.value)}/></label><label>审阅课程目标<textarea required minLength={5} maxLength={1000} value={editGoal} onChange={event=>setEditGoal(event.target.value)}/></label>{lessons.map((lesson,index)=><fieldset key={lesson.id}><legend>课时 {index+1}</legend><label>课时标题<input required maxLength={100} value={lesson.title} onChange={event=>setLessons(current=>current.map(item=>item.id===lesson.id?{...item,title:event.target.value}:item))}/></label><label>课时目标<textarea required maxLength={350} value={lesson.objective} onChange={event=>setLessons(current=>current.map(item=>item.id===lesson.id?{...item,objective:event.target.value}:item))}/></label><button type="button" disabled={lessons.length<=1} onClick={()=>setLessons(current=>current.filter(item=>item.id!==lesson.id))}>移除此课时</button></fieldset>)}<footer><button type="button" onClick={()=>setEditing(false)}>放弃本次蓝图修改</button><button className="sc-primary" disabled={Boolean(busy)}>保存蓝图修改</button></footer></form>:row.lessons.map((lesson,index)=><article className="sc-lesson" id={'sc-return-'+lesson.id} tabIndex={-1} key={lesson.id}><small>LESSON {String(index+1).padStart(2,'0')}</small><h3>{lesson.title}</h3><p>{lesson.objective}</p><div className="sc-citations">{lesson.sourceReferences?.map((reference,referenceIndex)=><button key={reference.sourceKey+':'+referenceIndex} onClick={()=>locateSource(reference.sourceKey,reference.chunkKey)}>↗ {reference.title} · {row.sources.find(source=>source.key===reference.sourceKey)?.kind==='text'?'段':'页'} {reference.page}</button>)}</div><details><summary>预览讲解与提炼板书</summary>{lesson.steps.map(step=><section className="sc-preview-step" key={step.id}><h4>{step.title}</h4><p>{step.narration}</p><ul>{step.blocks.filter(block=>block.kind==='points').flatMap(block=>block.items??[]).map((point,index)=><li key={index}>{point}</li>)}</ul></section>)}</details><small>{lesson.questions.length} 道生成练习 · 两级提示</small>{(row.status==='active'||row.status==='ready'&&row.permissions.manage&&identity.role!=='student')&&<a className="sc-assistant-entry" href={courseAssistantHref('material_lesson',row.id,lesson.id,row.studentId,row.subject)}>获取课时帮助</a>}<CourseLessonStatus value={row.journey?.lessons.find(item=>item.lessonId===lesson.id)}/>{row.status==='active'&&<footer><Link className="sc-primary" href={lessonHref(lesson.id,'history',row.journey?.lessons.find(item=>item.lessonId===lesson.id)?.reading.sessionId??undefined)}>{row.journey?.lessons.find(item=>item.lessonId===lesson.id)?.reading.sessionId?'继续讲解 →':'开始讲解 →'}</Link><Link href={lessonHref(lesson.id,'practice',row.journey?.lessons.find(item=>item.lessonId===lesson.id)?.practice.sessionId??undefined)}>进入课堂练习</Link></footer>}</article>)}
         {row.status==='ready'&&!row.versioning?.parentCourseId&&!editing&&row.permissions.manage&&<footer className="sc-review-actions"><p>确认后保留这份内容版本；资料更新不会改写旧课堂。</p><button className="sc-primary" disabled={Boolean(busy)||row.sourceStatus!=='current'} onClick={()=>void control('confirm')}>{busy==='confirm'?'正在确认课程…':'确认课程，开始学习 →'}</button></footer>}
 
       </>}</section>{sourceAside}</div>}

@@ -87,6 +87,7 @@ test('knowledge report: fourth-grade division trace links evidence, teaching and
   const blueprintId = new URL(page.url()).searchParams.get('blueprint');
   const blueprint = await f.call('/diagnostics/blueprints/' + encodeURIComponent(blueprintId!));
   expect(blueprint.blueprint.intent).toBe('verification');
+  expect(blueprint.reportOrigin).toMatchObject({ sessionId: f.session.id, version, atomId: target, itemId: expect.any(String) });
   expect([...blueprint.blueprint.targetAtomIds, ...blueprint.blueprint.prerequisiteAtomIds]).toContain(foundation);
   expect(await f.call('/diagnostics/sessions?' + new URLSearchParams({ studentId: f.studentId, subject: 'math' }))).toHaveLength(before.length);
   await page.getByRole('link', { name: '返回来源报告' }).click();
@@ -101,6 +102,27 @@ test('knowledge report: fourth-grade division trace links evidence, teaching and
   await page.goto(home.replace('subject=math', 'subject=english'));
   await expect(page.getByRole('region', { name: '下一步学习' })).toContainText('先确认学到哪里了');
   await expect(companion).toHaveCount(0);
+  const check = await f.call('/diagnostics/blueprints/' + encodeURIComponent(blueprintId!) + '/start', {});
+  await page.goto(f.href);
+  const followUps = page.getByRole('region', { name: '后续核查' });
+  await followUps.getByRole('link', { name: '继续原核查' }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('session')).toBe(check.id);
+  const next = '/diagnostics/sessions/' + check.id;
+  for (let index = 0; index < check.totalCount; index++) {
+    const state = await f.call(next);
+    const itemId = state.routing?.currentItemId ?? state.items.find((row: any) => !row.answered)?.id;
+    if (!itemId) break;
+    await f.call(next + '/responses', { itemId, disposition: 'skip', elapsedMs: 1000 });
+  }
+  await f.call(next + '/complete', {});
+  await page.goto(f.href);
+  await followUps.getByRole('link', { name: '查看核查结果' }).click();
+  await page.getByRole('link', { name: '回看来源报告原题' }).click();
+  await expect(page.getByRole('heading', { name: '已定位到当时讨论的题目。' })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('item')).toBe(blueprint.reportOrigin.itemId);
+  await page.getByRole('button', { name: '回到本组报告与原作答' }).click();
+  await expect(page.locator('.studio-report-history details[open]')).toContainText('版本 1');
+  expect(await f.call(route + '/report')).toEqual({ ...archived, version, generatedAt });
 });
 
 test('knowledge report: assessment graph connects scope targets and keeps node selection on resize and reload', async ({ page }) => {

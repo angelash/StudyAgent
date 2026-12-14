@@ -38,6 +38,8 @@ import { controlledActorIdentity } from './controlled-actor-identity';
 import { retentionDigest } from './retention-anchor';
 import { currentTeachingPractice, teachingPracticePacket, teachingPracticeQuestionSnapshot } from './textbook-teaching-practice';
 import { studyTrace } from './study-trace';
+import type { DiagnosticReportLinks, DiagnosticReportOrigin } from '@study-agent/contracts';
+import { courseTargetsCovered, currentCourseOrigin, prepareCourseOrigin, sameCourseUnit } from './course-assessment-origin';
 
 @Injectable()
 export class DiagnosticsService {
@@ -82,6 +84,10 @@ export class DiagnosticsService {
 
   private prepareSession(user: InMemoryUserAccount, input: unknown, scopeOverride?: LearningScope, seed: string = randomUUID(), allowEmpty = false): DiagnosticSession {
     const command = validate(diagnosticStartSchema, input);
+    if (command.reportOrigin && (command.intent !== 'verification' || command.teachingOrigin || command.courseOrigin || command.planId || command.reviewTaskId))
+      throw new BadRequestException('报告核查必须单独从来源报告发起');
+    if (command.courseOrigin && (command.reviewTaskId || command.planId || scopeOverride))
+      throw new BadRequestException('单元核查只能使用当前档案的已确认范围');
     if (command.adaptive && command.intent === 'retest') throw new BadRequestException('间隔复测使用预先固定的对照题组，请关闭在线分支后重试');
     this.students.assertCanAccessStudent(user, command.studentId);
     const review = command.reviewTaskId ? this.store.find('reviewTasks', { id: command.reviewTaskId, studentId: command.studentId, subject: command.subject }) : undefined;
@@ -106,6 +112,7 @@ export class DiagnosticsService {
     if(review&&plan){const readiness=this.retention.reviewReadiness(review,{status:plan.status},this.requireSession(user,plan.baselineSessionId),this.effectiveResponses(command.studentId,command.subject));if(!readiness.canStart)throw new BadRequestException(readiness.notice+' 最早时间：'+readiness.earliestAt);}
     const scope = plan ? this.requireSession(user, plan.baselineSessionId).scopeSnapshot : scopeOverride ?? this.curriculum.getScope(user, command.studentId, command.subject);
     if (!scope) throw new BadRequestException('请先确认年级、教材和已学范围，再开始评测');
+    const courseOrigin = prepareCourseOrigin(this.store, command, scope);
     const baselineOrigin = plan ? this.requireSession(user, plan.baselineSessionId).teachingOrigin : undefined,
       teachingOrigin = command.teachingOrigin ?? baselineOrigin;
     if (teachingOrigin && command.intent === 'retest' && (!review || !plan)) throw new BadRequestException('本课保持核查请从原指导计划的到期复测任务开始');
@@ -122,7 +129,7 @@ export class DiagnosticsService {
     const learned = new Set(scope.learnedAtomIds);
     const prerequisites = new Set(this.curriculum.prerequisiteClosure(scope.learnedAtomIds));
     const allowed = new Set([...learned, ...(command.includePrerequisites ? prerequisites : [])]);
-    let targets = command.targetAtomIds ?? (review ? [review.atomId] : plan ? plan.actions.map(a => a.atomId) :
+    let targets = courseOrigin?.targetVersions.map(row => row.atomId) ?? command.targetAtomIds ?? (review ? [review.atomId] : plan ? plan.actions.map(a => a.atomId) :
       teaching ? teaching.record.qualification.targets.map(target => target.atomId) : command.intent === 'micro' ? [scope.currentAtomId ?? scope.learnedAtomIds.at(-1)!] : scope.learnedAtomIds);
     if (command.intent === 'micro' && targets.length > 3) throw new BadRequestException('微测最多选择3个知识目标；扩大范围时请选择单元或阶段评测');
     let hypothesis: DiagnosticHypothesis | undefined, specification: DiagnosticVerificationBlueprint | undefined;
@@ -146,6 +153,7 @@ export class DiagnosticsService {
       if (targets.some((id) => !hypothesisAtoms.has(id))) throw new BadRequestException('验证点超出当前假设的对照范围');
     }
     targets = [...new Set(targets)];
+    const reportOrigin = this.resolveReportOrigin(user, command, targets, hypothesis);
     if (teaching && (targets.some(id => !teaching!.record.qualification.targets.some(target => target.atomId === id)) ||
         !plan && command.intent !== 'retest' && blueprintContentHash(targets) !== blueprintContentHash(teaching.record.qualification.targets.map(target => target.atomId))))
       throw new BadRequestException('请完整保留本课全部教学目标，单次题量不足的内容会列出覆盖缺口');
@@ -195,6 +203,8 @@ export class DiagnosticsService {
       itemSnapshots: teachingOrigin ? selected.map(item => ({ ...item, contentFingerprint: item.contentFingerprint ?? questionContentFingerprint(this.store, item.questionId) })) : selected,
       atomSnapshots: structuredClone(this.store.select('knowledgeAtoms', { id: [...new Set([...scope.learnedAtomIds, ...targetSet])] })),
       componentAtomSnapshots: structuredClone(this.store.select('knowledgeAtoms', { id: [...new Set(selected.flatMap(item => item.componentBindings?.map(binding => binding.atomId) ?? []))] })),
+      ...(courseOrigin ? { courseOrigin } : {}),
+      ...(reportOrigin ? { reportOrigin } : {}),
       ...(teachingOrigin ? { teachingOrigin: structuredClone(teachingOrigin), teachingPackets: selected.map(item => teachingPracticePacket(this.store, item.questionId)) } : {}),
       questionSnapshots: selected.map((item) => {
         if (teachingOrigin) return teachingPracticeQuestionSnapshot(teachingPracticePacket(this.store, item.questionId));
@@ -234,6 +244,8 @@ export class DiagnosticsService {
     return blueprintContentHash({ scope: session.scopeSnapshot, atoms: session.atomSnapshots, componentAtoms: session.componentAtomSnapshots,
       items: session.itemSnapshots, questions: session.questionSnapshots, coverage: session.coverage,
       blueprint: session.blueprint, exposed: session.exposedQuestionIds, planRevision: session.planRevision, hypothesisId: session.hypothesisId,
+      ...(session.courseOrigin ? { courseOrigin: session.courseOrigin } : {}),
+      ...(session.reportOrigin ? { reportOrigin: session.reportOrigin } : {}),
       ...(session.teachingOrigin ? { teachingOrigin: session.teachingOrigin, teachingPackets: session.teachingPackets } : {}) });
   }
 
@@ -254,6 +266,8 @@ export class DiagnosticsService {
       fingerprint: this.blueprintFingerprint(draft), createdAt, expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(), sessionId: null, requestHash,
       blueprint: draft.blueprint!, scopeSnapshot: draft.scopeSnapshot, coverage: draft.coverage,
       atomNames: draft.atomSnapshots!.filter(atom => draft.coverage.some(point => point.atomId === atom.id)).map(atom => ({ id: atom.id, name: atom.name })), itemCount: draft.itemIds.length,
+      ...(draft.courseOrigin ? { courseOrigin: structuredClone(draft.courseOrigin) } : {}),
+      ...(draft.reportOrigin ? { reportOrigin: draft.reportOrigin } : {}),
       ...(draft.teachingOrigin ? { teachingOrigin: structuredClone(draft.teachingOrigin) } : {}) };
     this.store.append('diagnosticBlueprints', reservation);
     return this.blueprintView(user, reservation);
@@ -312,10 +326,16 @@ export class DiagnosticsService {
     });
   }
 
-  listSessions(user: InMemoryUserAccount, studentId: string, subject: Subject) {
+  listSessions(user: InMemoryUserAccount, studentId: string, subject: Subject, courseId?: string, unitId?: string) {
     this.students.assertCanAccessStudent(user, studentId);
-    return this.store.select('diagnosticSessions', { studentId: studentId, subject: subject })
-      .sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 50).map((session) => this.sessionView(user, session.id));
+    let sessions = this.store.select('diagnosticSessions', { studentId, subject });
+    if (courseId !== undefined || unitId !== undefined) {
+      if (!courseId || !unitId) throw new BadRequestException('请同时指定课程和单元');
+      const scope = this.curriculum.getScope(user, studentId, subject);
+      const origin = currentCourseOrigin(this.store, studentId, subject, scope, courseId, unitId);
+      sessions = sessions.filter(row => sameCourseUnit(row, origin, scope));
+    }
+    return sessions.sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 50).map((session) => this.sessionView(user, session.id));
   }
 
   sessionView(user: InMemoryUserAccount, id: string) {
@@ -328,6 +348,8 @@ export class DiagnosticsService {
       ...(controlled ? { controlled: { protocol:'controlled-cause-session-v1', feedbackHeld:controlledFeedbackHeld(controlled),
         evidencePurpose:'controlled_cause_observation', notice:'本组成对任务按原顺序完成，结束后再核对评分；两侧不增加普通掌握或保持样本。' } } : {}),
       ...(originVisible ? { paperReviewOrigin: session.paperReviewOrigin } : {}),
+      ...(session.courseOrigin ? { courseOrigin: structuredClone(session.courseOrigin), courseTargetsCovered: courseTargetsCovered(session) } : {}),
+      ...(session.reportOrigin ? { reportOrigin: session.reportOrigin } : {}),
       ...(session.teachingOrigin ? { teachingOrigin: structuredClone(session.teachingOrigin) } : {}),
       status: session.status, scopeSnapshot: session.scopeSnapshot, coverage: session.coverage,
       startedAt: session.startedAt, completedAt: session.completedAt, endedAt: session.endedAt ?? null,
@@ -604,6 +626,43 @@ export class DiagnosticsService {
     if (!['completed', 'aborted'].includes(session.status)) throw new ConflictException('请先完成或明确结束本组，再查看评分与原因报告');
     const saved = this.store.select('diagnosticReports', { sessionId: sessionId }).sort((a, b) => b.version - a.version)[0];
     return saved ? { ...this.reportOrigin(saved.report), version: saved.version, generatedAt: saved.createdAt } : this.buildReport(session);
+  }
+
+  private resolveReportOrigin(user: InMemoryUserAccount, command: DiagnosticStart, targets: string[],
+    hypothesis?: DiagnosticHypothesis): DiagnosticReportOrigin | undefined {
+    const origin = command.reportOrigin;
+    if (!origin) return;
+    const session = this.requireSession(user, origin.sessionId);
+    if (session.studentId !== command.studentId || session.subject !== command.subject || session.status !== 'completed')
+      throw new BadRequestException('来源报告与本次核查的学习档案、学科或状态不一致');
+    const source = this.report(user, session.id);
+    if (source.version !== origin.version) throw new ConflictException('来源报告版本已变化，请从最新报告重新预览');
+    const nodes = new Map(this.reportStudyTrace(user, session.id).nodes.map(node => [node.id, node]));
+    const root = nodes.get(origin.atomId);
+    const nearby = root && [root.id, ...root.prerequisiteIds, ...root.prerequisiteIds.flatMap(id => nodes.get(id)?.prerequisiteIds ?? [])];
+    const target = this.store.find('knowledgeAtoms', { id: origin.targetAtomId });
+    if (!target || root?.basis !== 'assessment' || !nearby?.includes(target.id) || !nodes.get(target.id)?.current ||
+        !targets.includes(target.id) || (hypothesis
+          ? !source.hypotheses.some(row => row.id === hypothesis.id && row.atomId === target.id)
+          : targets.length !== 1)) throw new BadRequestException('核查目标与来源报告中的知识点或先修关系不一致');
+    const evidence = source.evidence.filter(row => row.atomId === root.id && row.sessionId === session.id);
+    const itemId = (evidence.find(row => row.score !== null && row.score < 1) ?? evidence[0])?.itemId;
+    return { ...origin, targetDefinitionFingerprint: atomDefinitionFingerprint(target), ...(itemId ? { itemId } : {}) };
+  }
+
+  reportLinks(user: InMemoryUserAccount, sessionId: string): DiagnosticReportLinks {
+    const { studentId, subject, status } = this.requireSession(user, sessionId);
+    if (status !== 'completed') throw new ConflictException('请先完成来源评测');
+    const followUps = this.store.select('diagnosticSessions', { studentId, subject, intent: 'verification' }).flatMap(session => {
+      const origin = session.reportOrigin;
+      if (origin?.sessionId !== sessionId || session.status === 'aborted') return [];
+      const target = session.atomSnapshots?.find(atom => atom.id === origin.targetAtomId);
+      if (!target || atomDefinitionFingerprint(target) !== origin.targetDefinitionFingerprint ||
+          !session.coverage.some(row => row.atomId === target.id && row.role === 'target' && row.selected > 0) ||
+          !session.itemSnapshots.some(item => item.atomId === target.id && session.itemIds.includes(item.id))) return [];
+      return [{ sessionId: session.id, origin, targetName: target.name, status: session.status, startedAt: session.startedAt }];
+    }).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+    return { sessionId, studentId, subject, followUps };
   }
 
   reportStudyTrace(user: InMemoryUserAccount, sessionId: string) {

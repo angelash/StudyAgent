@@ -17,6 +17,7 @@ import '../today/today.css';
 import { StudyNav } from '../../../components/study-nav';
 import { LearningProgressSelector, ProgressSelection } from '../../../components/learning-progress-selector';
 import { ReportHistory } from '../../../components/report-history';
+import { ReportLinks, SourceReportLink } from '../../../components/report-links';
 import { ReportAnalysisUpdate } from '../../../components/report-analysis-update';
 import { GuidancePlanOperations } from '../../../components/guidance-plan-operations';
 import { GuidanceManager, ReviewScheduleEditor } from '../../../components/guidance-manager';
@@ -43,6 +44,7 @@ type Session = { id: string; status: 'in_progress' | 'paused' | 'completed' | 'a
   controlled?:{feedbackHeld:boolean;notice:string;evidencePurpose:'controlled_cause_observation'};
   revision: number; blueprint?: AssessmentBlueprint;
   paperReviewOrigin?: DiagnosticBlueprintView['paperReviewOrigin'];
+  reportOrigin?: DiagnosticSession['reportOrigin'];
   teachingOrigin?: DiagnosticSession['teachingOrigin'];
   routing: { mode: 'adaptive'; currentItemId: string | null; notice: string; decisions?: DiagnosticRoutingDecision[] } | null;
   answeredCount: number; totalCount: number; startedAt: string;
@@ -147,7 +149,7 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
   function reportLocation(id: string, selectedStudent = studentId, selectedSubject = subject) {
     const params = new URLSearchParams({ studentId: selectedStudent, subject: selectedSubject, session: id });
     const previous = new URLSearchParams(window.location.search);
-    for (const key of ['item', 'reportAtom']) if (previous.get('session') === id && previous.get(key)) params.set(key, previous.get(key)!);
+    for (const key of ['item', 'reportAtom', 'reportVersion']) if (previous.get('session') === id && previous.get(key)) params.set(key, previous.get(key)!);
     const source = reportReturn ?? readReportReturn(previous);
     if (source?.id === id && source.atomId) params.set('reportAtom', source.atomId);
     else if (source && source.id !== id) {
@@ -200,6 +202,7 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
       if (source.atomId) location.set('returnAtom', source.atomId);
     }
     if (['completed', 'aborted'].includes(next.status) && previous.get('session') === next.id && reportAtom && reportAtom.length <= 180) location.set('reportAtom', reportAtom);
+    if (previous.get('session') === next.id && /^\d{1,9}$/.test(previous.get('reportVersion') ?? '')) location.set('reportVersion', previous.get('reportVersion')!);
     replaceAssessmentSearch(location);
     if (['completed', 'aborted'].includes(next.status)) { const savedReport = await request<DiagnosticReport>(`/diagnostics/sessions/${next.id}/report`); if (generation !== sessionReadGeneration.current) return; setReport(savedReport); setScreen('report'); }
     else setScreen('assessment');
@@ -476,13 +479,17 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
     await execute(async () => {
       const baseline = originalPlan ? await request<Session>(`/diagnostics/sessions/${encodeURIComponent(originalPlan.baselineSessionId)}`) : null;
       const targeted = !!reportAtom && !hypothesis;
+      const targetAtomId = hypothesis?.atomId ?? atomId;
+      const reportOrigin = screen === 'report' && report?.version && targetAtomId
+        ? { sessionId: report.sessionId, version: report.version, atomId: reportAtom ?? targetAtomId, targetAtomId } : undefined;
       await showBlueprint({ studentId, subject, intent: 'verification', maxItems: targeted ? 6 : 8,
+        ...(reportOrigin ? { reportOrigin } : {}),
         includePrerequisites: !targeted && !baseline?.teachingOrigin,
         ...(targeted ? { adaptive: false } : {}),
         ...(originalPlan ? { planId: originalPlan.id } : {}),
         ...(baseline?.teachingOrigin ? { teachingOrigin: baseline.teachingOrigin } : {}),
         ...(hypothesis ? { hypothesisId: hypothesis.id } : { targetAtomIds: atomId ? [atomId] : learned }) },
-        originalPlan?.id ?? report?.sessionId ?? 'verification', reportAtom);
+        originalPlan?.id ?? report?.sessionId ?? 'verification', reportOrigin?.atomId ?? reportAtom);
     });
   }
   async function reviewTask(review: Review) {
@@ -590,6 +597,8 @@ function AssessmentWorkspace({identity,reportOnly,embedded}:{
               ownerId={identity?.id ?? ''} ownerRole={identity?.role ?? ''}
               onRequiresUpdate={setAnalysisNeedsUpdate} onChange={next => requestControlledCopyExit(()=>setReport(current =>
                 current?.sessionId === next.sessionId && (current.version ?? 1) <= (next.version ?? 1) ? next : current))} />
+            {session?.reportOrigin && <SourceReportLink origin={session.reportOrigin} report={report} />}
+            {report.status === 'completed' && <ReportLinks key={`${report.sessionId}:${report.version ?? 1}`} report={report} onAccessLost={reportAccessLost} />}
             <ReportHistory key={`${report.sessionId}:${report.version ?? 1}`} sessionId={report.sessionId} />
             {session?.id === report.sessionId && !!session.routing?.decisions?.length && <details className="studio-report-scope"><summary>这组题怎样逐步核查</summary><p>每一步按当时的作答记录安排。选题理由帮助核对过程，不能单独证明深层原因；后续重评分保留原来的选题历史。</p><ol>{session.routing.decisions.map(decision => <li key={decision.sequence}><strong>{session.items.find(item => item.id === decision.itemId)?.atomName ?? '本组知识点'}</strong><p>{decision.reason}</p></li>)}</ol></details>}
             {report.definitionContext && <details className="studio-report-scope"><summary>{report.definitionContext.origin === 'started' ? '测量时采用的知识目标与标准' : '这份历史报告的知识定义尚无法核对'}</summary>

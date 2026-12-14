@@ -83,7 +83,7 @@ export function SourceCoursePracticePanel({ row, practiceHref, children }: {
     {row.status !== 'active' ? <p className="sc-loop-empty">课程已归档，不能开始新的练习；原有作答仍保留在各课课堂记录中。</p> :
       <ol className="sc-loop-practices">{row.lessons.map((lesson, index) => {
         const activity = row.journey?.lessons.find(item => item.lessonId === lesson.id);
-        return <li key={lesson.id}><div><small>LESSON {String(index + 1).padStart(2, '0')}</small><b>{lesson.title}</b>
+        return <li id={'sc-return-'+lesson.id} tabIndex={-1} key={lesson.id}><div><small>LESSON {String(index + 1).padStart(2, '0')}</small><b>{lesson.title}</b>
           <span>{lesson.questions.length} 道随堂题</span></div><CourseLessonStatus value={activity}/>
           <Link href={practiceHref(lesson.id, activity?.practice.sessionId ?? undefined)}>
             {activity?.practice.sessionId ? '继续练习 →' : '进入课堂练习 →'}</Link></li>;

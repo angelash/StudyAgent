@@ -58,6 +58,39 @@ describe('scope → atomic assessment → diagnosis → guidance → verificatio
     includePrerequisites: true, ...extra });
   const submit = (session: any, item: any, answer: unknown) => call('post', `/diagnostics/sessions/${session.id}/responses`, { itemId: item.id, answer, elapsedMs: 1234 });
 
+  it('links only the exact report version and selected target, including resume and rescoring', async () => {
+    const session = await start({ targetAtomIds: ['target'], includePrerequisites: false, maxItems: 2 });
+    for (const item of session.items) await submit(session, item, 0);
+    const path = '/diagnostics/sessions/' + session.id;
+    await call('post', path + '/complete', {});
+    const frozen = await call('get', path + '/report');
+    const origin = { sessionId: session.id, version: 1, atomId: 'target', targetAtomId: 'target' };
+    const command = { studentId, subject: 'math', intent: 'verification', maxItems: 2, targetAtomIds: ['target'], reportOrigin: origin };
+    const preview = (requestKey: string) => call('post', '/diagnostics/blueprints', { ...command, requestKey });
+    await call('post', '/diagnostics/sessions', { ...command, reportOrigin: { ...origin, version: 2 } }, 409);
+    await call('post', '/diagnostics/sessions', { ...command, reportOrigin: { ...origin, targetAtomId: 'unmapped' } }, 400);
+    const draft = await preview('report-links-initial');
+    expect(draft.reportOrigin).toMatchObject({ ...origin, itemId: frozen.evidence[0].itemId });
+    expect((await call('get', path + '/report-links')).followUps).toEqual([]);
+    const follow = await call('post', '/diagnostics/blueprints/' + draft.id + '/start', {});
+    const links = () => call('get', path + '/report-links');
+    expect((await links()).followUps).toMatchObject([{ sessionId: follow.id, status: 'in_progress', origin: draft.reportOrigin }]);
+    const other = await auth.register({ principal: 'unrelated-report@test', credential: 'unrelated-report-secret' }, 'report-outsider');
+    await call('get', path + '/report-links', undefined, 403, other);
+    const next = '/diagnostics/sessions/' + follow.id;
+    expect((await call('get', next)).reportOrigin).toEqual(draft.reportOrigin);
+    for (const item of follow.items) await submit(follow, item, 6);
+    await call('post', next + '/complete', {});
+    expect((await links()).followUps).toMatchObject([{ sessionId: follow.id, status: 'completed' }]);
+    expect(await call('get', path + '/report')).toEqual(frozen);
+    const stale = await preview('report-links-stale');
+    await call('post', '/admin/diagnostic-responses/' + encodeURIComponent(frozen.evidence[0].id) + '/review',
+      { score: 1, reason: '核对知识点后修订本题首次评分', requestKey: 'report-link-review', expectedVersion: 0 }, 201, admin);
+    await call('post', '/diagnostics/blueprints/' + stale.id + '/start', {}, 409);
+    expect((await links()).followUps[0].origin.version).toBe(1);
+    expect((await call('get', path + '/report-history')).at(-1)).toEqual(frozen);
+  });
+
   it('builds a provenance-backed learning memory and next-action feed without treating unknown as weakness', async () => {
     const memory = await call('get', `/learning/students/${studentId}/memory?subject=math`);
     expect(memory).toMatchObject({ student: { id: studentId, nickname: '小禾', grade: 3 }, subject: 'math', consent: 'derived_evidence_only' });

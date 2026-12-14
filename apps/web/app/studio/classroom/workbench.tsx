@@ -148,7 +148,15 @@ function ClassroomWorkspace({identity}:{identity:ReturnType<typeof useSessionUse
     }
     // 232 §4.2: back to the AI course tab the learner came from; a unit check returns to 验证.
     const sourcePanel=new URLSearchParams(window.location.search).get('returnPanel')??(session?.sourceCheckId?'checks':null);
-    if(sourceCourse.current){const params=copyCourseFilters(window.location.search,new URLSearchParams({course:sourceCourse.current,...(sourcePanel?{panel:sourcePanel}:{}),...(session?.studentId?{studentId:session.studentId,...(actualSubject?{subject:actualSubject}:{})}:{})}));window.location.assign(withMaterialsReturn('/studio/source-courses?'+params,materialsReturn(new URLSearchParams(window.location.search).get('materialsReturn'))));return;}
+    if(sourceCourse.current){
+      const params=copyCourseFilters(window.location.search,new URLSearchParams({
+        course:sourceCourse.current,...(sourcePanel?{panel:sourcePanel}:{}),
+        ...(session?.studentId?{studentId:session.studentId,...(actualSubject?{subject:actualSubject}:{})}:{})
+      }));
+      if(session?.lessonId&&!session.sourceCheckId)params.set('returnLesson',session.lessonId);
+      window.location.assign(withMaterialsReturn('/studio/source-courses?'+params,materialsReturn(new URLSearchParams(window.location.search).get('materialsReturn'))));
+      return;
+    }
     if (studio.current) {
       const params=new URLSearchParams(window.location.search), query=copyCourseFilters(window.location.search,new URLSearchParams({view:'courses',course:studio.current}));
       if(session?.studentId)query.set('student',session.studentId);if(actualSubject)query.set('subject',actualSubject);

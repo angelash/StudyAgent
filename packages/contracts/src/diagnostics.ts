@@ -103,11 +103,32 @@ export const measurementItemSchema = z.object({
 });
 export type MeasurementItem = z.infer<typeof measurementItemSchema>;
 
+export const courseUnitReferenceSchema = z.object({
+  courseId: id, courseRevision: z.number().int().nonnegative(), courseFingerprint: id, unitId: id,
+}).strict();
+export type CourseUnitReference = z.infer<typeof courseUnitReferenceSchema>;
+export type CourseAssessmentOrigin = CourseUnitReference & {
+  targetVersions: Array<{ atomId: string; version: number; fingerprint: string }>;
+};
+
+const reportReferenceSchema = z.object({
+  sessionId: id, version: z.number().int().positive(), atomId: id, targetAtomId: id,
+}).strict();
+export type DiagnosticReportOrigin = z.infer<typeof reportReferenceSchema> & {
+  itemId?: string; targetDefinitionFingerprint: string;
+};
+export type DiagnosticReportLinks = {
+  sessionId: string; studentId: string; subject: KnowledgeAtom['subject'];
+  followUps: Array<{ sessionId: string; origin: DiagnosticReportOrigin; targetName: string;
+    status: DiagnosticSession['status']; startedAt: string; reportVersion?: number }>;
+};
 export const diagnosticStartSchema = z.object({
   studentId: id, subject, intent: z.enum(['baseline', 'unit', 'phase', 'micro', 'verification', 'retest']).default('baseline'),
   targetAtomIds: z.array(id).max(100).optional(), maxItems: z.number().int().min(2).max(30).optional(),
   includePrerequisites: z.boolean().default(false), hypothesisId: id.optional(), reviewTaskId: id.optional(), planId: id.optional(),
   adaptive: z.boolean().optional(),
+  reportOrigin: reportReferenceSchema.optional(),
+  courseOrigin: courseUnitReferenceSchema.optional(),
   teachingOrigin: textbookTeachingPracticeOriginSchema.optional(),
 }).strict();
 export type DiagnosticStart = z.infer<typeof diagnosticStartSchema>;
@@ -147,6 +168,8 @@ export type DiagnosticBlueprintReservation = {
   blueprint: AssessmentBlueprint; scopeSnapshot: LearningScope; coverage: DiagnosticSession['coverage'];
   atomNames: Array<{ id: string; name: string }>; itemCount: number;
   paperReviewOrigin?: PaperReviewAssessmentOrigin & { inputHash: string };
+  reportOrigin?: DiagnosticReportOrigin;
+  courseOrigin?: CourseAssessmentOrigin;
   teachingOrigin?: TextbookTeachingPracticeOrigin;
 };
 export type DiagnosticBlueprintView = Omit<DiagnosticBlueprintReservation, 'actorId' | 'command' | 'seed' | 'fingerprint' | 'requestHash' | 'paperReviewOrigin'> & {
@@ -156,6 +179,8 @@ export type DiagnosticBlueprintView = Omit<DiagnosticBlueprintReservation, 'acto
 
 export type DiagnosticSession = {
   retentionProtocol?: 'teaching-retention-v1';
+  reportOrigin?: DiagnosticReportOrigin;
+  courseOrigin?: CourseAssessmentOrigin;
   teachingOrigin?: TextbookTeachingPracticeOrigin;
   /** Server-only exact source packets for native grading integrity. */
   teachingPackets?: TextbookTeachingQuestionPacket[];
