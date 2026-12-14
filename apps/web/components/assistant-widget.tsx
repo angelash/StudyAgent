@@ -11,7 +11,7 @@ import { AssistantNotesPanel } from './assistant-notes';
 import { AssistantWhiteboardsPanel } from './assistant-whiteboards';
 import { AssistantGuidancePanel } from './assistant-guidance';
 import { AssistantPracticesPanel } from './assistant-practices';
-import { AssistantConnections, assistantConnectionNotice, assistantReplyLabel, useAssistantConnections } from './assistant-connections';
+import { AssistantConnections, allowPortalRequest, assistantConnectionNotice, assistantReplyLabel, portalModel, useAssistantConnections } from './assistant-connections';
 import './assistant-widget.css';
 
 export type AssistantComposerContext={conversation:ReturnType<typeof useAssistantConversation>;models:ReturnType<typeof useXiaojiuModels>;blocked:boolean};
@@ -20,7 +20,12 @@ type AssistantWidgetProps={userRole:'student'|'parent';studentId:string|null;sub
   contextRefId?:string|null;contextItemId?:string|null;title:string;subtitle:string;inline?:boolean;readOnly?:boolean;frozenLectureSessionId?:string;
   contextSelection?:AssistantTeachingSelection;deferSession?:boolean;readOnlyMessage?:string;renderComposer?:(context:AssistantComposerContext)=>React.ReactNode};
 const labels={queued:'已排队',running:'正在生成',validating:'正在检查回答',completed:'回答已保存',failed:'本次未完成',cancelled:'已取消',cancelling:'正在取消'};
-const status=(turn:AssistantTurnView)=>turn.task?.state==='retry_wait'?'等待恢复':labels[turn.status];
+const portalTurn=(turn:AssistantTurnView)=>portalModel(turn.modelId)||portalModel(turn.requestedModelId);
+function status(turn:AssistantTurnView) {
+  if(turn.task?.errorCode==='assistant_portal_uncertain')return '工作台结果待核对';
+  if(portalTurn(turn)&&turn.status==='cancelled')return '已停止等待';
+  return turn.task?.state==='retry_wait'?'等待恢复':labels[turn.status];
+}
 function InlineAssistantFrame(props:React.ComponentProps<typeof AssistantDock>){return <section className="sa-inline-assistant" aria-label={props.title}>{props.children}</section>;}
 
 export function AssistantWidget(props:AssistantWidgetProps){
@@ -36,12 +41,25 @@ export function AssistantWidget(props:AssistantWidgetProps){
   const locateEpoch=React.useRef(0);
   const context=JSON.stringify({userRole:props.userRole,studentId:props.studentId,subject:props.subject??null,pageContext:props.pageContext,
     contextRefType:props.contextRefType??null,contextRefId:props.contextRefId??null,contextItemId:props.contextItemId??null,...(props.contextSelection?{contextSelection:props.contextSelection}:{})});
-  const conversation=useAssistantConversation({open,ownerId:identity?.id??null,scope:context,context,readOnly:props.readOnly,frozenLectureSessionId:props.frozenLectureSessionId,deferSession:props.deferSession});
+  const current=useAssistantConversation({open,ownerId:identity?.id??null,scope:context,context,readOnly:props.readOnly,frozenLectureSessionId:props.frozenLectureSessionId,deferSession:props.deferSession});
   const platform=useXiaojiuModels(open&&!!identity);
   const connectionOwner=open&&identity&&identity.role!=='student'&&props.userRole==='parent'&&props.pageContext==='studio'&&
     !props.studentId&&!props.subject&&!props.contextRefType&&!props.contextRefId&&!props.contextItemId&&!props.readOnly ? identity.id : null;
   const connections=useAssistantConnections(connectionOwner,platform);
   const models=connections.models,{catalog,modelId,setModelId,error:modelError,reload:reloadModels}=models;
+  // The inline studio composer and the standard dock share this last check, including same-key recovery.
+  const conversation = { ...current,
+    async submit(id:string, recover=false) {
+      const pending = recover ? current.pending : null;
+      if (recover && !pending) return;
+      const target = pending?.modelId ?? id;
+      if (portalModel(target)) {
+        if (!connectionOwner || !pending && (connections.unavailable || connections.selected?.id !== target)) return;
+        if (!allowPortalRequest(target, pending?.message ?? current.input)) return;
+      }
+      await current.submit(target, recover);
+    },
+  };
   const locationSessionId=conversation.historical??conversation.viewSessionId;
   const locationKey=JSON.stringify([identity?.id,context,conversation.historical,locationSessionId,open]);
   const locationBoundary=React.useRef({key:locationKey,version:0});
@@ -64,7 +82,10 @@ export function AssistantWidget(props:AssistantWidgetProps){
       const href=internalAssistantHref(page.location.href);if(owner!==currentIdentity.current||revision!==locateEpoch.current||boundary!==locationBoundary.current.version)return;if(href)window.location.assign(href);else setHistoryError('这段对话没有可直接打开的学习活动。');
     }catch(e){if(owner===currentIdentity.current&&revision===locateEpoch.current&&boundary===locationBoundary.current.version)setHistoryError((e as Error).message);}
   }
-  const t=conversation.turn,canCancel=!!t&&['queued','running','validating'].includes(t.status),canRetry=!props.readOnly&&conversation.currentCourse?.canSend!==false&&!!t&&['failed','cancelled'].includes(t.status)&&t.task?.errorCode!=='assistant_context_changed';
+  const t=conversation.turn,canCancel=!!t&&['queued','running','validating'].includes(t.status);
+  const inPortal=!!t&&portalTurn(t);
+  const canRetry=!inPortal&&!props.readOnly&&conversation.currentCourse?.canSend!==false&&!!t&&['failed','cancelled'].includes(t.status)
+    &&t.task?.errorCode!=='assistant_context_changed'&&t.task?.errorCode!=='assistant_portal_uncertain';
   const connectionNotice=t&&assistantConnectionNotice(t);
   const blocked=connections.unavailable||Boolean(connectionOwner&&connections.busy&&connections.data)||
     conversation.loading||conversation.busy||conversation.waiting||!!conversation.pending||!!conversation.historical||conversation.mismatch||
@@ -126,7 +147,7 @@ export function AssistantWidget(props:AssistantWidgetProps){
         <details open={['queued','running','validating','cancelling','failed','cancelled'].includes(t.status)}><summary>原问题与记录</summary><p>{t.message}</p><small>第 {t.task?.generation??1} 次处理 · {new Date(t.createdAt).toLocaleString('zh-CN')}</small></details>
         {t.task?.errorCode==='assistant_context_changed'&&<p>学习位置、作答或授权已变化。请回到当前上下文重新提问。</p>}
         {connectionNotice&&<p role="status">{connectionNotice}</p>}
-        <div className="assistant-task-controls">{canCancel&&<button disabled={conversation.busy} onClick={()=>void conversation.control('cancel')}>取消生成</button>}
+        <div className="assistant-task-controls">{canCancel&&<button disabled={conversation.busy} onClick={()=>void conversation.control('cancel')}>{inPortal?'停止等待':'取消生成'}</button>}
           {canRetry&&<button disabled={conversation.busy||conversation.waiting} onClick={()=>void conversation.control('retry')}>重试原任务</button>}
           {!props.readOnly&&!conversation.historical&&!conversation.waiting&&!conversation.pending&&['failed','cancelled'].includes(t.status)&&<button onClick={conversation.editOriginal}>{conversation.input&&conversation.input.trim()!==t.message?'保留草稿并编辑原问题':'作为新问题编辑'}</button>}</div>
       </section>}
@@ -134,9 +155,9 @@ export function AssistantWidget(props:AssistantWidgetProps){
         {conversation.turns.hasMore&&<button disabled={conversation.busy} onClick={()=>void conversation.moreTurns()}>更早的提问记录</button>}</details>}
       {conversation.storageNotice&&<p className="assistant-storage-notice" role="status">{conversation.storageNotice}</p>}
       {conversation.notice&&<p className="assistant-notice" role="status">{conversation.notice}</p>}{conversation.error&&<p className="assistant-error" role="alert">{conversation.error}</p>}
-      {(conversation.busy||conversation.waiting)&&!conversation.suspended&&<button className="assistant-stop-waiting" onClick={conversation.stopWaiting}>停止等待</button>}
+      {(conversation.busy||conversation.waiting)&&!conversation.suspended&&<button className="assistant-stop-waiting" onClick={conversation.stopWaiting}>{inPortal?'暂停刷新状态':'停止等待'}</button>}
       {(conversation.suspended||conversation.error)&&<button className="assistant-stop-waiting" disabled={conversation.busy} onClick={()=>void conversation.resume()}>读取最新状态</button>}
-      {connectionOwner&&!conversation.historical&&<AssistantConnections key={connectionOwner} state={connections}/>}
+      {connectionOwner&&!conversation.historical&&<AssistantConnections key={connectionOwner} state={connections} question={conversation.input}/>}
       {!conversation.historical&&(props.renderComposer?props.renderComposer({conversation,models,blocked}):<form onSubmit={e=>{e.preventDefault();if(!blocked)void conversation.submit(modelId);}}>
         <label>想一起看看什么<textarea aria-label="想一起看看什么" value={conversation.input} onChange={e=>conversation.change(e.target.value)} rows={3}
         placeholder="写下卡住的一步，或想核对的学习表现" maxLength={3000} disabled={blocked}/></label>

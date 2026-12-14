@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { AssistantSession, AssistantReply, AssistantTurnView } from '@study-agent/contracts';
 import type { InMemoryAuthSession } from '../../infrastructure/in-memory-store.service';
+import type { PortalLink } from './portal-conversation';
 
 export const assistantTurnKind = 'assistant.turn.reply', assistantTurnPort = 'assistant.turn.port', assistantWorkerPort = 'assistant.turn.worker';
 export type AssistantChatCommand = { sessionId: string; message: string; modelId?: string; signal?: AbortSignal; requestKey?: string; authSession?: InMemoryAuthSession };
@@ -9,10 +10,13 @@ export type AssistantTurnPort = { legacy(command: AssistantChatCommand): Promise
 export type AssistantWorkerPort = { runNext(): Promise<boolean> };
 export type AssistantPreparation = { session: AssistantSession; contextJson: string; message: string; requestedModelId: string | null;
   modelId: string | null; modelName: string; execution: AssistantReply['source']; history: Array<{ role: 'user' | 'assistant'; content: string }>;
-  contextVersion: string; bindingHash: string; connectionVersion?: string };
+  contextVersion: string; bindingHash: string; connectionVersion?: string;
+  portalRequest?: { id: string; prior?: PortalLink } };
+export type RenderedAssistantReply = AssistantReply & { portalLink?: PortalLink };
 export type AssistantTurnRecord = Omit<AssistantTurnView, 'task' | 'status'> & {
   ownerUserId: string; studentId: string | null; taskId: string; inputHash: string; commandHash: string;
   status: 'queued' | 'running' | 'validating' | 'completed'; prepared: AssistantPreparation;
+  portalAttempted?: boolean; portalLink?: PortalLink;
   authorization: { role: string; bindingId?: string; guardianId?: string; accessId?: string; accessVersion?: number };
 };
 function canonical(value: unknown): unknown {

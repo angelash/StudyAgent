@@ -8,6 +8,7 @@ import { InMemoryStoreService, type InMemoryAuthSession, type InMemoryUserAccoun
 import { StudentsService } from '../students/students.service';
 import { AiService } from './ai.service';
 import { assertPersonalVersion } from './assistant-connections';
+import { isPortal, portalProject, validatePortalText } from './xiaojiu-portal';
 import { routedItemAvailable } from '../diagnostics/adaptive-routing';
 import { assistantDigest, assistantTurnKind, assistantWorkerPort, type AssistantChatCommand, type AssistantLegacyResult, type AssistantTurnRecord, type AssistantWorkerPort } from './assistant-turn-record';
 
@@ -103,9 +104,14 @@ export class AssistantTurnService {
     const binding=this.store.find('bindings',{studentId,parentUserId:auth.guardianId??user.id,status:'active'});
     if(!binding)throw new ForbiddenException('监护授权不存在');auth.bindingId=binding.id;return auth;
   }
-  async create(user:InMemoryUserAccount,sessionId:string,input:unknown,authSession?:InMemoryAuthSession,legacy=false){
+  async create(user:InMemoryUserAccount,sessionId:string,input:unknown,authSession?:InMemoryAuthSession,legacy=false,localDesktop=false){
     const c=legacy?validate(commandSchema.extend({modelId:commandSchema.shape.modelId.nullable()}),input):validate(commandSchema,input);
     const commandHash=assistantDigest([sessionId,c.message,c.modelId,c.contextVersion]);
+    if (isPortal(c.modelId)) {
+      if (legacy || (c.modelId === portalProject && !localDesktop))
+        throw new ForbiddenException('请使用本机独立助教提交工作台请求');
+      validatePortalText(c.message);
+    }
     for(let attempt=0;attempt<2;attempt++)try{return await this.store.transaction(async()=>{
       const session=this.ai.assertSessionOwner(sessionId,user,false), previous=this.store.find('assistantTurns',{ownerUserId:user.id,requestKey:c.requestKey});
       if(previous){if(previous.sessionId!==sessionId||previous.commandHash!==commandHash)throw new ConflictException('请求标识已用于另一条问题、模型或上下文');return this.view(previous);}
@@ -114,6 +120,12 @@ export class AssistantTurnService {
       const prepared=this.ai.prepareAssistant(sessionId,c.message,c.modelId??undefined);
       if(prepared.contextVersion!==c.contextVersion)throw new ConflictException('学习上下文已变化，请先读取当前状态并核对问题');
       const turns=this.store.select('assistantTurns',{ownerUserId:user.id}),today=new Date().toISOString().slice(0,10),paired=new Set(turns.map(t=>t.userMessageId));
+      if (isPortal(prepared.modelId)) {
+        const lastProject = prepared.modelId === portalProject ? turns.filter(t => t.sessionId === sessionId &&
+          t.modelId === portalProject && t.prepared.connectionVersion === prepared.connectionVersion).at(-1) : undefined;
+        const prior = lastProject?.status === 'completed' ? lastProject.portalLink : undefined;
+        prepared.portalRequest = { id: randomUUID(), ...(prior ? { prior } : {}) };
+      }
       const sessions=new Set(this.store.select('assistantSessions',{ownerUserId:user.id}).map(s=>s.id));
       const legacyCount=this.store.assistantMessages.filter(m=>sessions.has(m.sessionId)&&m.sender==='user'&&!paired.has(m.id)&&m.createdAt.startsWith(today)).length;
       if(legacyCount+turns.filter(t=>t.createdAt.startsWith(today)).length>=100)throw new BadRequestException('今天的助教对话已达到100条，可以继续使用评测与指导计划');
@@ -122,7 +134,9 @@ export class AssistantTurnService {
         modelId:prepared.modelId,modelName:prepared.modelName,source:prepared.execution,contextVersion:c.contextVersion,location:this.location(sessionId,user),
         status:'queued',revision:0,createdAt:now,updatedAt:now,taskId:this.store.nextId('task'),inputHash,commandHash,prepared,authorization};
       this.store.append('assistantTurns',turn);
-      await this.store.enqueueTask({id:turn.taskId,kind:assistantTurnKind,ownerUserId:user.id,requestKey:'assistant-turn:'+assistantDigest([user.id,c.requestKey]),payloadHash:inputHash,payload:{turnId:id},maxAttempts:2,createdAt:now});
+      await this.store.enqueueTask({id:turn.taskId,kind:assistantTurnKind,ownerUserId:user.id,
+        requestKey:'assistant-turn:'+assistantDigest([user.id,c.requestKey]),payloadHash:inputHash,payload:{turnId:id},
+        maxAttempts:isPortal(prepared.modelId) ? 1 : 2,createdAt:now});
       return this.view(turn,{state:'queued',generation:1,version:1,errorCode:null});
     });}catch(error){if(!(error instanceof ConflictException)||attempt===1)throw error;}
     throw new ConflictException('请读取最新提问状态');
@@ -135,6 +149,7 @@ export class AssistantTurnService {
       if(turn.status==='completed'||action==='cancel'&&task.state==='cancelled')return this.view(turn);
       if(c.version!==task.version)throw new ConflictException('提问状态已变化，请刷新');
       if(action==='retry'){
+        if (isPortal(turn.prepared.modelId)) throw new ConflictException('工作台任务不重复执行，请先核对小九再提交新问题');
         if(!['failed','cancelled'].includes(task.state))throw new ConflictException('请读取失败或取消状态后重试');
         assistantAuthority(this.store,this.students,this.ai,turn);await this.assertIdle(user.id,id);turn.status='queued';turn.revision++;turn.updatedAt=new Date().toISOString();
       }else if(!activeStates.has(task.state))return this.view(turn);

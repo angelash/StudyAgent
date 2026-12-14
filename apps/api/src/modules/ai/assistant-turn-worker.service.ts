@@ -5,6 +5,7 @@ import { AiService } from './ai.service';
 import { assistantAuthority } from './assistant-turn.service';
 import { assistantTurnKind } from './assistant-turn-record';
 import { ConnectionError } from './xiaojiu-project';
+import { isPortal } from './xiaojiu-portal';
 
 @Injectable()
 export class AssistantTurnWorkerService implements OnApplicationBootstrap,OnModuleDestroy {
@@ -25,6 +26,12 @@ export class AssistantTurnWorkerService implements OnApplicationBootstrap,OnModu
       const snapshot=await this.store.transaction(()=>{
         const turn=this.store.find('assistantTurns',{id,taskId:task.id,ownerUserId:task.ownerUserId});
         if(!turn||turn.status==='completed'||turn.inputHash!==task.payloadHash)throw new ConflictException('提问不可用');
+        if (isPortal(turn.prepared.modelId)) {
+          // Persist the attempt before any external I/O, even across lease loss and generic task restarts.
+          if (turn.portalAttempted || task.generation !== 1)
+            throw new ConnectionError('assistant_portal_uncertain', '工作台可能已执行，请先核对');
+          turn.portalAttempted = true;
+        }
         assistantAuthority(this.store,this.students,this.ai,turn);turn.status='running';turn.revision++;turn.updatedAt=new Date().toISOString();return structuredClone(turn);
       },{...fence,mode:'checkpoint',progress:{stage:'replying'}});
       const response=await this.ai.renderAssistant(snapshot.prepared,abort.signal,snapshot.ownerUserId);
@@ -39,6 +46,7 @@ export class AssistantTurnWorkerService implements OnApplicationBootstrap,OnModu
         if(!turn||turn.status!=='validating'||turn.inputHash!==snapshot.inputHash)throw new ConflictException();
         assistantAuthority(this.store,this.students,this.ai,turn);
         const published=this.ai.publishAssistant(turn.prepared,response,turn.requestKey);
+        if (response.portalLink) turn.portalLink = response.portalLink;
         Object.assign(turn,{userMessageId:published.userMessageId,assistantMessageId:published.assistantMessageId,status:'completed',revision:turn.revision+1,updatedAt:new Date().toISOString()});
       },{...fence,result:{turnId:id}});
     }catch(error){

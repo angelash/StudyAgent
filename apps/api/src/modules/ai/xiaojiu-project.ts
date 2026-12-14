@@ -8,7 +8,8 @@ import { studyDataRoot, workspaceRoot } from '../../infrastructure/workspace-pat
 
 export class ConnectionError extends ServiceUnavailableException {
   constructor(readonly taskCode: 'assistant_plugin_declined' | 'assistant_plugin_timeout' | 'assistant_plugin_offline'
-    | 'assistant_connection_failed' | 'assistant_api_rejected', message: string) { super(message); }
+    | 'assistant_connection_failed' | 'assistant_api_rejected' | 'assistant_portal_failed'
+    | 'assistant_portal_uncertain', message: string) { super(message); }
 }
 
 export function desktopPairCode(owner: string) {
@@ -33,13 +34,19 @@ function read(name: string, maxBytes = 512): Record<string, unknown> | null {
   return value as Record<string, unknown>;
 }
 
-export function desktopBinding(owner: string) {
+export function desktopAuthorization(owner: string) {
   try {
     if (!owner || !privateDirectory()) return null;
     const binding = read('account.json');
     return binding?.v === 1 && binding.pairCode === desktopPairCode(owner) && typeof binding.generation === 'string' &&
-      /^[a-f0-9-]{36}$/.test(binding.generation) ? binding.generation : null;
+      /^[a-f0-9-]{36}$/.test(binding.generation) ? {
+        generation: binding.generation, portal: binding.portal === 'project' || binding.portal === 'answer' ? binding.portal : null,
+      } : null;
   } catch { return null; }
+}
+
+export function desktopBinding(owner: string) {
+  return desktopAuthorization(owner)?.generation ?? null;
 }
 
 export function pluginReady() {

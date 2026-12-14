@@ -1,0 +1,131 @@
+import { BadRequestException } from '@nestjs/common';
+import { createHash, randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { z } from 'zod';
+import { ConnectionError, desktopAuthorization } from './xiaojiu-project';
+import { portalConversation, type PortalLink } from './portal-conversation';
+import { portalCredential, portalHttp, PortalHttpError } from './portal-http';
+import type { AssistantPreparation } from './assistant-turn-record';
+
+export const portalAnswer = 'personal-portal-answer', portalProject = 'personal-portal-project';
+export const isPortal = (id?: string | null) => id === portalAnswer || id === portalProject;
+const projectId = () => process.env.STUDY_XIAOJIU_PORTAL_PROJECT_ID?.trim() || 'studyagent';
+const uuid = z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+const job = z.object({ id: uuid, operation: z.literal('text.answer'), status: z.enum(['running', 'succeeded', 'failed']),
+  result: z.object({ text: z.string().trim().min(1).max(4000) }).optional() });
+type PortalState = {
+  portal: 'unpaired' | 'disabled' | 'offline' | 'unauthorized' | 'busy' | 'ready';
+  portalProject: 'disabled' | 'local-only' | 'unmapped' | 'offline' | 'ready';
+};
+
+export function portalVersion(owner: string, model: string) {
+  const grant = desktopAuthorization(owner);
+  if (!grant?.portal || (model === portalProject && grant.portal !== 'project')) return null;
+  const token = portalCredential();
+  if (!token) return null;
+  return createHash('sha256').update(JSON.stringify([grant.generation, model, projectId(), token])).digest('hex');
+}
+
+export function validatePortalText(text: string) {
+  if (!text.trim() || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text) ||
+      Buffer.byteLength(text) > 2400 || Buffer.byteLength(JSON.stringify(text)) > 3950)
+    throw new BadRequestException('小九工作台单条消息最多 2400 个 UTF-8 字节，不能包含控制字符或过多转义字符');
+}
+
+async function projectState(token: string, signal: AbortSignal, id: string): Promise<PortalState['portalProject']> {
+  if (!/^[a-z][a-z0-9-]{0,31}$/.test(id)) return 'unmapped';
+  const session = await portalHttp(token, '/session', signal);
+  if (!z.object({ authenticated: z.literal(true), localWorkspace: z.literal(true) }).safeParse(session).success) return 'local-only';
+  const list = z.object({ projects: z.array(z.object({ id: z.string(), name: z.string(), kind: z.string() })) })
+    .parse(await portalHttp(token, '/projects', signal));
+  const target = list.projects.filter(p => p.id === id);
+  if (target.length !== 1 || target[0].kind !== 'project' || !/^study[ -]?agent$/i.test(target[0].name.trim())) return 'unmapped';
+  const source = await portalHttp(token, '/projects/' + id + '/conversation-sources', signal);
+  return z.object({ desktop: z.object({ available: z.literal(true) }) }).safeParse(source).success ? 'ready' : 'unmapped';
+}
+
+// Called only after a local opt-in, or by the fixed-purpose CLI self check.
+export async function checkPortal(allowProject: boolean, local: boolean): Promise<PortalState> {
+  const token = portalCredential(), signal = AbortSignal.timeout(4500);
+  const state: PortalState = { portal: 'unauthorized', portalProject: 'disabled' };
+  if (!token) return state;
+  try {
+    const status = z.object({ online: z.boolean(), busy: z.boolean() }).parse(await portalHttp(token, '/assistant/status', signal));
+    state.portal = !status.online ? 'offline' : status.busy ? 'busy' : 'ready';
+    if (allowProject) {
+      state.portalProject = !local ? 'local-only' : !status.online ? 'offline'
+        : await projectState(token, signal, projectId()).catch(() => 'offline' as const);
+    }
+  } catch (error) {
+    state.portal = error instanceof PortalHttpError && [401, 403].includes(error.status) ? 'unauthorized' : 'offline';
+  }
+  return state;
+}
+
+export async function portalState(owner: string, local: boolean): Promise<PortalState> {
+  const grant = desktopAuthorization(owner);
+  if (!grant?.portal) return { portal: grant ? 'disabled' : 'unpaired', portalProject: 'disabled' };
+  return checkPortal(grant.portal === 'project', local);
+}
+
+type Dispatch = { id: string; prior?: PortalLink };
+async function dispatch(mode: string, token: string, turn: Dispatch, message: string, authorized: () => boolean, signal: AbortSignal) {
+  let sent = false;
+  const id = projectId();
+  async function call(path: string, body?: object) {
+    signal.throwIfAborted();
+    if (!authorized()) throw Error('binding_changed');
+    if (body) sent = true;
+    return portalHttp(token, path, signal, body, path === '/assistant/jobs' ? turn.id : undefined);
+  }
+  try {
+    if (!uuid.safeParse(turn.id).success || !authorized()) throw Error('unavailable');
+    if (mode === portalProject) {
+      if (await projectState(token, signal, id) !== 'ready') throw Error('unmapped');
+      const result = await portalConversation(call, id, turn.id, message, turn.prior, signal);
+      return { reply: result.reply, portalLink: result.link };
+    }
+    if (mode !== portalAnswer) throw Error('invalid_operation');
+    let receipt = job.parse(await call('/assistant/jobs', { operation: 'text.answer', text: message }));
+    const expected = receipt.id;
+    while (receipt.status === 'running') {
+      await delay(850, undefined, { signal });
+      receipt = job.parse(await call('/assistant/jobs/' + expected));
+      if (receipt.id !== expected) throw Error('receipt_changed');
+    }
+    if (receipt.status !== 'succeeded' || !receipt.result) throw Error('failed');
+    return { reply: receipt.result.text };
+  } catch {
+    throw sent ? new ConnectionError('assistant_portal_uncertain', '未能核对小九回复，操作可能已执行，请先检查工作台')
+      : new ConnectionError('assistant_portal_failed', '请检查小九工作台、设备及项目映射');
+  }
+}
+
+export async function portalReply(owner: string, prepared: AssistantPreparation, signal?: AbortSignal) {
+  const { portalRequest, message, modelId, connectionVersion } = prepared;
+  validatePortalText(message);
+  const token = portalCredential();
+  if (!portalRequest || !modelId || !connectionVersion || !token)
+    throw new ConnectionError('assistant_portal_failed', '缺少工作台授权或请求标识');
+  const timeout = AbortSignal.timeout(120_000);
+  return dispatch(modelId, token, portalRequest, message,
+    () => token === portalCredential() && connectionVersion === portalVersion(owner, modelId),
+    signal ? AbortSignal.any([signal, timeout]) : timeout);
+}
+
+/** CLI only. Never accepts arbitrary input or a caller-supplied destination. */
+export async function portalProbe(project: boolean) {
+  const status = await checkPortal(true, true);
+  const token = portalCredential();
+  if (!token || (project ? status.portalProject : status.portal) !== 'ready') return { ...status, verified: false };
+  const signal = AbortSignal.timeout(120_000);
+  const id = randomUUID(), tag = 'SA-' + id.slice(0, 8);
+  const ask = (id: string, text: string, prior?: PortalLink) =>
+    dispatch(project ? portalProject : portalAnswer, token, { id, prior }, text, () => token === portalCredential(), signal);
+  const first = await ask(id, 'StudyAgent 连接自检。不要调用工具或访问文件。计算 17 加 25，只回复 ' + tag + ' 和结果。');
+  const valid = first.reply.includes(tag) && /\b42\b/.test(first.reply.replaceAll(tag, ''));
+  if (!project || !valid || !first.portalLink) return { ...status, verified: valid && !project };
+  const second = await ask(randomUUID(), '不要调用工具或访问文件。请将上次结果加 1，只回复上次的标记和新结果。', first.portalLink);
+  return { ...status, verified: second.portalLink?.conversationId === first.portalLink.conversationId &&
+    second.reply.includes(tag) && /\b43\b/.test(second.reply.replaceAll(tag, '')) };
+}

@@ -12,6 +12,7 @@ import { assistantDigest, assistantTurnPort, type AssistantChatCommand, type Ass
 import { assistantLectureReference, assistantLectureSummary, freezeAssistantLecture, readAssistantLecture, type AssistantLectureSnapshot } from './assistant-lecture-context';
 import { assistantTeachingInstructions } from './assistant-teaching-instructions';
 import { isPersonal, personalReply, personalSelection, providerHistory } from './assistant-connections';
+import type { RenderedAssistantReply } from './assistant-turn-record';
 import { assistantCourseDescriptor as describeAssistantCourse, assistantCourseReference, assistantCourseSummary as summarizeAssistantCourse,
   assertCourseAssessmentAvailable, courseAssessmentBlock, courseAssistantContext, freezeAssistantCourse, previewAssistantCourse, readAssistantCourse,
   resolveCourseTeachingSource, type AssistantCourseSnapshot, type CourseTeachingSource } from './assistant-course-context';
@@ -600,7 +601,7 @@ export class AiService {
       history:providerHistory(rows, selected?.id ?? null)};
   }
 
-  async renderAssistant(prepared: AssistantPreparation, signal?: AbortSignal, owner = ''): Promise<AssistantReply> {
+  async renderAssistant(prepared: AssistantPreparation, signal?: AbortSignal, owner = ''): Promise<RenderedAssistantReply> {
     const session=prepared.session, message=prepared.message, command={modelId:prepared.modelId,signal};
     const context=JSON.parse(prepared.contextJson) as ReturnType<AiService['assistantContext']>;
     const { withheldAnswer, bound, ...safeContext } = context;

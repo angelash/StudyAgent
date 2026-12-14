@@ -10,6 +10,7 @@
     "ai:bind": "node scripts/operations/bind-ai-desktop.cjs",
     "ai:codex-login": "node scripts/operations/codex-web-login.cjs",
     "ai:check-xiaojiu": "node scripts/qa/check-xiaojiu-project.cjs",
+    "ai:check-portal": "node scripts/qa/check-xiaojiu-portal.cjs",
     "qa:assistant-connections": "node scripts/qa/verify-assistant-connections.cjs",
     "dev": "concurrently \"npm run dev:api\" \"npm run dev:web\"",
     "dev:restart:win": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/restart-dev.ps1",
