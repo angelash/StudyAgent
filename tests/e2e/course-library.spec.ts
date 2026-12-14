@@ -63,7 +63,7 @@ test('a new family switches from profiles to the child library and back to indep
   await expect(page).toHaveURL(/\/studio\/profiles(?:\?|$)/);
   const nickname = '四年级选课验收';
   await page.getByLabel('孩子昵称', { exact: true }).fill(nickname);
-  await page.getByLabel('当前年级', { exact: true }).selectOption('4');
+  await page.getByRole('combobox', { name: '当前年级', exact: true }).selectOption('4');
   const creating = page.waitForResponse(response => response.url().endsWith('/api/students') && response.request().method() === 'POST');
   await page.getByRole('button', { name: '保存档案', exact: true }).click();
   const reply = await creating; expect(reply.status()).toBe(201);

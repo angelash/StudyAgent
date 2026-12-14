@@ -143,6 +143,10 @@ test('a completed generic or parallel-course baseline cannot unlock the same tar
   await page.goto(href);
   await page.getByRole('tab', { name: '摸底', exact: true }).click();
   await expect(card(page, '本单元课前摸底').getByRole('button', { name: '准备本单元摸底', exact: true })).toBeEnabled();
+  const related = page.getByRole('region', { name: '相关学习记录', exact: true });
+  await expect(related.getByRole('link', { name: '查看报告 →', exact: true })).toHaveAttribute('href', new RegExp('session=' + legacy.id));
+  await expect(page.getByRole('region', { name: '本课摸底记录', exact: true }).locator('li')).toHaveCount(0);
+  await expect(page.locator('a[href*="session=' + other.id + '"]')).toHaveCount(0);
   await page.getByRole('tab', { name: '验证', exact: true }).click();
   await expect(card(page, '本单元独立核查').getByRole('button', { name: '准备本单元核查', exact: true })).toBeDisabled();
   await page.screenshot({ path: evidence + '/parallel-course-locked.png', fullPage: true });
