@@ -1,0 +1,15 @@
+.cl-room .rounding-lab {
+  margin: 16px auto 24px; max-width: 550px; padding: clamp(12px, 3vw, 20px);
+  background: #f4f8fc; border: 1px solid #cadce7; border-radius: 16px;
+  font: 16px/1.65 system-ui, sans-serif; color: #223849; letter-spacing: normal;
+}
+.rounding-lab h3 { margin: 0; font-size: 19px; line-height: 1.5; }
+.rounding-lab p { margin: 8px 0; font-size: 16px; }
+.rounding-lab svg { display: block; width: 100%; height: auto; }
+.rounding-choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.cl-room .rounding-choices button {
+  flex: 1 1 88px; min-height: 44px; font-size: 16px; border: 1px solid #6592ad;
+  border-radius: 10px; background: white; color: #19425e;
+}
+.cl-room .rounding-choices button[aria-pressed=true] { background: #164f70; color: white; }
+.rounding-choices button:focus-visible { outline: 3px solid #a6480b; outline-offset: 2px; }

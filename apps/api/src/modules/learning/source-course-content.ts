@@ -71,6 +71,8 @@ export function sourceCourseLesson(row: SourceCourseRecord, index: number, citat
   const words=english?{orient:'Your learning route',source:'Learn from the source',example:'Work through an example',contrast:'Check a common misconception',check:'Pause and check your understanding',
     prompt:'Explain the idea in your own words, then open the practice. Generated questions provide learning feedback; they are not a formal ability assessment.',notes:['Keep your first judgment','Hints and first answers are recorded separately'],transfer:'Transfer and recap',table:'Source table'}
     :{orient:'本节课导航',source:'从来源中学习',example:'跟着例子逐步分析',contrast:'核查一个常见误区',check:'停下来，检查理解',prompt:'请先用自己的话解释，再打开课堂练习。生成题用于学习反馈，不能代表独立能力评测。',notes:['先保留自己的判断','提示与首次答案分别记录'],transfer:'迁移与总结',table:'来源表格'};
+  const rounding = row.requests?.some(request => request.kind === 'study-template-rounding-v1');
+  if (rounding) words.prompt = '先说一说为什么要看千位，再打开练习。三道自编题只估计本课目标，不作为正式能力测量。';
   const steps=[step('orient',words.orient,raw.introduction,[words.source,raw.title]),step('concept',raw.title,raw.concept,raw.notes),
     step('example',words.example,[raw.example.scenario,...raw.example.steps,raw.example.conclusion].join('\n'),raw.example.board),
     step('contrast',words.contrast,raw.misconception.claim+'\n'+raw.misconception.correction,raw.misconception.board),
@@ -79,7 +81,8 @@ export function sourceCourseLesson(row: SourceCourseRecord, index: number, citat
   const table=raw.citations.flatMap(citation=>sources.get(citation.sourceKey)?.blocks??[]).find(block=>block.kind==='table');
   if(table?.kind==='table')steps[1].blocks.push({id:id+':source-table',kind:'table',text:words.table,table:{headers:structuredClone(table.headers),rows:structuredClone(table.rows)}});
   return {id,title:raw.title,objective:raw.objective,lectureId:'source:'+row.id,steps,
-    generatedNotice:'这份资料课程由 AI 生成，经你的确认用于学习，内容仍待教师核查；练习表现不进入正式能力测量。',
+    ...(rounding ? {roundingExperiment:true as const} : {}),
+    generatedNotice:rounding ? 'StudyAgent 自编课，练习提供课程内估计，尚待教师审阅。' : '这份资料课程由 AI 生成，经你的确认用于学习，内容仍待教师核查；练习表现不进入正式能力测量。',
     ...(index+1<(row.result?.lessons.length??0)?{nextLessonId:row.lessonIds?.[index+1]??`source:${row.id}:${index+2}`}:{ }),
     sourceReferences:raw.citations.map(citation=>{const source=sources.get(citation.sourceKey)!;if(!source)throw new Error('course_citation_source_missing');const range=row.compilation?.manifest.find(chunk=>chunk.key===citation.sourceKey),sourceKey=range?.sourceKey??source.key;return{sourceKey,title:source.title,page:source.page,quote:citation.quote,
       ...(range?{chunkKey:range.key,start:range.start,end:range.end}:{}),href:'/studio/source-courses?'+new URLSearchParams({course:row.id,source:sourceKey,...(range?{chunk:range.key}:{})})};}),

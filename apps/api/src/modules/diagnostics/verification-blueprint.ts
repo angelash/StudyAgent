@@ -17,7 +17,8 @@ export function verificationBlueprint(hypothesis: Pick<DiagnosticHypothesis, 'id
 }
 
 export function selectVerificationItems(specification: DiagnosticVerificationBlueprint, candidates: MeasurementItem[],
-  selectedAtomIds: Set<string>, seed: string, itemLimit: number, secondsLimit: number) {
+  selectedAtomIds: Set<string>, seed: string, itemLimit: number, secondsLimit: number, contentKeys?: ReadonlyMap<string, string>) {
+  const key = (item: MeasurementItem) => contentKeys?.get(item.questionId) ?? 'id:' + item.questionId;
   const verification = structuredClone(specification), selected: MeasurementItem[] = [];
   const questions = new Set<string>(), families = new Set<string>(); let seconds = 0;
   const matches = (group: DiagnosticVerificationBlueprint['groups'][number], item: MeasurementItem) =>
@@ -25,7 +26,10 @@ export function selectVerificationItems(specification: DiagnosticVerificationBlu
   // Identity is immutable during one selection; sorting and repeated rounds reuse the exact same keys.
   const familyKeys = new Map(candidates.map(item => [item, independentFamilyKey(item)]));
   const familyKey = (item: MeasurementItem) => familyKeys.get(item)!;
-  for (const group of verification.groups) group.availableFamilies = new Set(candidates.filter(item => matches(group, item)).map(familyKey)).size;
+  for (const group of verification.groups) {
+    const pool = candidates.filter(item => matches(group, item));
+    group.availableFamilies = Math.min(new Set(pool.map(familyKey)).size, new Set(pool.map(key)).size);
+  }
   // Fill scarce observation groups first and prefer a family unique to its group.
   // Reusing a family under another dimension cannot create a second independent contrast.
   const groups = [...verification.groups].sort((a, b) => a.availableFamilies - b.availableFamilies || a.id.localeCompare(b.id));
@@ -37,10 +41,10 @@ export function selectVerificationItems(specification: DiagnosticVerificationBlu
   const rounds = Math.max(0, ...groups.map(group => group.minIndependentFamilies));
   for (let round = 0; round < rounds; round++) for (const group of groups) {
     if (!selectedAtomIds.has(group.atomId) || group.selectedFamilies.length >= group.minIndependentFamilies || selected.length >= itemLimit) continue;
-    const options = candidates.filter(item => matches(group, item) && !questions.has(item.questionId) && !families.has(familyKey(item)) && seconds + item.expectedSeconds <= secondsLimit);
+    const options = candidates.filter(item => matches(group, item) && !questions.has(key(item)) && !families.has(familyKey(item)) && seconds + item.expectedSeconds <= secondsLimit);
     options.sort((a, b) => familyGroups.get(familyKey(a))!.size - familyGroups.get(familyKey(b))!.size || a.difficulty - b.difficulty || ranks.get(a.id)!.localeCompare(ranks.get(b.id)!));
     const item = options[0]; if (!item) continue;
-    selected.push(structuredClone(item)); questions.add(item.questionId); families.add(familyKey(item)); seconds += item.expectedSeconds;
+    selected.push(structuredClone(item)); questions.add(key(item)); families.add(familyKey(item)); seconds += item.expectedSeconds;
     group.selectedFamilies.push(canonicalFamily(item)); group.itemIds.push(item.id);
   }
   for (const group of verification.groups) if (group.selectedFamilies.length < group.minIndependentFamilies) {

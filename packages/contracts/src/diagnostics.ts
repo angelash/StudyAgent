@@ -117,8 +117,18 @@ const reportReferenceSchema = z.object({
 export type DiagnosticReportOrigin = z.infer<typeof reportReferenceSchema> & {
   itemId?: string; targetDefinitionFingerprint: string;
 };
+export type ReportAttemptCounts = {
+  total: number; independent: number; helped: number; skipped: number; unsure: number; exposed: number;
+  paired: number; correct: number;
+};
+export type ReportAttemptComparison = {
+  targetName: string; sourceVersion: number; currentVersion: number;
+  source: ReportAttemptCounts; current: ReportAttemptCounts;
+  reason: 'matched' | 'target' | 'definition' | 'scope' | 'version' | 'independence' | 'difficulty';
+};
 export type DiagnosticReportLinks = {
   sessionId: string; studentId: string; subject: KnowledgeAtom['subject'];
+  comparison?: ReportAttemptComparison;
   followUps: Array<{ sessionId: string; origin: DiagnosticReportOrigin; targetName: string;
     status: DiagnosticSession['status']; startedAt: string; reportVersion?: number }>;
 };

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { sourceCourseCheckContentSchema,sourceCourseCheckSelectionSchema,type SourceCourseCheckContent,type CourseSourceSnapshot } from '@study-agent/contracts';
 import { courseCitationSources,type SourceCourseRecord } from './source-course-content';
+import type { SourceCourseCheckRecord } from './source-course-check-record';
 
 export const SOURCE_CHECK_VERSION='source-course-check-v1';
 export const SOURCE_CHECK_CONTEXT_LIMIT=18000;
@@ -13,6 +14,23 @@ export const sourceCheckDigest=(value:unknown)=>createHash('sha256').update(JSON
 // Exact normalized repeats only. This does not establish semantic independence.
 const normalized=(value:string)=>value.normalize('NFKC').toLocaleLowerCase('en-US').replace(/[\p{P}\p{Z}\s]/gu,'');
 function fail(reason:string):never{throw Error('source_check_'+reason);}
+
+/** Compare text, never question IDs, answer positions or the digest of an entire test.
+ * Keep these changing peer definitions outside the frozen course input and model context. */
+export function repeatsSourceCheck(content:SourceCourseCheckContent, id:string, peers:SourceCourseCheckRecord[]){
+  const prompts=new Set(content.questions.map(q=>normalized(q.prompt)));
+  const repeats=(other:SourceCourseCheckContent)=>other.questions.some(q=>prompts.has(normalized(q.prompt)));
+  return peers.some(peer=>peer.id!==id && (
+    peer.content && repeats(peer.content) ||
+    peer.contentHistory?.some(version=>peer.authoringExposures?.some(e=>e.contentFingerprint===version.contentFingerprint)&&repeats(version.content))
+  ));
+}
+
+export function sourceCheckTargetCounts(targets:SourceCheckTarget[],content:SourceCourseCheckContent|null) {
+  return targets.map(({lessonId,title,objective})=>({
+    lessonId,title,objective,...(content?{questionCount:content.questions.filter(q=>q.targetLessonIds.includes(lessonId)).length}:{})
+  }));
+}
 
 /** Pure preparation; callers must authenticate and authorize the current manager. */
 export function prepareSourceCourseCheck(row:SourceCourseRecord,selection:unknown):PreparedSourceCheck{

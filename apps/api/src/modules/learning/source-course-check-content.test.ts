@@ -1,7 +1,9 @@
 import { describe,it,expect } from 'vitest';
 import type { SourceCourseCheckContent } from '@study-agent/contracts';
 import type { SourceCourseRecord } from './source-course-content';
-import { prepareSourceCourseCheck,validateSourceCourseCheck,sourceCheckDigest,SOURCE_CHECK_CONTEXT_LIMIT } from './source-course-check-content';
+import { prepareSourceCourseCheck,validateSourceCourseCheck,sourceCheckDigest,SOURCE_CHECK_CONTEXT_LIMIT,
+  repeatsSourceCheck,sourceCheckTargetCounts } from './source-course-check-content';
+import type { SourceCourseCheckRecord } from './source-course-check-record';
 
 const quote='匿名阅览室周末排队，工作日有空位。';
 function course():SourceCourseRecord{
@@ -14,6 +16,25 @@ function course():SourceCourseRecord{
 const selection={modelId:'deepseek-v4-flash',lessonIds:['observe','compare']};
 function content():SourceCourseCheckContent{return{title:'来源与条件独立核查',instructions:'先保留自己的判断。',questions:Array.from({length:4},(_,index)=>({prompt:'匿名新情境 '+index+' 应如何核查条件？',targetLessonIds:[index%2?'compare':'observe'],options:['核查其他解释','直接确认唯一原因','忽略观察范围','以个人偏好推断'],selectionMode:'single',correctIndices:[0],optionExplanations:['保留比较边界','没有排除其他原因','会忽略来源条件','不是证据'],explanation:'需要比较替代解释并保留观察局限。',hints:['先看已有观察','再找还缺的比较条件'],citations:[{sourceKey:'page-one',quote}]}))};}
 describe('source-course independent check frozen inputs and provider output',()=>{
+  it('counts each distinct prompt once per associated goal without disclosing the answers',()=>{
+    const prepared=prepareSourceCourseCheck(course(),selection),output=content();
+    output.questions[0].targetLessonIds.push('compare');
+    const targets=sourceCheckTargetCounts(prepared.targets,validateSourceCourseCheck(prepared,output));
+    expect(targets.map(target=>target.questionCount)).toEqual([2,3]);
+    expect(JSON.stringify(targets)).not.toMatch(/prompt|correctIndices|options|explanation/);
+  });
+  it('checks normalized prompt content across test IDs, including exposed old edits, while allowing the same version',()=>{
+    const original=content(),next=content();
+    next.questions.forEach((q,i)=>q.prompt='换到另一个情境判断 '+i);
+    const peer={id:'baseline',content:original} as SourceCourseCheckRecord;
+    expect(repeatsSourceCheck(next,'new',[peer])).toBe(false);
+    next.questions[2].prompt='匿名新情境 ０ 应如何核查条件！！';
+    expect(repeatsSourceCheck(next,'new',[peer])).toBe(true);
+    expect(repeatsSourceCheck(next,peer.id,[peer])).toBe(false);
+    const exposed={id:'old',content:null,contentHistory:[{content:original,contentFingerprint:'prior'}],
+      authoringExposures:[{contentFingerprint:'prior'}]} as SourceCourseCheckRecord;
+    expect(repeatsSourceCheck(next,'new',[exposed])).toBe(true);
+  });
   it('freezes only selected public goals and original sources, binding the original model without sending private drafts or answer keys',()=>{
     const row=course(),before=structuredClone(row),prepared=prepareSourceCourseCheck(row,selection);
     expect(row).toEqual(before);expect(prepared.targets.map(target=>target.lessonId)).toEqual(selection.lessonIds);expect(prepared.modelId).toBe('deepseek-v4-flash');expect(prepared.contextCharacters).toBe(prepared.context.length);expect(prepared.contextCharacters).toBeLessThanOrEqual(SOURCE_CHECK_CONTEXT_LIMIT);

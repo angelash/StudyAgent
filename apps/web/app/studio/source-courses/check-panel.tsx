@@ -2,6 +2,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import type { SourceCourseView,SourceCourseCheckView,SourceCourseCheckAuthoring,SourceCourseCheckContent } from '@study-agent/contracts';
+import { OBJECTIVE_ESTIMATE_MIN_ANSWERS, sourceCheckBudget } from '@study-agent/contracts';
 import { ApiRequestError,apiRequest } from '../../../lib/api';
 import { XiaojiuModelPicker,useXiaojiuModels } from '../../../components/xiaojiu-model-picker';
 import { WorkspaceDialog } from '../workspace-dialog';
@@ -12,7 +13,19 @@ import { SourceCheckEditor } from './check-editor';
 import { CheckManuscript } from './check-manuscript';
 import { checkDocumentSlot,checkLocalPrefix,readCheckCopies,type CheckCommand,type CheckDraft } from './check-recovery';
 
-type Preview={valid:boolean;available:boolean;courseRevision:number;courseFingerprint:string;modelId:string;modelName:string;contextCharacters:number|null;maxContextCharacters:number;targets:Array<{lessonId:string;title:string;objective:string}>;errorCode:string|null};
+type Preview={suggestedLessonIds:string[];
+  valid:boolean;available:boolean;courseRevision:number;courseFingerprint:string;modelId:string;modelName:string;contextCharacters:number|null;maxContextCharacters:number;targets:Array<{lessonId:string;title:string;objective:string}>;errorCode:string|null};
+function Coverage({targets}:{targets:SourceCourseCheckView['targets']}) {
+  if(!targets.some(target=>target.questionCount!==undefined))return null;
+  const limited=targets.filter(target=>Number(target.questionCount)<OBJECTIVE_ESTIMATE_MIN_ANSWERS);
+  return <div className="sc-check-coverage">
+    <ul>{targets.map(target=><li key={target.lessonId}>{target.title} · {target.questionCount} 道题
+      {Number(target.questionCount)<OBJECTIVE_ESTIMATE_MIN_ANSWERS&&<strong> · 仅供观察</strong>}
+    </li>)}</ul>
+    {limited.length>0&&<p>有 {limited.length} 个目标不足 {OBJECTIVE_ESTIMATE_MIN_ANSWERS} 道题，无法据此判断是否达成。
+      建议单独选择「{limited[0].title}」重新准备，或补足不同情境题后再确认。</p>}
+  </div>;
+}
 const labels:Record<SourceCourseCheckView['status'],string>={queued:'等待出题',generating:'正在准备',ready:'待确认用于练习',failed:'准备未完成',cancelling:'正在取消',cancelled:'已取消',published:'当前已发布',superseded:'已保留为旧版',withdrawn:'已撤回'};
 // The pre-course short test reuses this workflow with its own wording, local copies and return tab.
 const panelCopy={
@@ -71,13 +84,24 @@ export function SourceCourseCheckPanel({course,ownerId,query,onRefresh,purpose='
   function invalidate(){previewRequest.current?.abort();setPreview(null);setPreviewing(false);}
   function href(checkId:string,lessonId:string,sessionId?:string){return withMaterialsReturn('/studio/classroom?'+copyCourseFilters(query,new URLSearchParams({sourceCourseId:course.id,sourceCheckId:checkId,lesson:lessonId,tab:'practice',returnPanel:copy.returnPanel,...(sessionId?{session:sessionId}:{}),...(course.studentId?{returnStudent:course.studentId,returnSubject:course.subject??'math'}:{})})),materialsReturn(new URLSearchParams(query).get('materialsReturn')));}
   const blocked=busy||commands.length>0;
+  const budget=sourceCheckBudget(selection.length);
   return <section ref={panelElement} className="sc-check-panel" aria-label={copy.label} id={copy.anchor}>
     <header><div><small>{copy.eyebrow}</small><h2>{copy.heading}</h2><p>{copy.lead}</p></div>{course.permissions.manage&&course.status==='active'&&<button type="button" disabled={blocked||active} onClick={()=>{invalidate();setPrepareOpen(true);}}>{copy.prepare}</button>}</header>
     {storageWarning&&<p role="status">{storageWarning}</p>}{error&&<p className="sc-error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
     {commands.map(copy=><article className="sc-check-recovery" key={copy.key}><b>{commandLabels[copy.value.kind]} · {copy.value.status==='pending'?'结果尚未确认':'服务端拒绝了原参数'}</b><p>原请求与版本已保留。核对会重用原参数，不自动换成最新版本。</p><button disabled={busy} onClick={()=>void execute(copy.value,copy.key)}>按原参数核对操作</button>{copy.value.status==='rejected'&&<button disabled={busy} onClick={()=>{remove(copy.key);void load().catch(error=>setError(error.message));}}>保留稿件，释放已拒绝操作</button>}</article>)}
-    {current?<article className="sc-check-current"><small>{copy.current} · {current.questionCount} QUESTIONS</small><h3>{current.title}</h3><ul>{current.targets.map(target=><li key={target.lessonId}>{target.title}</li>)}</ul><CourseLessonStatus value={current.activity} checkLabel={copy.status}/><Link className="sc-primary" href={href(current.checkId,current.lessonId,current.activity.practice.sessionId??undefined)}>{current.activity.practice.state==='answered'?copy.review:current.activity.practice.sessionId?copy.resume:copy.start}</Link><p>只说明本题组表现，不直接改变知识掌握结论。</p></article>:<p className="sc-check-empty">{journey&&journey!=='not_configured'&&journey.archived.length?'当前没有可新建课堂的核查题组，已有记录保留在下方。':copy.empty}</p>}
+    {current?<article className="sc-check-current"><small>{copy.current} · {current.questionCount} QUESTIONS</small><h3>{current.title}</h3>
+      <ul>{current.targets.map(target=>{
+        const count=current.objectives.find(item=>item.lessonId===target.lessonId)?.total;
+        return <li key={target.lessonId}>{target.title}{count!==undefined&&count<OBJECTIVE_ESTIMATE_MIN_ANSWERS&&
+          <strong> · 仅 {count} 道题，仅供观察</strong>}</li>;
+      })}</ul>
+      <CourseLessonStatus value={current.activity} checkLabel={copy.status}/><Link className="sc-primary" href={href(current.checkId,current.lessonId,current.activity.practice.sessionId??undefined)}>{current.activity.practice.state==='answered'?copy.review:current.activity.practice.sessionId?copy.resume:copy.start}</Link><p>只说明本题组表现，不直接改变知识掌握结论。</p></article>:<p className="sc-check-empty">{journey&&journey!=='not_configured'&&journey.archived.length?'当前没有可新建课堂的核查题组，已有记录保留在下方。':copy.empty}</p>}
     {journey&&journey!=='not_configured'&&journey.archived.length>0&&<details><summary>保留的旧版核查（{journey.archived.length}）</summary>{journey.archived.map(session=><article key={session.sessionId}><h3>{session.title}</h3><p>{session.summary.answered}/{session.summary.total}题已作答 · 独立正确{session.summary.independentCorrect}题 · 需回看{session.summary.reviewQuestionIds.length}题</p><Link href={href(session.checkId,session.lessonId,session.sessionId)}>继续或复盘这份记录 →</Link></article>)}</details>}
-    {course.permissions.manage&&<><p className="sc-check-author-notice">确认用于练习可保留未看答案的自测路径。“审阅答案并编辑”会记录当前版本的答案曝光。</p>{loading?<p role="status">正在读取题组候选…</p>:rows.length>0&&<details open={active||undefined}><summary>管理题组候选与版本（{rows.length}）</summary>{rows.map(view=><article className="sc-check-candidate" key={view.id}><header><div><small>{labels[view.status]} · {view.stage==='writing'?'出题':view.stage==='reviewing'?'复核':'已保存'}</small><h3>{view.title??copy.candidate}</h3><p>{view.modelName} · {view.targets.length}个目标{view.questionCount?' · '+view.questionCount+'题':''}</p></div><span>v{view.contentVersion??'—'}</span></header>{!view.courseCurrent&&<p>原课程版本已变化；保留这份历史，不发布到当前课程。</p>}{view.review&&<p>AI复核：{view.review.decision==='uncertain'?'仍有待核查问题':view.review.decision==='revised'?'提供过修订':'未报告问题'} · {view.review.issueCount}项 · {view.review.current?'针对当前稿':'针对旧稿'}</p>}{view.task?.errorCode&&<p>准备未完成：{view.task.errorCode}</p>}<footer>
+    {course.permissions.manage&&<><p className="sc-check-author-notice">确认用于练习可保留未看答案的自测路径。“审阅答案并编辑”会记录当前版本的答案曝光。</p>{loading?<p role="status">正在读取题组候选…</p>:rows.length>0&&<details open={active||undefined}><summary>管理题组候选与版本（{rows.length}）</summary>{rows.map(view=><article className="sc-check-candidate" key={view.id}><header><div><small>{labels[view.status]} · {view.stage==='writing'?'出题':view.stage==='reviewing'?'复核':'已保存'}</small><h3>{view.title??copy.candidate}</h3><p>{view.modelName} · {view.targets.length}个目标{view.questionCount?' · '+view.questionCount+'题':''}</p></div><span>v{view.contentVersion??'—'}</span></header>{!view.courseCurrent&&<p>原课程版本已变化；保留这份历史，不发布到当前课程。</p>}{view.review&&<p>AI复核：{view.review.decision==='uncertain'?'仍有待核查问题':view.review.decision==='revised'?'提供过修订':'未报告问题'} · {view.review.issueCount}项 · {view.review.current?'针对当前稿':'针对旧稿'}</p>}
+      {view.status==='ready'&&<Coverage targets={view.targets}/>}
+      {view.task?.errorCode&&<p>准备未完成。{view.task.errorCode==='source_check_question_repeated'?
+        '题干与随堂题或其他题组重复，请重新准备不同情境的题目。':view.task.errorCode}</p>}
+      <footer>
       {['queued','generating'].includes(view.status)&&<button disabled={blocked} onClick={()=>write('cancel',view,{expectedRevision:view.revision,generation:view.task!.generation,taskVersion:view.task!.version})}>取消这次准备</button>}
       {['failed','cancelled'].includes(view.status)&&view.courseCurrent&&<button disabled={blocked} onClick={()=>write('retry',view,{expectedRevision:view.revision,generation:view.task!.generation,taskVersion:view.task!.version})}>使用原模型重试</button>}
       {view.status==='ready'&&view.courseCurrent&&<button className="sc-primary" disabled={blocked} onClick={()=>{setAction({kind:'confirm',view});setAck(false);setWarnings(false);}}>确认用于练习</button>}
@@ -86,8 +110,52 @@ export function SourceCourseCheckPanel({course,ownerId,query,onRefresh,purpose='
     </footer></article>)}</details>}
     {drafts.length>0&&<details><summary>本机未保存题组稿（{drafts.length}）</summary><p>来自本账号的不同标签。恢复前会比较原版本，不自动覆盖服务端。</p>{drafts.map(copy=><article key={copy.key}><h3>{copy.value.content.title||'未命名本机稿'}</h3><small>{new Date(copy.value.at).toLocaleString('zh-CN')}</small><button disabled={blocked} onClick={()=>{const view=rows.find(row=>row.id===copy.value.checkId);if(!view){setError('请先读取当前题组候选，再恢复本机稿。');return;}setRecovery(copy.value);setAcceptNewBase(false);read(view);}}>打开并比较本机稿</button></article>)}</details>}
     </>}
-    {prepareOpen&&<WorkspaceDialog onClose={()=>{previewRequest.current?.abort();setPrepareOpen(false);}} busy={busy}><section className="sc-check-dialog" role="dialog" aria-modal="true" aria-labelledby="sc-check-prepare-title"><header><small>CHECK PREPARATION</small><h2 id="sc-check-prepare-title">{copy.dialog}</h2><button disabled={busy} onClick={()=>{invalidate();setPrepareOpen(false);}}>关闭核查准备</button></header><p>选择1～6个课时目标，生成4～8道新情境题。全部原文超过预算时请缩小选择。</p><fieldset disabled={busy||previewing}><legend>核查目标</legend>{course.lessons.map(lesson=><label key={lesson.id}><input type="checkbox" checked={selection.includes(lesson.id)} disabled={!selection.includes(lesson.id)&&selection.length>=6} onChange={()=>{invalidate();setSelection(current=>current.includes(lesson.id)?current.filter(id=>id!==lesson.id):[...current,lesson.id]);}}/><span>{lesson.title}<small>{lesson.objective}</small></span></label>)}<XiaojiuModelPicker error={models.error} onRetry={models.reload} catalog={models.catalog} value={models.modelId} onChange={id=>{invalidate();models.setModelId(id);}}/></fieldset>{preview&&<section className="sc-check-preflight" role="status"><h3>{preview.valid?'完整输入已核对':'目前无法准备'}</h3><p>{preview.modelName} · {preview.targets.length}个目标 · {preview.contextCharacters??'—'}/{preview.maxContextCharacters}字</p><p>本次未覆盖{course.lessons.length-preview.targets.length}个课时。{preview.errorCode==='source_check_context_over_budget'?selection.length===1?'这一课的完整来源超过预算，请先将资料编排为更小课时。':'原文超过完整输入预算，请减少选择。':preview.errorCode??''}{!preview.available?'模型服务当前不可用。':''}</p></section>}{error&&<p role="alert">{error}</p>}<footer><button disabled={busy||previewing||selection.length<1} onClick={()=>void preflight()}>{previewing?'正在核对完整输入…':'预览核查范围'}</button><button className="sc-primary" disabled={blocked||!preview?.valid||!preview.available||preview.courseRevision!==course.revision||preview.courseFingerprint!==course.fingerprint} onClick={()=>write('prepare',null,{expectedRevision:preview!.courseRevision,courseFingerprint:preview!.courseFingerprint,lessonIds:selection,modelId:preview!.modelId,...(purpose==='baseline'?{purpose}:{})})}>准备这份题组</button></footer></section></WorkspaceDialog>}
-    {action&&<WorkspaceDialog onClose={()=>setAction(null)} busy={busy}><section className="sc-check-dialog" role="dialog" aria-modal="true" aria-labelledby="sc-check-confirm-title"><header><h2 id="sc-check-confirm-title">{action.kind==='confirm'?'将题组用于练习':'撤回当前题组'}</h2><button disabled={busy} onClick={()=>setAction(null)}>关闭发布确认</button></header><h3>{action.view.title}</h3><p>{action.kind==='confirm'?'这份AI题组仍待内容审核。确认本身不会展开答案，发布后可开始独立作答；原题组及已有首答继续保留。':'撤回后不能新建这份题组的课堂，已有作答和冻结原文继续保留。'}</p><label><input type="checkbox" checked={ack} onChange={event=>setAck(event.target.checked)}/>{action.kind==='confirm'?'同意将这份待审核题组用于练习':'我已了解撤回的影响'}</label>{action.kind==='confirm'&&(!action.view.review?.current||action.view.review.decision==='uncertain')&&<label><input type="checkbox" checked={warnings} onChange={event=>setWarnings(event.target.checked)}/>我已了解AI仍有待核查问题或原审稿已过期，不把本次练习当作正式测量</label>}{error&&<p role="alert">{error}</p>}<footer><button className="sc-primary" disabled={blocked||!ack||action.kind==='confirm'&&(!action.view.review?.current||action.view.review.decision==='uncertain')&&!warnings} onClick={()=>write(action.kind,action.view,{expectedRevision:action.view.revision,contentFingerprint:action.view.contentFingerprint,publicationRevision:action.view.publication?.revision??0,...(action.kind==='confirm'?{acknowledgeGeneratedContent:true,acknowledgeReviewWarnings:warnings}:{})})}>{action.kind==='confirm'?'确认用于练习':'确认撤回题组'}</button></footer></section></WorkspaceDialog>}
+    {prepareOpen&&<WorkspaceDialog onClose={()=>{previewRequest.current?.abort();setPrepareOpen(false);}} busy={busy}>
+      <section className="sc-check-dialog" role="dialog" aria-modal="true" aria-labelledby="sc-check-prepare-title">
+        <header><small>CHECK PREPARATION</small><h2 id="sc-check-prepare-title">{copy.dialog}</h2>
+          <button disabled={busy} onClick={()=>{invalidate();setPrepareOpen(false);}}>关闭核查准备</button>
+        </header>
+        <p>建议先选 1～2 个课时目标，最多可准备 {budget.maxTargets} 个。题组共 4～{budget.maxQuestions} 题，每题最多对应 {budget.targetsPerQuestion} 个目标。</p>
+        <fieldset disabled={busy||previewing}>
+          <legend>核查目标</legend>
+          {course.lessons.map(lesson=><label key={lesson.id}>
+            <input type="checkbox" checked={selection.includes(lesson.id)} disabled={!selection.includes(lesson.id)&&selection.length>=6}
+              onChange={()=>{invalidate();setSelection(current=>current.includes(lesson.id)?current.filter(id=>id!==lesson.id):[...current,lesson.id]);}}/>
+            <span>{lesson.title}<small>{lesson.objective}</small></span>
+          </label>)}
+          <XiaojiuModelPicker error={models.error} onRetry={models.reload} catalog={models.catalog} value={models.modelId}
+            onChange={id=>{invalidate();models.setModelId(id);}}/>
+        </fieldset>
+        {!budget.feasible&&<p role="alert">
+          已选 {selection.length} 个目标，各需 {budget.minimumPerTarget} 道题，共需 {budget.required} 次目标覆盖，题组最多只提供 {budget.available} 次。请分两组，每组先选 3 个目标。
+        </p>}
+        {preview&&<section className="sc-check-preflight" role="status">
+          <h3>{preview.valid?'完整输入已核对':'目前无法准备'}</h3>
+          <p>{preview.modelName} · {selection.length}个目标 · {preview.contextCharacters??'—'}/{preview.maxContextCharacters}字</p>
+          <p>本次未覆盖{course.lessons.length-selection.length}个课时。</p>
+          {preview.valid&&<p>本次至少需要 {budget.minimumQuestions} 道题。每个目标需有 {budget.minimumPerTarget} 道不同的题供独立作答，题量不足时仅供观察。</p>}
+          {preview.errorCode==='source_check_context_over_budget'&&<p>{preview.suggestedLessonIds?.length?
+            '原文超过完整输入预算，请减少选择。':'请改选来源较短的课时，或先将资料编排为更小课时。'}</p>}
+          {preview.errorCode&&!['source_check_context_over_budget','source_check_target_budget'].includes(preview.errorCode)&&
+            <p>课程目标或引用原文无法核对，请刷新课程后重新选择。</p>}
+          {!!preview.suggestedLessonIds?.length&&<button disabled={busy||previewing} onClick={()=>{
+            invalidate();setSelection(preview.suggestedLessonIds);
+          }}>只保留前 {preview.suggestedLessonIds.length} 个已选目标</button>}
+          {!preview.available&&<p>模型服务当前不可用。</p>}
+        </section>}
+        {error&&<p role="alert">{error}</p>}
+        <footer>
+          <button disabled={busy||previewing||selection.length<1} onClick={()=>void preflight()}>{previewing?'正在核对完整输入…':'预览核查范围'}</button>
+          <button className="sc-primary" disabled={blocked||!budget.feasible||!preview?.valid||!preview.available||
+            preview.courseRevision!==course.revision||preview.courseFingerprint!==course.fingerprint}
+            onClick={()=>write('prepare',null,{expectedRevision:preview!.courseRevision,courseFingerprint:preview!.courseFingerprint,
+              lessonIds:selection,modelId:preview!.modelId,...(purpose==='baseline'?{purpose}:{})})}>准备这份题组</button>
+        </footer>
+      </section>
+    </WorkspaceDialog>}
+    {action&&<WorkspaceDialog onClose={()=>setAction(null)} busy={busy}><section className="sc-check-dialog" role="dialog" aria-modal="true" aria-labelledby="sc-check-confirm-title"><header><h2 id="sc-check-confirm-title">{action.kind==='confirm'?'将题组用于练习':'撤回当前题组'}</h2><button disabled={busy} onClick={()=>setAction(null)}>关闭发布确认</button></header><h3>{action.view.title}</h3>
+      {action.kind==='confirm'&&<Coverage targets={action.view.targets}/>}
+      <p>{action.kind==='confirm'?'这份AI题组仍待内容审核。确认本身不会展开答案，发布后可开始独立作答；原题组及已有首答继续保留。':'撤回后不能新建这份题组的课堂，已有作答和冻结原文继续保留。'}</p><label><input type="checkbox" checked={ack} onChange={event=>setAck(event.target.checked)}/>{action.kind==='confirm'?'同意将这份待审核题组用于练习':'我已了解撤回的影响'}</label>{action.kind==='confirm'&&(!action.view.review?.current||action.view.review.decision==='uncertain')&&<label><input type="checkbox" checked={warnings} onChange={event=>setWarnings(event.target.checked)}/>我已了解AI仍有待核查问题或原审稿已过期，不把本次练习当作正式测量</label>}{error&&<p role="alert">{error}</p>}<footer><button className="sc-primary" disabled={blocked||!ack||action.kind==='confirm'&&(!action.view.review?.current||action.view.review.decision==='uncertain')&&!warnings} onClick={()=>write(action.kind,action.view,{expectedRevision:action.view.revision,contentFingerprint:action.view.contentFingerprint,publicationRevision:action.view.publication?.revision??0,...(action.kind==='confirm'?{acknowledgeGeneratedContent:true,acknowledgeReviewWarnings:warnings}:{})})}>{action.kind==='confirm'?'确认用于练习':'确认撤回题组'}</button></footer></section></WorkspaceDialog>}
     {author&&content&&<WorkspaceDialog onClose={closeEditor} busy={busy} returnFocus={authorTrigger.current}><section className="sc-check-dialog sc-check-editor-dialog" role="dialog" aria-modal="true" aria-label="核查题组完整审阅">
       {error&&<p className="sc-error" role="alert">{error}</p>}{commands.length>0&&<div className="sc-check-recovery"><p>有原操作等待核对，当前编辑稿继续保留。</p>{commands.map(copy=><div key={copy.key}><button disabled={busy} onClick={()=>void execute(copy.value,copy.key)}>按原参数核对操作</button>{copy.value.status==='rejected'&&<button disabled={busy} onClick={()=>remove(copy.key)}>保留稿件，释放已拒绝操作</button>}</div>)}</div>}
       {error&&!commands.length&&dirty&&<button disabled={busy} onClick={compareLatest}>读取当前版本并比较本机稿</button>}

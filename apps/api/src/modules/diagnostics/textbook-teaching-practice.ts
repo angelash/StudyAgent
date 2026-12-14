@@ -4,7 +4,7 @@ import type { InMemoryStoreService } from '../../infrastructure/in-memory-store.
 import { assertAdoptedTeachingLesson, currentTeachingAdoptionMaterials, teachingAdoptionStore, type TextbookTeachingAdoptionRecord } from './textbook-teaching-adoption';
 import { teachingHash } from './textbook-teaching-package';
 import { atomDefinitionFingerprint, questionPacketContentFingerprint } from './measurement-definition';
-import { originalPaperExposure } from './paper-exposure';
+import { questionExposure } from './question-exposure';
 import { retainedCourseLesson } from '../learning/studio-course-history-lookup';
 
 const same = (a: unknown, b: unknown) => teachingHash(a) === teachingHash(b);
@@ -94,10 +94,10 @@ export function assertTeachingPracticeWrites(before: Record<string, any[]>, stat
       if (!scope) throw Error();
       if (next.intent === 'retest' && (!next.reviewTaskId || !next.planId)) throw Error();
       const resolved = currentTeachingPractice(store, next.teachingOrigin!, next.studentId, next.subject, scope, next.intent === 'retest'),
-        allowed = new Set(resolved.materials.map(material => material.measurementId)), seen = new Set([
-          ...(state.diagnosticSessions ?? []).filter(session => session.id !== next.id && session.studentId === next.studentId).flatMap(session => session.questionSnapshots.map((question: any) => question.id)),
-          ...(state.practiceSessions ?? []).filter(session => session.studentId === next.studentId).flatMap(session => session.questionIds), ...originalPaperExposure(store, next.studentId),
-        ]);
+        allowed = new Set(resolved.materials.map(material => material.measurementId));
+      const ids: string[] = next.itemSnapshots.map((item: { questionId: string }) => item.questionId);
+      const { seen, keys } = questionExposure(store, next.studentId, next.subject, ids, next.id);
+      if (new Set(ids.map(id => keys.get(id) ?? id)).size !== ids.length) throw Error();
       if (next.itemSnapshots.some((item: any) => !allowed.has(item.id) || seen.has(item.questionId)) || next.exposedQuestionIds?.length) throw Error();
     } catch (cause) { throw Error('textbook_teaching_practice_native_integrity_failed', { cause }); }
   }

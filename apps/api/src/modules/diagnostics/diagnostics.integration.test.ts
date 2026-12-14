@@ -32,8 +32,9 @@ describe('scope → atomic assessment → diagnosis → guidance → verificatio
       if (id === 'unmapped') continue;
       for (let index = 0; index < 32; index++) {
         const qid = `${id}-q${index}`, mid = `${id}-item${index}`;
-        store.questions.push({ id: qid, subject: 'math', type: 'objective', stem: `第${index + 1}个变式：3+3=?`, answer: '6',
-          analysis: '两组3合并。', difficultyLevel: 1, knowledgePointIds: [], status: 'published' });
+        const expression = id === 'base' ? '2+4' : id === 'target' ? '3+3' : '1+5';
+        store.questions.push({ id: qid, subject: 'math', type: 'objective', stem: `第${index + 1}个变式：${expression}=?`, answer: '6',
+          analysis: `${expression}=6。`, difficultyLevel: 1, knowledgePointIds: [], status: 'published' });
         store.questionAnswerSchemas.push({ questionId: qid, mode: 'numeric_blank', responseShape: { value: 'number' }, validationRules: {}, gradingConfig: {} });
         store.questionSources.push({ questionId: qid, sourceType: 'internal_authoring', sourceName: '测试量化题', sourcePathOrUrl: '',
           licenseClass: 'A_INTERNAL', licenseName: 'test', importJobId: null, reviewStatus: 'approved', notes: null });
@@ -82,12 +83,16 @@ describe('scope → atomic assessment → diagnosis → guidance → verificatio
     for (const item of follow.items) await submit(follow, item, 6);
     await call('post', next + '/complete', {});
     expect((await links()).followUps).toMatchObject([{ sessionId: follow.id, status: 'completed' }]);
+    expect((await call('get', next + '/report-links')).comparison).toMatchObject({
+      sourceVersion: 1, currentVersion: 1, source: { total: 2 }, current: { total: 2 }
+    });
     expect(await call('get', path + '/report')).toEqual(frozen);
     const stale = await preview('report-links-stale');
     await call('post', '/admin/diagnostic-responses/' + encodeURIComponent(frozen.evidence[0].id) + '/review',
       { score: 1, reason: '核对知识点后修订本题首次评分', requestKey: 'report-link-review', expectedVersion: 0 }, 201, admin);
     await call('post', '/diagnostics/blueprints/' + stale.id + '/start', {}, 409);
     expect((await links()).followUps[0].origin.version).toBe(1);
+    expect((await call('get', next + '/report-links')).comparison.sourceVersion).toBe(1);
     expect((await call('get', path + '/report-history')).at(-1)).toEqual(frozen);
   });
 
@@ -396,6 +401,34 @@ describe('scope → atomic assessment → diagnosis → guidance → verificatio
     const childSession = await call('post', `/diagnostics/blueprints/${own.id}/start`, {}, 201, learner);
     const paused = await call('post', `/diagnostics/sessions/${childSession.id}/state`, { action: 'pause', expectedRevision: 1, requestKey: 'learner-pause', reason: '先休息一会儿，之后继续独立完成。' }, 201, learner);
     expect(paused.status).toBe('paused');
+  });
+
+  it('does not use another ID or family for the same exposed question as a fresh verification', async () => {
+    await store.transaction(() => {
+      const ids = store.select('measurementItems', { atomId: ['base', 'target'] }).map((row: any) => row.questionId);
+      for (const question of store.select('questions', { id: ids })) {
+        question.stem = '两组各有3个球，合起来有几个球？';
+        question.analysis = '3+3=6。';
+      }
+    });
+    const command = { studentId, subject: 'math', targetAtomIds: ['target'], intent: 'verification', maxItems: 4 };
+    const preview = (requestKey: string) => call('post', '/diagnostics/blueprints', { ...command, requestKey });
+    const initial = await preview('cross-exposure-unseen');
+    expect(initial.itemCount).toBe(1);
+    expect(initial.coverage[0]).toMatchObject({ selected: 1, available: 1 });
+    const earlier = await start({ targetAtomIds: ['base'] });
+    expect(earlier.items).toHaveLength(1);
+    await call('post', '/diagnostics/blueprints/' + initial.id + '/start', {}, 409);
+    const blocked = await preview('cross-exposure-seen');
+    expect(blocked).toMatchObject({ itemCount: 0, canStart: false });
+    expect(blocked.coverage[0].missingReason).toContain('同内容题');
+    await call('post', '/diagnostics/sessions', command, 400);
+    const baseline = await start({ targetAtomIds: ['target'], includePrerequisites: false });
+    expect(baseline.items).toHaveLength(1);
+    expect(baseline.items[0].questionId).not.toBe(earlier.items[0].questionId);
+    expect(baseline.blueprint.warnings.join('')).toContain('不增加独立样本');
+    const saved = await submit(baseline, baseline.items[0], 6);
+    expect(await store.requestContext(() => store.find('diagnosticResponses', { id: saved.responseId })?.priorExposure)).toBe(true);
   });
 
   it('invalidates stale definitions, scopes and exposure while preserving previews with no usable coverage', async () => {

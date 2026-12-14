@@ -1,5 +1,7 @@
 # StudyAgent 产品建设档案
 
+[238 四上数学试点与新题核查](238-rounding-and-independent-evidence.md)记录来源、逐题复核与曝光排重口径。
+
 [237 使用与恢复手册](237-learning-delivery-and-recovery.md)汇总 232 的当前验收入口、样板、证据口径与发布回退。个人模型连接见 [236 接入说明](236-personal-model-connections.md)。
 
 当前入口为[232 HyperKnow 外壳与教学闭环整体重设计](232-hyperknow-shell-and-teaching-loop-redesign.md)（2026-11-24 起的唯一基线，以下内容保留为历史）。此前入口为[150工作台整合与剩余全部开发](150-integrated-delivery-plan-and-work-ledger.md)：[149工作台方案](149-workspace-centered-interaction-restructuring-proposal.md)已采用，先提交计划，再从统一工作台推进所有余项。原72项及新增WS12项分别跟踪；以下日期与当时状态保留历史，不代替最新账本。

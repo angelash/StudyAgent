@@ -12,10 +12,27 @@ export function assertControlledContrastBlueprint(value:unknown):ControlledContr
  try{const blueprint=blueprintSchema.parse(value),{fingerprint,...body}=blueprint,units=new Set<string>(),families=new Set<string>(),questions=new Set<string>(),items=new Set<string>();if(retentionDigest(blueprint)!==retentionDigest(value)||fingerprint!==retentionDigest(body)||blueprint.availableIndependentUnits<blueprint.units.length||blueprint.fullyCovered!==(blueprint.units.length>=blueprint.requiredIndependentUnits)||blueprint.expectedSeconds!==blueprint.units.reduce((sum,unit)=>sum+unit.order.reduce((sum,row)=>sum+row.packet.expectedSeconds,0),0))throw Error();for(const unit of blueprint.units){const family=independentFamilyKey({atomId:blueprint.atomId,family:unit.family});if(units.has(unit.unitId)||families.has(family)||new Set(unit.order.map(row=>row.condition)).size!==2)throw Error();units.add(unit.unitId);families.add(family);for(const{packet}of unit.order){if(packet.atomId!==blueprint.atomId||packet.definitionFingerprint!==blueprint.definitionFingerprint||independentFamilyKey(packet)!==family||questions.has(packet.questionId)||items.has(packet.itemId))throw Error();questions.add(packet.questionId);items.add(packet.itemId);}}return blueprint;}catch(error){throw Error('controlled_contrast_blueprint_integrity_failed',{cause:error});}
 }
 /** Whole pairs are selected. One exposed arm excludes its original entire unit. */
-export function selectControlledContrasts(input:{protocol:ControlledContrastProtocol;studentId:string;seed:string;requiredIndependentUnits:number;itemLimit:number;secondsLimit:number;seenQuestionIds:ReadonlySet<string>;seenFamilyKeys:ReadonlySet<string>;packetAvailable:(packet:ControlledContrastPacket)=>boolean}):ControlledContrastBlueprint{
+export function selectControlledContrasts(input: {
+  protocol: ControlledContrastProtocol; studentId: string; seed: string; requiredIndependentUnits: number; itemLimit: number; secondsLimit: number;
+  seenQuestionIds: ReadonlySet<string>; seenFamilyKeys: ReadonlySet<string>; packetAvailable: (packet: ControlledContrastPacket) => boolean;
+  contentKeys?: ReadonlyMap<string, string>;
+}): ControlledContrastBlueprint {
  const protocol=assertControlledContrastProtocol(input.protocol,()=>true);if(!input.studentId||!input.seed||!Number.isSafeInteger(input.requiredIndependentUnits)||input.requiredIndependentUnits<2||input.requiredIndependentUnits>20||!Number.isSafeInteger(input.itemLimit)||input.itemLimit<0||!Number.isFinite(input.secondsLimit)||input.secondsLimit<0)throw Error('invalid_controlled_contrast_selection');
  const sourceProtocolFingerprint=controlledProtocolFingerprint(protocol),rank=(id:string)=>createHash('sha256').update(JSON.stringify([input.seed,sourceProtocolFingerprint,id])).digest('hex');
- const seenFamilies=new Set<string>(),eligible=protocol.units.filter(unit=>{const key=independentFamilyKey({atomId:protocol.atomId,family:unit.family});if(seenFamilies.has(key))return false;seenFamilies.add(key);return!input.seenFamilyKeys.has(key)&&[unit.control,unit.challenge].every(packet=>!input.seenQuestionIds.has(packet.questionId)&&input.packetAvailable(packet));}).sort((a,b)=>rank(a.id).localeCompare(rank(b.id)));
+ const seenFamilies = new Set<string>(), usedContent = new Set<string>();
+ const eligible = protocol.units.filter(unit => {
+   const key = independentFamilyKey({ atomId: protocol.atomId, family: unit.family });
+   if (seenFamilies.has(key)) return false;
+   seenFamilies.add(key);
+   return !input.seenFamilyKeys.has(key) && [unit.control, unit.challenge].every(packet => !input.seenQuestionIds.has(packet.questionId) && input.packetAvailable(packet));
+ }).sort((a,b) => rank(a.id).localeCompare(rank(b.id))).filter(unit => {
+   // Never split a pair. Only current selection supplies the derived identities.
+   if (!input.contentKeys) return true;
+   const [a, b] = [unit.control, unit.challenge].map(packet => input.contentKeys!.get(packet.questionId) ?? 'id:' + packet.questionId);
+   if (a === b || usedContent.has(a) || usedContent.has(b)) return false;
+   usedContent.add(a); usedContent.add(b);
+   return true;
+ });
  const units:ControlledContrastBlueprint['units']=[];let expectedSeconds=0;
  const firstControl=parseInt(rank('arm-order').slice(0,2),16)%2===0;
  for(const unit of eligible){if(units.length>=input.requiredIndependentUnits)break;const seconds=unit.control.expectedSeconds+unit.challenge.expectedSeconds;if((units.length+1)*2>input.itemLimit||expectedSeconds+seconds>input.secondsLimit)continue;const control={condition:'control' as const,packet:structuredClone(unit.control)},challenge={condition:'challenge' as const,packet:structuredClone(unit.challenge)},controlFirst=(units.length%2===0)===firstControl;units.push({unitId:unit.id,family:unit.family,order:controlFirst?[control,challenge]:[challenge,control]});expectedSeconds+=seconds;}

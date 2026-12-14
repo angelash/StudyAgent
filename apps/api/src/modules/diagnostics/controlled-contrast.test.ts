@@ -9,6 +9,17 @@ import { assertControlledContrastSource } from './controlled-contrast-source';
 import { controlledFeedbackHeld,controlledMeasurementResponses,controlledSubmissionReceipt,controlledAbilityResponses } from './controlled-contrast-disclosure';
 const fingerprint='a'.repeat(64),at='2026-10-30T00:00:00.000Z';
 const evaluateControlledContrasts=(blueprint:ReturnType<typeof select>,responses:DiagnosticResponse[],sessionId:string)=>evaluateOriginalControlledContrasts(blueprint,responses,sessionId,{sourceScope:'retained-platform-sources-v1',startedAt:at,records:{}});
+it('drops the entire pair for repeated content and keeps previously frozen order intact', () => {
+  const protocol = fixture(), frozen = select(protocol);
+  const contentKeys = new Map([['q-0-control', 'same'], ['q-1-challenge', 'same'], ['q-2-control', 'alias'], ['q-2-challenge', 'alias']]);
+  const result = select(protocol, { contentKeys });
+  expect(result.units).toHaveLength(2);
+  expect(result.availableIndependentUnits).toBe(2);
+  expect(result.fullyCovered).toBe(false);
+  expect(result.units.every(unit => unit.order.length === 2 && unit.unitId !== 'unit-2')).toBe(true);
+  expect(assertControlledContrastBlueprint(frozen)).toEqual(frozen);
+  expect(select(protocol, { contentKeys: new Map() })).toEqual(frozen);
+});
 function fixture():ControlledContrastProtocol{
  const packet=(index:number,condition:string)=>({questionId:'q-'+index+'-'+condition,itemId:'m-'+index+'-'+condition,questionVersion:1,mappingVersion:1,atomId:'actual-atom',family:'independent-structure-'+index,dimension:'procedure' as const,contentFingerprint:(condition==='control'?'b':'c').repeat(64),definitionFingerprint:fingerprint,materialReviewId:'review-'+index+'-'+condition,materialReviewFingerprint:'3'.repeat(64),operationFingerprint:'d'.repeat(64),prerequisiteFingerprint:'e'.repeat(64),representationFingerprint:'f'.repeat(64),scoringFingerprint:'1'.repeat(64),requiredConditionsFingerprint:'2'.repeat(64),answerMode:'numeric_blank',expectedSeconds:30,licenseClass:'A_INTERNAL' as const,reviewStatus:'approved' as const});
  return{protocol:'controlled-cause-contrast-v1',sharing:'shared-controlled-protocol-v1',id:'original-controlled-protocol',revision:1,cause:'language_condition_gap',subject:'math',atomId:'actual-atom',definitionFingerprint:fingerprint,familyIdentityVersion:FAMILY_IDENTITY_VERSION,controlCondition:'使用相同操作的简洁条件。',challengeCondition:'保留相同必要条件并增加文字表达。',allowedChange:'只改变条件的文字表达，不改变操作。',publishedBy:'actual-editor',publishedAt:at,units:Array.from({length:4},(_,index)=>({id:'unit-'+index,family:'independent-structure-'+index,control:packet(index,'control'),challenge:packet(index,'challenge'),changedCondition:'将短句改写成保留相同条件的完整文字。',changedSourceLocators:[{condition:'control',locator:'原简洁题正文的完整条件段。'},{condition:'challenge',locator:'原文字题正文对应的完整条件段。'}],heldConditions:'整体、单位、必要关系和数值均保持。',additionalKnowledgeExcluded:'两侧不增加新的先修关系或计算步骤。',difficultyRationale:'解题操作和必要条件一致，仅核对文字条件的变化。',review:{decision:'approved',reviewerId:'actual-editor',reviewedAt:at,reason:'逐项核对两侧必要关系、评分和变化语句。'}}))};

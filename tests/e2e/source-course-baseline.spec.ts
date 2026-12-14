@@ -31,6 +31,7 @@ test('pre-course short test: the 摸底 tab prepares its own set, keeps the inde
   await baseline.getByRole('button', { name: '＋ 准备开课前短测', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '选择开课前短测的目标', exact: true }); await dialog.locator('input[type=checkbox]').check();
   await dialog.getByRole('button', { name: '预览核查范围', exact: true }).click(); await expect(dialog).toContainText('完整输入已核对');
+  await expect(dialog).toContainText('题量不足时仅供观察');
   await dialog.getByRole('button', { name: '准备这份题组', exact: true }).click();
   const confirm = baseline.getByRole('button', { name: '确认用于练习', exact: true });
   await expect.poll(async () => baseline.textContent(), { timeout: 30000 }).toContain('待确认用于练习');

@@ -96,7 +96,9 @@ export class SourceCourseService {
   /** 232 §3.3: estimate tier across a learner's AI and source courses, for the learning record page. Never formal mastery. */
   async estimates(user:InMemoryUserAccount,input:unknown):Promise<SourceCourseEstimateSummary[]>{
     const query=validate(z.object({studentId:id.optional(),subject:z.enum(['math','chinese','english','chemistry']).optional()}).strict(),input);
-    const rows=(await this.list(user,query)).filter(row=>row.status==='active'||row.status==='archived');
+    const rows=(await this.list(user,query)).filter(row =>
+      row.studentId === (query.studentId ?? null) && (!query.subject || row.subject === query.subject) &&
+      (row.status === 'active' || row.status === 'archived'));
     const output:SourceCourseEstimateSummary[]=[];
     for(const row of rows){const view=await this.get(user,row.id),objectives=view.journey?.objectives??[];
       output.push({courseId:row.id,title:view.title,subject:view.subject,studentId:view.studentId,objectives:objectives.length,

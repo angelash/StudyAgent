@@ -22,6 +22,7 @@ export type ClassroomQuestion = { id: string; prompt: string; options: string[];
   topic?: { lessonId: string; title: string }; purpose?: 'application' | 'evidence' | 'boundary' };
 export type ClassroomLesson = { id: string; title: string; objective: string; lectureId: string; steps: ClassroomStep[];
   generatedNotice?: string; nextLessonId?: string;
+  roundingExperiment?: true;
   sourceReferences?: Array<{ sourceKey: string; title: string; page: number; quote: string; href: string; locator?: string; chunkKey?:string;start?:number;end?:number }>;
   questions: ClassroomQuestion[]; verificationHref?: string; practiceVersion?: string;
   assessment?: { kind: 'unit-check'; version: string; notice: string } };

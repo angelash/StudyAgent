@@ -1,4 +1,12 @@
 .workspace-profiles .workspace-page-row h2 { overflow-wrap: anywhere; }
+.profile-evidence { flex-basis: 100%; min-width: 0; font-size: 14px; }
+.profile-evidence summary { cursor: pointer; font-weight: 600; padding-block: 8px; }
+.profile-evidence select { color: inherit; background: transparent; border: 1px solid var(--study-line); border-radius: 7px; padding: 6px; }
+.profile-evidence-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px; margin-top: 12px; }
+.profile-evidence-columns .workspace-estimates { min-width: 0; overflow-wrap: anywhere; background: transparent; border-style: solid; line-height: 1.6; }
+.profile-evidence-columns .workspace-estimates h3 { font-size: 15px; }
+.profile-evidence-columns .workspace-estimates p { font-size: 13px; }
+.profile-evidence-columns a { color: var(--study-accent); text-decoration: underline; text-underline-offset: 3px; }
 .workspace-profiles .profile-saved { margin-top: 6px; color: var(--study-success); }
 .workspace-profiles .workspace-profile-create h2 { margin-bottom: 6px; }
 .workspace-profiles .workspace-profile-create p { margin: 0; font-size: 14px; }

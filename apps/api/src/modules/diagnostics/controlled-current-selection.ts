@@ -3,7 +3,7 @@ import { assertControlledPublication, type ControlledContrastPublication } from 
 import { actualControlledPacketMatches } from './controlled-contrast-materials';
 import { selectControlledContrasts } from './controlled-contrast-selection';
 import { independentFamilyKey } from './family-identity';
-import { originalPaperExposure } from './paper-exposure';
+import { questionExposure } from './question-exposure';
 import { retentionDigest } from './retention-anchor';
 
 /** Current availability and the child's real retained exposures, never a caller's
@@ -14,8 +14,7 @@ export function selectCurrentControlledContrasts(store: InMemoryStoreService, pu
   const publication = assertControlledPublication(publicationValue), release = store.find('controlledContrastReleases', { logicalId: publication.logicalId });
   if (release?.history.at(-1)?.state !== 'published' || release.history.at(-1)?.publicationId !== publication.id) throw Error('controlled_publication_current_release_unavailable');
   const diagnostics = store.select('diagnosticSessions', { studentId }), practices = store.select('practiceSessions', { studentId });
-  const seenQuestionIds = new Set([...diagnostics.flatMap(row => row.questionSnapshots.map(question => question.id)),
-    ...practices.flatMap(row => row.questionIds), ...originalPaperExposure(store, studentId)]);
+  const { seen: seenQuestionIds, keys: contentKeys } = questionExposure(store, studentId, publication.content.subject, publication.originals.map(row => row.packet.questionId));
   const originalMappings = [...diagnostics.flatMap(row => row.itemSnapshots), ...practices.flatMap(row => row.itemSnapshots ?? [])];
   // A later mapping edit must not erase the original family exposure. Retain
   // both current and historically saved mappings for an already exposed question.
@@ -27,7 +26,7 @@ export function selectCurrentControlledContrasts(store: InMemoryStoreService, pu
     !mappings.some(mapping => mapping.atomId === publication.content.atomId && mapping.questionId === questionId)));
   if (unknownLegacyPractice) for (const unit of publication.content.units) seenFamilyKeys.add(independentFamilyKey({ atomId: publication.content.atomId, family: unit.family }));
   const blueprint = selectControlledContrasts({ protocol: publication.content, studentId, seed, requiredIndependentUnits: limits.independentUnits,
-    itemLimit: limits.items, secondsLimit: limits.seconds, seenQuestionIds, seenFamilyKeys,
+    itemLimit: limits.items, secondsLimit: limits.seconds, seenQuestionIds, seenFamilyKeys, contentKeys,
     packetAvailable: packet => {
       const original = publication.originals.find(row => row.review.id === packet.materialReviewId);
       return !!original && actualControlledPacketMatches(store, packet, original.review, original);

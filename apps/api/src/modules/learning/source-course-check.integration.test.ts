@@ -15,12 +15,15 @@ describe('source check original commands and checkpointed private generation',()
   const quote='匿名阅览室周末有排队，工作日有空位；尚未记录晚间和特殊活动。';
   async function call(method:'get'|'post'|'patch',path:string,body?:unknown,actor=owner,status=method==='post'?201:200){let query=request(app.getHttpServer())[method]('/api'+path);if(actor)query=query.set('Authorization','Bearer '+actor.token);if(path==='/auth/register')query=query.set('X-Forwarded-For','198.18.32.'+(++ip));if(body!==undefined)query=query.send(body as object);const response=await query;expect(response.status,JSON.stringify(response.body.error)).toBe(status);return response.body.data;}
   async function register(){const credential='Synthetic-check-'+randomUUID();return{...await call('post','/auth/register',{principal:'check-'+randomUUID()+'@local.test',credential},null),credential};}
-  function fake(input:any,check:(value:unknown)=>any){calls.push(input);const context=JSON.parse(input.context),message=JSON.parse(input.message),value=message.stage==='reviewing'?{decision:'pass',issues:[],revisedContent:null}:{title:'合成独立核查候选',instructions:'先保留判断，再核查条件。',questions:Array.from({length:4},(_,index)=>({prompt:'新的匿名情境 '+index+' 应如何核查条件？',targetLessonIds:[context.targets[index%context.targets.length].lessonId],options:['比较条件与替代解释','只按个人偏好判断','忽略来源适用范围','直接确认唯一原因'],selectionMode:'single',correctIndices:[0],optionExplanations:['保留核查边界','不是独立证据','会忽略范围限制','没有排除其他原因'],explanation:'比较条件，并保留尚未核查的解释。',hints:['先找已有观察','再找还缺的比较条件'],citations:[{sourceKey:context.sources[0].key,quote}]}))};return{...check(value),modelId:input.modelId,modelName:'隔离模型替身'};}
+  function fake(input:any,check:(value:unknown)=>any){calls.push(input);
+    const sequence=calls.filter(item=>JSON.parse(item.message).stage==='writing').length;
+    const situation=['阅览室开放时段','场地活动安排','志愿者值班','临时闭馆'][sequence-1]??'第'+sequence+'次记录';
+    const context=JSON.parse(input.context),message=JSON.parse(input.message),value=message.stage==='reviewing'?{decision:'pass',issues:[],revisedContent:null}:{title:'合成独立核查候选',instructions:'先保留判断，再核查条件。',questions:Array.from({length:4},(_,index)=>({prompt:'新的匿名情境 '+index+' 应如何核查'+situation+'的影响？',targetLessonIds:[context.targets[index%context.targets.length].lessonId],options:['比较条件与替代解释','只按个人偏好判断','忽略来源适用范围','直接确认唯一原因'],selectionMode:'single',correctIndices:[0],optionExplanations:['保留核查边界','不是独立证据','会忽略范围限制','没有排除其他原因'],explanation:'比较条件，并保留尚未核查的解释。',hints:['先找已有观察','再找还缺的比较条件'],citations:[{sourceKey:context.sources[0].key,quote}]}))};return{...check(value),modelId:input.modelId,modelName:'隔离模型替身'};}
   function provider(){vi.spyOn(chat,'enabled','get').mockReturnValue(true);vi.spyOn(chat,'structured').mockImplementation(async(input:any,_schema:any,check:any)=>fake(input,check));}
   async function boot(){app=await NestFactory.create(load('app.module').AppModule,{logger:false});app.setGlobalPrefix('api');await app.init();store=app.get(load('infrastructure/in-memory-store.service').InMemoryStoreService);chat=app.get(load('modules/ai/xiaojiu-chat.service').XiaojiuChatService);worker=app.get(load('modules/learning/source-course-check-worker.service').SourceCourseCheckWorkerService);provider();}
   async function course(studentId:string|null=null,lessonCount=2){
     const id='check-course-'+randomUUID(),now=new Date().toISOString(),sha=createHash('sha256').update(quote).digest('hex'),result=sourceCourseContentSchema.parse({title:'合成来源课程',overview:'比较来源与条件',lessons:Array.from({length:lessonCount},(_,index)=>({title:'公开目标 '+index,objective:'区分观察、推断与替代解释 '+index,introduction:'先确定观察和来源。',concept:'观察保留条件，推断需要其他证据。',notes:['保留观察范围','区分事实与推断'],example:{scenario:'匿名阅览室在周末排队。',steps:['记录已有观察','比较工作日条件'],board:['观察','比较'],conclusion:'保留还未核查的其他解释。'},misconception:{claim:'一次排队说明唯一原因。',correction:'需要比较其他条件。',board:['条件','替代解释']},transfer:'换到另一匿名情境比较。',summary:'先核查证据及适用范围。',takeaways:['保留条件','比较其他解释'],citations:[{sourceKey:'page-one',quote}],questions:[{prompt:'原微课题 '+index+'？',options:['保留条件','直接归因','忽略范围','凭印象判断'],answer:0,explanation:'PRIVATE ORIGINAL MICRO ANSWER',hints:['先看条件','再核查依据']},{prompt:'第二道原微课题 '+index+'？',options:['甲','乙','丙','丁'],answer:1,explanation:'PRIVATE MICRO KEY',hints:['比较','核查']}]}))});
-    const row={id,ownerUserId:owner.user.id,studentId,subject:studentId?'math':null,audience:'隔离合成学习者',targetGoals:[],input:{title:result.title,goal:'用来源和新情境核查解释',language:'zh-CN',minutesPerSession:10,modelId:'auto',targetAtomIds:[]},sources:[{key:'page-one',materialId:'synthetic-text',page:1,title:'匿名原文',kind:'text',text:quote,blocks:[],sha256:sha,version:'text-v1',fingerprint:sha,structureReviewRequired:false}],revision:1,status:'active',taskId:null,result,originalResult:structuredClone(result),edits:[],fingerprint:'published-'+id,modelName:'synthetic',lessonIds:[id+':one',id+':two'].slice(0,lessonCount),confirmedAt:now,createdAt:now,updatedAt:now,requests:[]};await store.transaction(()=>store.append('sourceCourses',row));return row;
+    const row={id,ownerUserId:owner.user.id,studentId,subject:studentId?'math':null,audience:'隔离合成学习者',targetGoals:[],input:{title:result.title,goal:'用来源和新情境核查解释',language:'zh-CN',minutesPerSession:10,modelId:'auto',targetAtomIds:[]},sources:[{key:'page-one',materialId:'synthetic-text',page:1,title:'匿名原文',kind:'text',text:quote,blocks:[],sha256:sha,version:'text-v1',fingerprint:sha,structureReviewRequired:false}],revision:1,status:'active',taskId:null,result,originalResult:structuredClone(result),edits:[],fingerprint:'published-'+id,modelName:'synthetic',lessonIds:Array.from({length:lessonCount},(_,index)=>id+':'+(['one','two'][index]??String(index+1))),confirmedAt:now,createdAt:now,updatedAt:now,requests:[]};await store.transaction(()=>store.append('sourceCourses',row));return row;
   }
   const body=(row:any)=>({expectedRevision:row.revision,courseFingerprint:row.fingerprint,lessonIds:row.lessonIds,modelId:'deepseek-v4-flash',requestKey:randomUUID()});
   const endpoint=(row:any)=>'/learning/source-courses/'+row.id+'/checks';
@@ -38,6 +41,17 @@ describe('source check original commands and checkpointed private generation',()
     const row=await course(),base=endpoint(row),before=await store.requestContext(()=>store.inspect('sourceCourseChecks').length),selection={modelId:'deepseek-v4-flash',lessonIds:row.lessonIds};expect(await call('post',base+'/preflight',selection)).toMatchObject({valid:true,available:true,modelId:'deepseek-v4-flash'});expect(await store.requestContext(()=>store.inspect('sourceCourseChecks').length)).toBe(before);expect(calls).toHaveLength(0);
     const command=body(row),first=await call('post',base+'/prepare',command);expect((await call('post',base+'/prepare',command)).id).toBe(first.id);await call('post',base+'/prepare',{...command,modelId:'invalid-model'},owner,409);await call('post',base+'/prepare',body(row),owner,409);await call('get',base,undefined,other,403);await call('get',base+'/'+first.id,undefined,other,403);expect(first).not.toHaveProperty('prepared');expect(first).not.toHaveProperty('authorization');
     await call('post',base+'/'+first.id+'/cancel',{expectedRevision:first.revision,generation:first.task.generation,taskVersion:first.task.version,requestKey:randomUUID()});
+  });
+  it('blocks six goals before enqueueing while offering a smaller explicitly selectable subset',async()=>{
+    const row=await course(null,6),base=endpoint(row),selection={modelId:'deepseek-v4-flash',lessonIds:row.lessonIds};
+    const preview=await call('post',base+'/preflight',selection);
+    expect(preview).toMatchObject({valid:false,errorCode:'source_check_target_budget',
+      budget:{required:18,available:16,maxTargets:5},suggestedLessonIds:row.lessonIds.slice(0,3)});
+    for(const purpose of ['baseline','check'])await call('post',base+'/prepare',{...body(row),purpose},owner,400);
+    expect(await call('get',base)).toEqual([]);
+    expect(calls).toHaveLength(0);
+    const smaller=await call('post',base+'/preflight',{...selection,lessonIds:row.lessonIds.slice(0,5)});
+    expect(smaller).toMatchObject({valid:true,budget:{minimumQuestions:8,required:15}});
   });
   it('persists separate original/reviewed candidates while GET remains private and no publication or learning facts are created',async()=>{
     const row=await course(),candidate=await prepare(row);await worker.runNext();const current=await call('get',endpoint(row)+'/'+candidate.id);expect(current).toMatchObject({status:'ready',stage:'completed',questionCount:4,review:{decision:'pass',current:true},task:{state:'succeeded'}});expect(calls.map(input=>JSON.parse(input.message).stage)).toEqual(['writing','reviewing']);expect(JSON.stringify(current)).not.toContain('correctIndices');expect(JSON.stringify(calls)).not.toContain('PRIVATE MICRO');
@@ -195,9 +209,52 @@ describe('source check original commands and checkpointed private generation',()
     const base='/learning/classroom/sessions/'+session.id;await call('post',base+'/messages',{message:'帮我核查条件',questionId:session.lesson.questions[0].id,modelId:'deepseek-v4-flash',requestKey:randomUUID()});let input:any=reply.mock.calls[0][0];expect(JSON.parse(input.context).feedback).toBeUndefined();expect(input.context).not.toContain('correctIndices');expect(input.context).not.toContain('先找已有观察');
     await submit(session);await call('post',base+'/messages',{message:'解释我已提交这一题的反馈',questionId:session.lesson.questions[0].id,modelId:'deepseek-v4-flash',requestKey:randomUUID()});input=reply.mock.calls[1][0];expect(JSON.parse(input.context).feedback).toMatchObject({questionId:session.lesson.questions[0].id,correctIndices:[0]});expect(input.context).not.toContain(session.lesson.questions[1].id);expect(input.context).not.toContain('再找还缺的比较条件');
   });
-  it('keeps exact duplicate regenerated content exposed when its answers were author-reviewed under an older definition',async()=>{
+  it('rejects reused baseline prompts at generation, edit and final publication without changing the old classroom',async()=>{
+    const row=await course(),base=endpoint(row);
+    const baseline=await call('post',base+'/prepare',{...body(row),purpose:'baseline'});
+    await worker.runNext();
+    const first=await call('get',base+'/'+baseline.id);
+    const saved=await call('post',base+'/'+first.id+'/confirm',publishBody(first));
+    const original=await store.requestContext(()=>structuredClone(store.find('sourceCourseChecks',{id:first.id}).content));
+    vi.mocked(chat.structured).mockImplementationOnce(async(input:any,_schema:any,check:any)=>{
+      const repeated=structuredClone(original);
+      repeated.questions[0].prompt='  '+original.questions[0].prompt+'！！';
+      return {...check(repeated),modelId:input.modelId,modelName:'合成题组'};
+    });
+    const failed=await ready(row);
+    expect(failed).toMatchObject({status:'failed',task:{errorCode:'source_check_question_repeated'}});
+    const second=await ready(row);
+    expect(second.targets.map((t:any)=>t.questionCount)).toEqual([2,2]);
+    expect(JSON.stringify(second)).not.toContain('correctIndices');
+    await call('patch',base+'/'+second.id+'/content',{expectedRevision:second.revision,
+      contentFingerprint:second.contentFingerprint,content:original,requestKey:randomUUID()},owner,400);
+    // Simulate a ready candidate written before duplicate checks were introduced.
+    await store.transaction(()=>{
+      const old=store.find('sourceCourseChecks',{id:second.id});
+      old.content=original;old.contentFingerprint=first.contentFingerprint;
+    });
+    await call('post',base+'/'+second.id+'/confirm',{...publishBody(second),
+      contentFingerprint:first.contentFingerprint,acknowledgeReviewWarnings:true},owner,400);
+    expect((await openCheck(row,saved)).lesson.questions[0].prompt).toBe(original.questions[0].prompt);
+  });
+  it('keeps exact duplicates published before cross-set checks exposed after an older definition was author-reviewed',async()=>{
     const row=await course(),first=await published(row),author=await call('post',endpoint(row)+'/'+first.id+'/authoring',{expectedRevision:first.revision,contentFingerprint:first.contentFingerprint,requestKey:randomUUID()});expect(author.sources[0].text).toBe(quote);
-    const second=await published(row);expect(second.id).not.toBe(first.id);expect(second.contentFingerprint).toBe(first.contentFingerprint);expect(await store.requestContext(()=>store.find('sourceCourseChecks',{id:second.id}).authoringExposures)).toHaveLength(0);
+    const replacement=await published(row);
+    expect(replacement.contentFingerprint).not.toBe(first.contentFingerprint);
+    // Recreate a pre-upgrade publication whose prompts and answers were identical to the superseded set.
+    // Current generation must reject this duplicate, but a frozen historic definition still opens with its exposure.
+    await store.transaction(()=>{
+      const older=store.find('sourceCourseChecks',{id:first.id}),current=store.find('sourceCourseChecks',{id:replacement.id});
+      const pointer=store.find('sourceCourseCheckPublications',{id:row.id});
+      for(const field of ['content','originalContent','contentFingerprint','draftFingerprint','modelReview'])
+        current[field]=structuredClone(older[field]);
+      for(const command of current.commands)if(command.contentFingerprint)command.contentFingerprint=older.contentFingerprint;
+      pointer.definitionFingerprint=older.contentFingerprint;
+    });
+    const second=await call('get',endpoint(row)+'/'+replacement.id);
+    expect(second.id).not.toBe(first.id);
+    expect(second.contentFingerprint).toBe(first.contentFingerprint);
+    expect(await store.requestContext(()=>store.find('sourceCourseChecks',{id:second.id}).authoringExposures)).toHaveLength(0);
     const session=await openCheck(row,second);expect(session.authoringAnswerExposure).toBe(true);const answer=await submit(session);expect(answer.answers[0].answerExposure).toBe('authorship');expect(classroomPracticeSummary(answer.lesson.questions,answer.answers).independentCorrect).toBe(0);
   });
   it('uses real privacy export and account/child deletion while retaining shared first answers and fencing a late private draft',async()=>{

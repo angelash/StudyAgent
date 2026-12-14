@@ -1,6 +1,6 @@
 import { BadRequestException,ConflictException,ForbiddenException,Injectable,NotFoundException,ServiceUnavailableException } from '@nestjs/common';
 import { z } from 'zod';
-import { sourceCourseCheckContentSchema,type SourceCourseCheckView,type SourceCourseCheckAuthoring } from '@study-agent/contracts';
+import { sourceCheckBudget,sourceCourseCheckContentSchema,type SourceCourseCheckContent,type SourceCourseCheckView,type SourceCourseCheckAuthoring } from '@study-agent/contracts';
 import { validate } from '../../common/validation';
 import { InMemoryStoreService,type InMemoryUserAccount,type InMemoryAuthSession } from '../../infrastructure/in-memory-store.service';
 import type { TaskRow } from '../../infrastructure/task-repository';
@@ -8,10 +8,15 @@ import { StudentsService } from '../students/students.service';
 import { XiaojiuModelsService } from '../ai/xiaojiu-models.service';
 import { XiaojiuChatService } from '../ai/xiaojiu-chat.service';
 import { sourceCheckCourse,captureSourceCheckAuthorization,assertSourceCheckInputCurrent } from './source-course-check-access';
-import { prepareSourceCourseCheck,sourceCheckDigest,validateSourceCourseCheck,SOURCE_CHECK_CONTEXT_LIMIT } from './source-course-check-content';
+import { prepareSourceCourseCheck,repeatsSourceCheck,sourceCheckTargetCounts,sourceCheckDigest,validateSourceCourseCheck,SOURCE_CHECK_CONTEXT_LIMIT } from './source-course-check-content';
 import { setSourceCheckSlot,sourceCheckSlot,type SourceCourseCheckRecord } from './source-course-check-record';
 
 export const sourceCheckTaskKind='learning.source-check.generate';
+export function sourceCheckHasOverlap(store:InMemoryStoreService,row:SourceCourseCheckRecord,content:SourceCourseCheckContent){
+  const peers=store.select('sourceCourseChecks',{courseId:row.courseId,status:['ready','published','superseded','withdrawn']});
+  return repeatsSourceCheck(content,row.id,peers);
+}
+const duplicateMessage='有题干与本课程已有题目重复。请换一个情境重新出题，调整标点或选项顺序仍算同题。';
 const key=z.string().min(8).max(180),revision=z.number().int().min(0);
 const selection={modelId:z.string().trim().min(1).max(120).default('auto'),lessonIds:z.array(z.string().min(1).max(400)).min(1).max(6)};
 const prepareSchema=z.object({...selection,purpose:z.enum(['check','baseline']).default('check'),expectedRevision:revision,courseFingerprint:z.string().min(1).max(200),requestKey:key}).strict();
@@ -36,7 +41,8 @@ export class SourceCourseCheckService{
     const course=this.store.find('sourceCourses',{id:row.courseId}),publication=sourceCheckSlot(this.store.find('sourceCourseCheckPublications',{id:row.courseId}),row.purpose),courseCurrent=Boolean(course?.status==='active'&&course.fingerprint===row.courseFingerprint);
     return{id:row.id,courseId:row.courseId,purpose:row.purpose??'check',revision:row.revision,courseCurrent,
       status:status as SourceCourseCheckView['status'],title:row.content?.title??null,modelId:row.prepared.modelId,modelName:row.modelName??row.prepared.modelId,
-      questionCount:row.content?.questions.length??0,contentFingerprint:row.contentFingerprint??null,contentVersion:row.content?row.contentVersion??1:null,targets:row.prepared.targets.map(({lessonId,title,objective})=>({lessonId,title,objective})),stage:row.generationStage??'writing',
+      questionCount:row.content?.questions.length??0,contentFingerprint:row.contentFingerprint??null,contentVersion:row.content?row.contentVersion??1:null,
+      targets:sourceCheckTargetCounts(row.prepared.targets,row.content),stage:row.generationStage??'writing',
       review:row.modelReview?{decision:row.modelReview.decision,issueCount:row.modelReview.issues.length,current:row.modelReview.outputFingerprint===row.contentFingerprint}:null,
       publication:publication?{checkId:publication.checkId,revision:publication.revision,current:publication.checkId===row.id&&row.status==='published'&&courseCurrent}:null,contentReview:'pending',formalMeasurementEligible:false,
       task:task?{id:task.id,state:task.state,generation:task.generation,version:task.version,errorCode:task.errorCode}:null,createdAt:row.createdAt,updatedAt:row.updatedAt,
@@ -47,8 +53,28 @@ export class SourceCourseCheckService{
   async receipt(user:InMemoryUserAccount,courseId:string,id:string,requestKey:string){const {row}=this.record(user,courseId,id),receipt=row.commands.find(command=>command.key===requestKey);if(!receipt)throw new NotFoundException('原操作回执不存在');return this.view(row,undefined,receipt);}
   preflight(user:InMemoryUserAccount,courseId:string,input:unknown){
     const course=sourceCheckCourse(this.store,this.students,user,courseId),command=validate(z.object(selection).strict(),input),model=this.models.resolve(command.modelId);
-    try{const prepared=prepareSourceCourseCheck(course,{...command,modelId:model.id});return{valid:true,available:this.modelAvailable(),courseRevision:course.revision,courseFingerprint:course.fingerprint,modelId:model.id,modelName:model.label,contextCharacters:prepared.contextCharacters,maxContextCharacters:SOURCE_CHECK_CONTEXT_LIMIT,targets:prepared.targets.map(({lessonId,title,objective})=>({lessonId,title,objective})),errorCode:null};}
-    catch(error){return{valid:false,available:this.modelAvailable(),courseRevision:course.revision,courseFingerprint:course.fingerprint,modelId:model.id,modelName:model.label,contextCharacters:null,maxContextCharacters:SOURCE_CHECK_CONTEXT_LIMIT,targets:[],errorCode:error instanceof Error&&error.message.startsWith('source_check_')?error.message:'source_check_selection_invalid'};}
+    const budget=sourceCheckBudget(command.lessonIds.length);
+    const common={available:this.modelAvailable(),courseRevision:course.revision,courseFingerprint:course.fingerprint,
+      modelId:model.id,modelName:model.label,maxContextCharacters:SOURCE_CHECK_CONTEXT_LIMIT,budget};
+    const prepare=(lessonIds:string[])=>prepareSourceCourseCheck(course,{lessonIds,modelId:model.id});
+    try{
+      const prepared=prepare(command.lessonIds);
+      return {...common,valid:budget.feasible,contextCharacters:prepared.contextCharacters,
+        targets:sourceCheckTargetCounts(prepared.targets,null),errorCode:budget.feasible?null:'source_check_target_budget',
+        suggestedLessonIds:budget.feasible?[]:command.lessonIds.slice(0,Math.ceil(command.lessonIds.length/2))};
+    }
+    catch(error){
+      const errorCode=error instanceof Error&&error.message.startsWith('source_check_')?error.message:'source_check_selection_invalid';
+      let suggestedLessonIds:string[]=[];
+      if(errorCode==='source_check_context_over_budget'){
+        // Offer a verified smaller selection. Never silently trim a source or change the submitted scope.
+        for(let count=Math.min(budget.maxTargets,command.lessonIds.length-1);count>0;count--){
+          const ids=command.lessonIds.slice(0,count);
+          try{prepare(ids);suggestedLessonIds=ids;break;}catch{/* Try a smaller scope. */}
+        }
+      }
+      return {...common,valid:false,contextCharacters:null,targets:[],errorCode,suggestedLessonIds};
+    }
   }
   async prepare(user:InMemoryUserAccount,courseId:string,input:unknown,session:InMemoryAuthSession){
     // A check keeps the request hash it had before the short test existed, so replays of older requests still match.
@@ -57,6 +83,9 @@ export class SourceCourseCheckService{
       const course=sourceCheckCourse(this.store,this.students,user,courseId),previous=this.store.find('sourceCourseChecks',{ownerUserId:user.id,requestKey:command.requestKey});
       if(previous){if(previous.courseId!==courseId||previous.requestHash!==hash)throw new ConflictException('原请求已用于其他核查题组');return this.view(previous,undefined,previous.commands.find(item=>item.key===command.requestKey&&item.kind==='prepare'));}
       if(course.revision!==command.expectedRevision||course.fingerprint!==command.courseFingerprint)throw new ConflictException('课程内容已更新，请重新读取目标');
+      const budget=sourceCheckBudget(command.lessonIds.length);
+      if(!budget.feasible)throw new BadRequestException(
+        `本次至少需要 ${budget.required} 次目标覆盖，题组最多提供 ${budget.available} 次。请分两组，每组先选 3 个目标。`);
       const model=this.models.resolve(command.modelId);if(!this.modelAvailable())throw new ServiceUnavailableException('小九AI当前未启用，请先连接模型再准备核查');
       let prepared;try{prepared=prepareSourceCourseCheck(course,{modelId:model.id,lessonIds:command.lessonIds});}catch{throw new BadRequestException('所选目标或来源不满足独立核查条件，请先查看准备预览');}
       const authorization=captureSourceCheckAuthorization(this.store,this.students,user,course,session);
@@ -118,7 +147,14 @@ export class SourceCourseCheckService{
     const command=validate(z.object({expectedRevision:revision,contentFingerprint:z.string().min(1).max(200),content:sourceCourseCheckContentSchema,requestKey:key}).strict(),input),hash=sourceCheckDigest({...command,requestKey:undefined});
     return this.store.transaction(async()=>{const {course,row}=this.record(user,courseId,id),prior=this.prior(row,command.requestKey,'edit',hash);if(prior)return this.view(row,undefined,prior);this.confirmCurrent(course,row,user,session);
       if(row.status!=='ready'||row.revision!==command.expectedRevision||row.contentFingerprint!==command.contentFingerprint||!row.content)throw new ConflictException('只能编辑当前未发布候选，请先比较最新版本');
-      let content;try{content=validateSourceCourseCheck(row.prepared,command.content);}catch{throw new BadRequestException('题目未满足目标、来源或完整答案结构，请核对后再保存');}const fingerprint=sourceCheckDigest(content);
+      let content;
+      try{content=validateSourceCourseCheck(row.prepared,command.content);}
+      catch(error){
+        if(error instanceof Error&&error.message==='source_check_question_repeated')throw new BadRequestException(duplicateMessage);
+        throw new BadRequestException('题目未满足目标、来源或完整答案结构，请核对后再保存');
+      }
+      if(sourceCheckHasOverlap(this.store,row,content))throw new BadRequestException(duplicateMessage);
+      const fingerprint=sourceCheckDigest(content);
       if(fingerprint!==row.contentFingerprint){row.contentHistory??=[];row.contentHistory.push({contentVersion:row.contentVersion??1,contentFingerprint:row.contentFingerprint,content:structuredClone(row.content),at:row.contentUpdatedAt??null,actorId:row.contentActorId??null,...(row.contentActorId===null?{modelId:row.prepared.modelId}:{})});row.contentVersion=(row.contentVersion??1)+1;row.content=structuredClone(content);row.contentFingerprint=fingerprint;row.contentUpdatedAt=new Date().toISOString();row.contentActorId=user.id;}
       this.expose(row,user,fingerprint);const receipt=this.command(row,user,command.requestKey,'edit',hash,{contentFingerprint:fingerprint,contentVersion:row.contentVersion??1});return this.view(row,undefined,receipt);
     });
@@ -130,6 +166,7 @@ export class SourceCourseCheckService{
       const task=await this.store.tasks.get(row.taskId);if(task?.state!=='succeeded'||task.ownerUserId!==user.id||task.kind!==sourceCheckTaskKind)throw new ConflictException('原生成任务尚未完成');
       validateSourceCourseCheck(row.prepared,row.content);const warning=!row.modelReview||row.modelReview.decision==='uncertain'||row.modelReview.outputFingerprint!==row.contentFingerprint;if(warning&&!command.acknowledgeReviewWarnings)throw new BadRequestException('仍有待核查问题，请明确选择是否用于练习');
       const pointer=this.store.find('sourceCourseCheckPublications',{id:courseId}),slot=sourceCheckSlot(pointer,row.purpose);if((slot?.revision??0)!==command.publicationRevision)throw new ConflictException('当前题组已更新，请读取发布版本后重新确认');
+      if(sourceCheckHasOverlap(this.store,row,row.content))throw new BadRequestException(duplicateMessage);
       if(slot?.checkId){const old=this.store.find('sourceCourseChecks',{id:slot.checkId,courseId,status:'published'});if(!old)throw new ConflictException('当前发布记录缺失，请先核对原版本');old.status='superseded';old.revision++;old.updatedAt=new Date().toISOString();}
       const now=new Date().toISOString(),nextRevision=(slot?.revision??0)+1,published={checkId:row.id,definitionFingerprint:row.contentFingerprint,revision:nextRevision};
       if(pointer){setSourceCheckSlot(pointer,row.purpose,published);pointer.updatedAt=now;}

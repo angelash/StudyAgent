@@ -14,12 +14,14 @@ export function teachingFixture(targetCount = 1) {
   const atoms: KnowledgeAtom[] = Array.from({ length: targetCount }, (_, index) => ({ id: 'qa:teaching:atom:' + index, version: 1, subject: 'math', grade: 3, term: 'both',
     name: '数量关系' + (index + 1), strand: '数与运算', curriculumVersion: 'qa-original-v1', objective: '根据数量关系独立解释合成情境中的已知与未知',
     successCriterion: '独立完成新题并说明选择这种数量关系的依据', prerequisiteIds: [], status: 'published' }));
-  for (const atom of atoms) {
+  for (const [index, atom] of atoms.entries()) {
     store.append('knowledgeAtoms', atom);
     for (let n = 0; n < 20; n++) {
       const id = atom.id + ':question:' + n, dimension: MeasurementDimension = n < 4 ? ['understanding', 'procedure', 'transfer', 'transfer'][n] as MeasurementDimension :
         ['understanding', 'procedure', 'retention', 'retention'][(n - 4) % 4] as MeasurementDimension;
-      store.append('questions', { id, subject: atom.subject, type: 'objective', stem: '合成工程题' + n + '，只用于验证材料选择', answer: n, analysis: '私有合成答案说明' + n,
+      const first = index + 1;
+      store.append('questions', { id, subject: atom.subject, type: 'objective', stem: `两组共 ${n + first} 张纸，第一组有 ${first} 张。第二组有几张？`,
+        answer: n, analysis: '私有合成答案说明' + n,
         difficultyLevel: 1, knowledgePointIds: [atom.id], status: 'published' });
       store.append('questionAnswerSchemas', { questionId: id, mode: 'numeric_blank', responseShape: {}, validationRules: {}, gradingConfig: {} });
       store.append('questionSources', { questionId: id, sourceType: 'internal_authoring', sourceName: '合成工程夹具', sourcePathOrUrl: 'qa:original', licenseClass: 'A_INTERNAL',

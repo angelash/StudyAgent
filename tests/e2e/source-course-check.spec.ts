@@ -17,6 +17,7 @@ test('one confirmed lesson prepares one explicit target and restores its indepen
   await expect(dialog.getByRole('button',{name:'预览核查范围',exact:true})).toBeDisabled();
   await dialog.locator('input[type=checkbox]').check();await expect(dialog.getByLabel('选择大模型')).toHaveValue('deepseek-v4-flash');
   await dialog.getByRole('button',{name:'预览核查范围',exact:true}).click();await expect(dialog).toContainText('完整输入已核对');await expect(dialog).toContainText('1个目标');
+  await expect(dialog).toContainText('每个目标需有 3 道不同的题供独立作答');
   await dialog.getByRole('button',{name:'准备这份题组',exact:true}).click();await confirmUI(page);
   await panel(page).getByRole('link',{name:'开始独立核查 →',exact:true}).click();await expect(page.getByRole('region',{name:'课堂练习题目',exact:true})).toBeVisible();
   const sessionId=new URL(page.url()).searchParams.get('session')!,initial=await call(actor,'GET','/learning/classroom/sessions/'+sessionId);
@@ -30,7 +31,11 @@ test('one confirmed lesson prepares one explicit target and restores its indepen
 });
 async function prepareUI(page:Page){await panel(page).getByRole('button',{name:'＋ 准备独立核查',exact:true}).click();const dialog=page.getByRole('dialog',{name:'选择这次要核查的目标',exact:true});await dialog.locator('input[type=checkbox]').nth(0).check();await dialog.locator('input[type=checkbox]').nth(1).check();await expect(dialog.getByLabel('选择大模型')).toHaveValue('deepseek-v4-flash');await dialog.getByRole('button',{name:'预览核查范围',exact:true}).click();await expect(dialog).toContainText('完整输入已核对');await dialog.getByRole('button',{name:'准备这份题组',exact:true}).click();}
 async function candidate(page:Page){const button=panel(page).getByRole('button',{name:'确认用于练习',exact:true});await expect.poll(async()=>panel(page).textContent(),{timeout:30000}).toContain('待确认用于练习');if(!await button.isVisible())await panel(page).locator('summary').filter({hasText:'管理题组候选与版本'}).click();await expect(button).toBeVisible();return button;}
-async function confirmUI(page:Page){await(await candidate(page)).click();const dialog=page.getByRole('dialog',{name:'将题组用于练习',exact:true});await dialog.getByLabel('同意将这份待审核题组用于练习').check();await dialog.getByRole('button',{name:'确认用于练习',exact:true}).click();}
+async function confirmUI(page:Page){await(await candidate(page)).click();const dialog=page.getByRole('dialog',{name:'将题组用于练习',exact:true});
+  const coverage=dialog.locator('.sc-check-coverage');
+  await expect(coverage).toBeVisible();
+  if(await coverage.getByRole('listitem').count()===2)await expect(coverage).toContainText('仅供观察');
+  await dialog.getByLabel('同意将这份待审核题组用于练习').check();await dialog.getByRole('button',{name:'确认用于练习',exact:true}).click();}
 async function readyByApi(actor:any,row:any){const candidate=await call(actor,'POST','/learning/source-courses/'+row.id+'/checks/prepare',{expectedRevision:row.revision,courseFingerprint:row.fingerprint,lessonIds:row.lessons.map((lesson:any)=>lesson.id),modelId:'deepseek-v4-flash',requestKey:crypto.randomUUID()});let view:any;await expect.poll(async()=>{view=await call(actor,'GET','/learning/source-courses/'+row.id+'/checks/'+candidate.id);return view.status;},{timeout:30000}).toBe('ready');return view;}
 
 for(const width of [390,768,1440])test('source check keeps independent first answers, frozen sources and exact course return at '+width,async({page})=>{

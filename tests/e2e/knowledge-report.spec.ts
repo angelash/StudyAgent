@@ -117,12 +117,21 @@ test('knowledge report: fourth-grade division trace links evidence, teaching and
   await f.call(next + '/complete', {});
   await page.goto(f.href);
   await followUps.getByRole('link', { name: '查看核查结果' }).click();
+  await expect(page.getByRole('region', { name: '原报告与本次核查对照' })).toContainText('暂不比较');
   await page.getByRole('link', { name: '回看来源报告原题' }).click();
   await expect(page.getByRole('heading', { name: '已定位到当时讨论的题目。' })).toBeVisible();
   expect(new URL(page.url()).searchParams.get('item')).toBe(blueprint.reportOrigin.itemId);
   await page.getByRole('button', { name: '回到本组报告与原作答' }).click();
   await expect(page.locator('.studio-report-history details[open]')).toContainText('版本 1');
   expect(await f.call(route + '/report')).toEqual({ ...archived, version, generatedAt });
+  await page.goto('/studio/profiles?' + new URLSearchParams({ studentId: f.studentId, subject: 'math' }));
+  await expect(page.getByRole('region', { name: '课程目标（估计）' })).toBeVisible();
+  await expect(page.getByRole('region', { name: '正式测量' })).toContainText(byId.get(target)!.name);
+  await expect(page.getByRole('region', { name: '复测计划' })).toContainText('尚未安排复测');
+  await page.getByRole('combobox', { name: '记录学科' }).selectOption('english');
+  await expect(page.getByRole('region', { name: '正式测量' })).toContainText('暂无正式测量证据');
+  await expect(page.getByRole('region', { name: '正式测量' })).not.toContainText(byId.get(target)!.name);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
 
 test('knowledge report: assessment graph connects scope targets and keeps node selection on resize and reload', async ({ page }) => {

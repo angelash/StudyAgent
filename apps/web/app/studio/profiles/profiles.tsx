@@ -95,7 +95,8 @@ function ActorProfiles({ identity }: { identity: SessionUser }) {
                 href={workspaceHref(area, { studentId: item.id, subject: context.subject })}>{label}</Link>)}
               {canManage && <Link className="workspace-button" href={'/parent/access?' + new URLSearchParams({ studentId: item.id })}>授权与学习码</Link>}
             </nav>
-            <LearnerCourseEstimates studentId={item.id} />
+            <LearnerCourseEstimates key={identity.id + ':' + item.id + ':' + context.subject} studentId={item.id} subject={context.subject}
+              expanded={item.id === (createdId || context.studentId || profiles[0]?.id)} />
           </article>;
         })}
         {canManage && <section className="workspace-profile-create">

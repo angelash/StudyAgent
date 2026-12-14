@@ -28,7 +28,7 @@ import { componentObservations } from './component-observations';
 import { verificationBlueprint, verificationResult } from './verification-blueprint';
 import { FAMILY_IDENTITY_VERSION, canonicalFamily, familyIdentityAffectsAtom } from './family-identity';
 import { reportAnalysisCompatibility } from './measurement-compatibility';
-import { originalPaperExposure } from './paper-exposure';
+import { paperExposed, questionExposure } from './question-exposure';
 import { controlledSessionOf, type ControlledDiagnosticSession } from './controlled-session-origin';
 import { controlledResponseOrigin } from './controlled-response-origin';
 import { controlledFeedbackHeld, controlledSubmissionReceipt } from './controlled-contrast-disclosure';
@@ -38,6 +38,7 @@ import { controlledActorIdentity } from './controlled-actor-identity';
 import { retentionDigest } from './retention-anchor';
 import { currentTeachingPractice, teachingPracticePacket, teachingPracticeQuestionSnapshot } from './textbook-teaching-practice';
 import { studyTrace } from './study-trace';
+import { compareReportAttempts } from './report-comparison';
 import type { DiagnosticReportLinks, DiagnosticReportOrigin } from '@study-agent/contracts';
 import { courseTargetsCovered, currentCourseOrigin, prepareCourseOrigin, sameCourseUnit } from './course-assessment-origin';
 
@@ -162,29 +163,30 @@ export class DiagnosticsService {
     if (!targets.length || targets.some((id) => !allowed.has(id))) throw new BadRequestException('评测知识点超出已确认的学习进度');
     const targetSet = new Set(targets);
     if (command.includePrerequisites && !specification) for (const id of this.curriculum.prerequisiteClosure(targets)) targetSet.add(id);
-    // Rendering a practice item is already exposure, even if its answer was never submitted.
-    // Training and abandoned assessments must not later be presented as independent new probes.
-    const seen = new Set([
-      ...this.store.select('diagnosticSessions', { studentId: command.studentId }).flatMap((item) => item.questionSnapshots.map((entry) => entry.id)),
-      ...this.store.select('practiceSessions', { studentId: command.studentId }).flatMap((item) => item.questionIds),
-      ...originalPaperExposure(this.store, command.studentId),
-    ]);
     const atomMap = new Map(this.store.inspect('knowledgeAtoms').map((item) => [item.id, item]));
     const teachingMaterials = teaching ? new Set(teaching.materials.map(material => material.measurementId)) : undefined;
-    const candidates = eligibleMeasurements(this.store, [...targetSet]).filter((item) => {
+    const eligible = eligibleMeasurements(this.store, [...targetSet]).filter((item) => {
       const atom = atomMap.get(item.atomId);
       return targetSet.has(item.atomId) && atom?.subject === scope.subject && atom.grade <= scope.grade &&
-        (!teachingMaterials || teachingMaterials.has(item.id)) && (!(teaching || ['verification', 'retest'].includes(command.intent)) || !seen.has(item.questionId));
+        (!teachingMaterials || teachingMaterials.has(item.id));
     });
+    const { seen, keys, aliases } = questionExposure(this.store, command.studentId, command.subject, eligible.map(item => item.questionId));
+    const independent = teaching || ['verification', 'retest'].includes(command.intent);
+    const candidates = independent ? eligible.filter(item => !seen.has(item.questionId)) : eligible;
     const coverage: DiagnosticSession['coverage'] = [...targetSet].map((atomId) => ({ atomId, selected: 0, required: 2,
       role: (hypothesis ? atomId === hypothesis.atomId ? 'target' : 'prerequisite' : targets.includes(atomId) ? 'target' : 'prerequisite') as 'target' | 'prerequisite' }));
-    const { selected, blueprint } = selectBlueprintItems(command, candidates, coverage, seed, seen, scope.minutesPerSession, scope.grade, specification);
+    const { selected, blueprint } = selectBlueprintItems(command, candidates, coverage, seed, seen, scope.minutesPerSession, scope.grade, specification, keys);
+    if (independent) for (const point of coverage) {
+      if (point.selected < point.required && eligible.some(item => item.atomId === point.atomId && aliases.has(item.questionId)))
+        point.missingReason = '已排除接触过的原题和同内容题。' + (point.missingReason ?? '目前可用的新题不足。');
+    }
     if (teaching) {
       blueprint.title = command.intent === 'retest' ? '本课到期新题核查' : '本课独立检查';
       blueprint.focus = '使用本课准确采用的原材料，逐目标保留本次安排与缺口。已接触的题目不会作为独立新题。';
       blueprint.teachingCoverage = targets.flatMap(atomId => (command.intent === 'retest' ? ['retention'] as const : ['understanding', 'procedure', 'transfer'] as const).map(purpose => {
         const refs = new Set(teaching!.checks.filter(check => check.atomId === atomId && check.purpose === purpose).flatMap(check => check.materials.map(material => material.measurementId))),
-          available = candidates.filter(item => refs.has(item.id)).length, count = selected.filter(item => refs.has(item.id)).length, required = purpose === 'transfer' || purpose === 'retention' ? 2 : 1;
+          available = new Set(candidates.filter(item => refs.has(item.id)).map(item => keys.get(item.questionId) ?? item.questionId)).size,
+          count = selected.filter(item => refs.has(item.id)).length, required = purpose === 'transfer' || purpose === 'retention' ? 2 : 1;
         return { atomId, purpose, selected: count, required, available, ...(count < required ? { missingReason: available < required ? '原材料中的未曝光题族不足，请补充审核材料后再核对。' : '受本次题量或时间预算限制，其余目标继续保留待核查。' } : {}) };
       }));
       for (const point of coverage) {
@@ -499,7 +501,7 @@ export class DiagnosticsService {
       elapsedMs: command.elapsedMs, hintLevel: Math.max(0, ...this.store.select('diagnosticHints', { sessionId: sessionId, itemId: mapping.id }).map((item) => item.level)),
       observationCode: grade.correct === false ? command.disposition === 'dont_know' ? 'reported_dont_know' : mapping.observationCode : null,
       gradingReason: grade.reason, retentionDelayDays: session.intent === 'retest' ? delay : null,
-      priorExposure: Boolean(session.exposedQuestionIds?.includes(mapping.questionId) || originalPaperExposure(this.store, session.studentId).has(mapping.questionId)),
+      priorExposure: Boolean(session.exposedQuestionIds?.includes(mapping.questionId) || paperExposed(this.store, session.studentId, session.subject, question)),
       submittedAt: new Date().toISOString(), gradingVersion: 'deterministic-rubric-v2', requestKey: command.requestKey ?? `${sessionId}:${mapping.id}`,
       ...(commandHash ? { requestHash: commandHash } : {}),
       ...('scoreDetails' in grade && grade.scoreDetails ? { scoreDetails: grade.scoreDetails } : {}),
@@ -651,7 +653,8 @@ export class DiagnosticsService {
   }
 
   reportLinks(user: InMemoryUserAccount, sessionId: string): DiagnosticReportLinks {
-    const { studentId, subject, status } = this.requireSession(user, sessionId);
+    const current = this.requireSession(user, sessionId);
+    const { studentId, subject, status, reportOrigin } = current;
     if (status !== 'completed') throw new ConflictException('请先完成来源评测');
     const followUps = this.store.select('diagnosticSessions', { studentId, subject, intent: 'verification' }).flatMap(session => {
       const origin = session.reportOrigin;
@@ -662,7 +665,15 @@ export class DiagnosticsService {
           !session.itemSnapshots.some(item => item.atomId === target.id && session.itemIds.includes(item.id))) return [];
       return [{ sessionId: session.id, origin, targetName: target.name, status: session.status, startedAt: session.startedAt }];
     }).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
-    return { sessionId, studentId, subject, followUps };
+    const links: DiagnosticReportLinks = { sessionId, studentId, subject, followUps };
+    if (reportOrigin) {
+      const source = this.requireSession(user, reportOrigin.sessionId);
+      const first = this.store.find('diagnosticReports', { sessionId: source.id, version: reportOrigin.version });
+      const latest = this.store.select('diagnosticReports', { sessionId }).sort((a,b) => b.version - a.version)[0];
+      if (first && latest) links.comparison = compareReportAttempts({ session: source, report: first.report, version: first.version },
+        { session: current, report: latest.report, version: latest.version });
+    }
+    return links;
   }
 
   reportStudyTrace(user: InMemoryUserAccount, sessionId: string) {

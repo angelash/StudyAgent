@@ -45,41 +45,44 @@ export function blueprintPolicy(command: DiagnosticStart, minutes: number, grade
 }
 
 export function selectBlueprintItems(command: DiagnosticStart, candidates: MeasurementItem[], coverage: DiagnosticSession['coverage'],
-  seed: string, seen: Set<string>, minutes: number, grade: number, specification?: DiagnosticVerificationBlueprint) {
+  seed: string, seen: Set<string>, minutes: number, grade: number, specification?: DiagnosticVerificationBlueprint, contentKeys?: ReadonlyMap<string, string>) {
+  const key = (item: MeasurementItem) => contentKeys?.get(item.questionId) ?? 'id:' + item.questionId;
   const policy = blueprintPolicy(command, minutes, grade), selected: MeasurementItem[] = [], used = new Set<string>();
   const families = new Map<string, Set<string>>(), dimensions = new Map<string, Set<MeasurementDimension>>();
   const rank = (item: MeasurementItem) => createHash('sha256').update(`${seed}:${item.id}`).digest('hex');
   let seconds = 0, verification: DiagnosticVerificationBlueprint | undefined;
   if (specification) {
-    const choice = selectVerificationItems(specification, candidates, new Set(coverage.map(point => point.atomId)), seed, policy.itemLimit, policy.minutesLimit * 60);
+    const choice = selectVerificationItems(specification, candidates, new Set(coverage.map(point => point.atomId)), seed, policy.itemLimit, policy.minutesLimit * 60, contentKeys);
     verification = choice.verification; seconds = choice.seconds; selected.push(...choice.selected);
     for (const point of coverage) {
       point.required = specification.groups.filter(group => group.atomId === point.atomId).reduce((sum, group) => sum + group.minIndependentFamilies, 0);
       point.selected = selected.filter(item => item.atomId === point.atomId).length;
     }
-    for (const item of selected) { used.add(item.questionId); families.set(item.atomId, new Set([...(families.get(item.atomId) ?? []), canonicalFamily(item)])); }
+    for (const item of selected) { used.add(key(item)); families.set(item.atomId, new Set([...(families.get(item.atomId) ?? []), canonicalFamily(item)])); }
   } else for (let round = 0; round < policy.itemLimit && selected.length < policy.itemLimit; round++) {
     for (const point of coverage) {
       if (selected.length >= policy.itemLimit) break;
-      const options = candidates.filter(item => item.atomId === point.atomId && !used.has(item.questionId) &&
+      const options = candidates.filter(item => item.atomId === point.atomId && !used.has(key(item)) &&
         !families.get(point.atomId)?.has(canonicalFamily(item)) && seconds + item.expectedSeconds <= policy.minutesLimit * 60);
       const anchor = (item: MeasurementItem) => round === 0 && command.intent !== 'phase' && ['understanding', 'procedure'].includes(item.dimension) ? 0 : 1;
       options.sort((a, b) => Number(seen.has(a.questionId)) - Number(seen.has(b.questionId)) || anchor(a) - anchor(b) ||
         Number(dimensions.get(point.atomId)?.has(a.dimension) ?? false) - Number(dimensions.get(point.atomId)?.has(b.dimension) ?? false) ||
         policy.dimensions.indexOf(a.dimension) - policy.dimensions.indexOf(b.dimension) || a.difficulty - b.difficulty || rank(a).localeCompare(rank(b)));
       const item = options[0]; if (!item) continue;
-      selected.push(structuredClone(item)); used.add(item.questionId); seconds += item.expectedSeconds; point.selected++;
+      selected.push(structuredClone(item)); used.add(key(item)); seconds += item.expectedSeconds; point.selected++;
       families.set(point.atomId, new Set([...(families.get(point.atomId) ?? []), canonicalFamily(item)]));
       dimensions.set(point.atomId, new Set([...(dimensions.get(point.atomId) ?? []), item.dimension]));
     }
   }
   for (const point of coverage) {
     const available = candidates.filter(item => item.atomId === point.atomId);
-    point.available = new Set(available.map(item => item.questionId)).size;
+    point.available = new Set(available.map(key)).size;
+    const repeated = available.some(item => used.has(key(item)) && !selected.some(chosen => chosen.questionId === item.questionId && chosen.atomId === point.atomId));
     if (point.selected < point.required) point.missingReason = !available.length ? '暂缺可用且已审核的量化题。' :
+      repeated ? '已排除同组内容重复的题目，当前题组未覆盖全部目标要求。' :
       new Set(available.map(canonicalFamily)).size < point.required ? '不同题族不足，不能用同题重复补充独立证据。' : '受本组题量或时间预算限制，本次尚未充分覆盖。';
   }
-  const unused = candidates.some(item => !used.has(item.questionId) && !families.get(item.atomId)?.has(canonicalFamily(item)) && (!verification || verification.groups.some(group =>
+  const unused = candidates.some(item => !used.has(key(item)) && !families.get(item.atomId)?.has(canonicalFamily(item)) && (!verification || verification.groups.some(group =>
     group.atomId === item.atomId && group.dimensions.includes(item.dimension) && group.selectedFamilies.length < group.minIndependentFamilies)));
   const stopReason = verification?.fullyCovered ? 'verification_groups' : selected.length >= policy.itemLimit ? 'item_budget' : unused ? 'time_budget' : 'available_families';
   const warnings: string[] = [];
@@ -98,7 +101,7 @@ export function selectBlueprintItems(command: DiagnosticStart, candidates: Measu
     prerequisiteAtomIds: coverage.filter(point => point.role === 'prerequisite').map(point => point.atomId), groups,
     dimensions: (['understanding', 'procedure', 'transfer', 'retention'] as MeasurementDimension[]).map(dimension => ({ dimension,
       selected: selected.filter(item => item.dimension === dimension).length,
-      available: new Set(candidates.filter(item => item.dimension === dimension).map(item => item.questionId)).size })), warnings,
+      available: new Set(candidates.filter(item => item.dimension === dimension).map(key)).size })), warnings,
     ...(verification ? { verification } : {}),
     ...(command.adaptive ? { routing: { mode: 'adaptive' as const, version: ROUTING_VERSION,
       description: '范围与题量已冻结，作答时逐题选择本组中的下一道核查题；先观察基础，再区分先修、步骤和迁移。提示、跳过或待复核表达不当作独立对错。' } } : {}) };

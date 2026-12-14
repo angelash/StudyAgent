@@ -1,4 +1,5 @@
 'use client';
+import { RoundingExperiment } from './rounding-experiment';
 import { classroomMathMarkdown } from '@study-agent/contracts';
 import { LoginLink } from '../../../components/login-link';
 import {commitWorkspaceNavigation} from '../../../lib/workspace-exit-guard';
@@ -655,6 +656,7 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
         {lesson.steps.slice(page * 3, Math.min(session.revealed, (page + 1) * 3)).map((step, index) => <section className="cl-board-step" id={'board-' + step.id} key={step.id} data-current={step.id === current.id}>
           <span className="cl-step-phase">{String(page * 3 + index + 1).padStart(2, '0')} / {step.phase}</span>
           <BoardStep step={step} sentence={session.sentenceCursor ?? 0} full={step.id !== current.id} unitCount={classroomStepUnits(session,step).length} codeContext={{ownerUserId:session.ownerUserId,sessionId:session.id}} onExperiment={pause}/>
+          {lesson.roundingExperiment && step.phase === 'orient' && <RoundingExperiment key={lesson.id} onInteract={pause}/>}
           {visuals.rows.filter(row=>row.selected&&row.stepId===step.id).map(row=><VisualImage key={row.id} row={row}/>)}
           {step.id === current.id && step.phase === 'check' && !!lesson.questions.length && !standalonePractice &&
             <button ref={checkpointButton} className="cl-expand-practice" disabled={busy} onClick={openCheckpoint}>

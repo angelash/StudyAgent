@@ -1,10 +1,11 @@
 import { failGenerationTask } from '../ai/gateway-error';
+import { sourceCheckBudget } from '@study-agent/contracts';
 import { ConflictException,Injectable,Logger,type OnApplicationBootstrap,type OnModuleDestroy } from '@nestjs/common';
 import { InMemoryStoreService } from '../../infrastructure/in-memory-store.service';
 import type { TaskRow } from '../../infrastructure/task-repository';
 import { StudentsService } from '../students/students.service';
 import { XiaojiuChatService } from '../ai/xiaojiu-chat.service';
-import { sourceCheckTaskKind,reconcileSourceCheck } from './source-course-check.service';
+import { sourceCheckTaskKind,sourceCheckHasOverlap,reconcileSourceCheck } from './source-course-check.service';
 import { sourceCheckAuthority } from './source-course-check-access';
 import { sourceCheckDigest,validateSourceCourseCheck } from './source-course-check-content';
 import { sourceCheckJsonSchema,sourceCheckReviewJsonSchema,validateSourceCheckReview } from './source-course-check-generation';
@@ -30,7 +31,10 @@ export class SourceCourseCheckWorkerService implements OnApplicationBootstrap,On
     for(let attempt=0;attempt<4;attempt++)try{return await this.store.transaction(()=>{
       const row=this.store.find('sourceCourseChecks',{id:String(task.payload.checkId),ownerUserId:task.ownerUserId,taskId:task.id});
       if(!row||row.courseId!==task.payload.courseId||row.requestHash!==task.payloadHash||!['queued','generating'].includes(row.status))throw Error('source_check_no_longer_available');
-      sourceCheckAuthority(this.store,this.students,row);change(row);row.revision++;row.updatedAt=new Date().toISOString();return structuredClone(row);
+      sourceCheckAuthority(this.store,this.students,row);
+      change(row);
+      if(row.content&&sourceCheckHasOverlap(this.store,row,row.content))throw Error('source_check_question_repeated');
+      row.revision++;row.updatedAt=new Date().toISOString();return structuredClone(row);
     },complete?{id:task.id,token:task.leaseToken!,result:{checkId:task.payload.checkId}}:{id:task.id,token:task.leaseToken!,mode:'checkpoint',progress:{stage:'source-check'}});
     }catch(error){if(attempt===3||!(error instanceof ConflictException)||!error.message.includes('数据已更新'))throw error;}
     throw Error('source_check_checkpoint_failed');
@@ -45,7 +49,13 @@ export class SourceCourseCheckWorkerService implements OnApplicationBootstrap,On
     try{
       let snapshot=await this.persist(task,row=>{row.status='generating';});
       if(!snapshot.originalContent){
-        const response=await this.chat.structured(this.request(snapshot,abort.signal,{stage:'writing',instruction:'写4至8道新的情境题。使用给定目标lessonId和sourceKey；每题关联目标须有对应来源，覆盖全部目标。不得把来源键写进自然题干。'+(snapshot.purpose==='baseline'?'这组题在开课前作答，用来估计学习者的起点：直接考查各课时目标本身，不要求记得课程讲解里的说法或例子。':'')}),sourceCheckJsonSchema,value=>validateSourceCourseCheck(snapshot.prepared,value));
+        const budget=sourceCheckBudget(snapshot.prepared.targets.length);
+        const size=budget.feasible?budget.minimumQuestions:budget.maxQuestions;
+        const instruction=`写 ${size} 至 ${budget.maxQuestions} 道新情境题。每题最多关联两个目标，每个目标尽量设计 ${budget.minimumPerTarget} 个不同的独立作答机会。`+
+          '每题关联目标须有对应来源，覆盖全部目标。使用给定目标 lessonId 和 sourceKey，来源键不写进自然题干。'+
+          (snapshot.purpose==='baseline'?'这组题在开课前作答，用来估计学习者的起点：直接考查各课时目标本身，不要求记得课程讲解里的说法或例子。':'');
+        const response=await this.chat.structured(this.request(snapshot,abort.signal,{stage:'writing',instruction}),
+          sourceCheckJsonSchema,value=>validateSourceCourseCheck(snapshot.prepared,value));
         if(response.modelId!==snapshot.prepared.modelId)throw Error('source_check_model_changed');const{modelId:_id,modelName,...content}=response;
         snapshot=await this.persist(task,row=>{row.originalContent=structuredClone(content);row.content=structuredClone(content);row.draftFingerprint=sourceCheckDigest(content);row.contentFingerprint=row.draftFingerprint;row.modelName=modelName;row.generationStage='reviewing';});
       }
