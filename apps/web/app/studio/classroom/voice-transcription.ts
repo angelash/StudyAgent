@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import type { SpeechTranscription, SpeechTranscriptionStatus } from '@study-agent/contracts';
-import { apiBaseUrl, apiRequest, getAuthToken } from '../../../lib/api';
+import { apiRequest, apiResponse } from '../../../lib/api';
 
 const recordingTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
 type Handlers = { onText: (text: string) => void; onError: (message: string) => void;
@@ -33,12 +33,11 @@ export function useServerTranscription() {
   const available = Boolean(status?.enabled && typeof window !== 'undefined' && typeof MediaRecorder !== 'undefined' && navigator.mediaDevices?.getUserMedia);
 
   async function upload(blob: Blob, current: Recording, handlers: Handlers) {
-    const data = new FormData(), token = getAuthToken(), type = blob.type.split(';')[0] || 'audio/webm';
+    const data = new FormData(), type = blob.type.split(';')[0] || 'audio/webm';
     data.append('audio', blob, 'question.' + (type.split('/')[1] ?? 'webm'));
     try {
       const signal = AbortSignal.any([current.controller.signal, AbortSignal.timeout(35000)]);
-      const response = await fetch(apiBaseUrl + '/api/ai/speech/transcriptions', { method: 'POST', credentials: 'include', signal,
-        headers: token ? { authorization: 'Bearer ' + token } : {}, body: data });
+      const response = await apiResponse('/ai/speech/transcriptions', { method: 'POST', signal, body: data });
       const payload = await response.json().catch(() => null) as { data?: SpeechTranscription; error?: { message?: string }; message?: string } | null;
       if (session.current !== current) return;
       if (signal.aborted || !response.ok || !payload?.data?.text?.trim()) throw new Error('transcription_unavailable');

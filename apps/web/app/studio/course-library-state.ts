@@ -1,5 +1,12 @@
 import type { ClassroomCatalog, StudioCourse, SourceCourseSummary } from '@study-agent/contracts';
 
+/** Use the recorded origin, never a title match or the absence of a model name. */
+export function sourceCourseCredit(origin: SourceCourseSummary['origin']) {
+  if (origin === 'study-template') return { label: 'StudyAgent 自编课', practice: '自编练习' };
+  if (origin === 'primary-library') return { label: '小学课程库导入', practice: '随堂练习' };
+  return null;
+}
+
 export type CourseFilters = {
   query: string;
   grade: string;
@@ -68,7 +75,8 @@ export function libraryCourses(courses: StudioCourse[], classroom: ClassroomCata
       grade:course.grade, total:course.lessonCount, viewed:course.viewed,
       state:course.lessonCount > 0 && course.viewed === course.lessonCount ? 'complete' : course.lastStudied ? 'active' : 'new',
       lastStudied:course.lastStudied, added:course.createdAt, sourceCourse:course,
-      searchText:template ? templateSearchText(course.title, course.goal, course.grade) : [course.title,course.goal,'资料 PDF 生成课程'].join(' ') });
+      searchText:template ? templateSearchText(course.title, course.goal, course.grade)
+        : [course.title,course.goal,'资料',sourceCourseCredit(course.origin)?.label ?? 'PDF 生成课程'].join(' ') });
   }
   if (classroom) {
     const lessons = classroom.course.units.flatMap(unit => unit.lectures.flatMap(lecture => lecture.lessons));

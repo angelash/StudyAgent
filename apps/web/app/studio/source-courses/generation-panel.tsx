@@ -21,7 +21,8 @@ export function GenerationReview({row}:{row:SourceCourseView}){
     {state.scopeNote&&<p><b>本次教学范围：</b>{state.scopeNote}</p>}{state.uncoveredSourceKeys.length>0&&<p>未编入本次教学：{row.sources.filter(source=>state.uncoveredSourceKeys.includes(source.key)).map(source=>`${source.title}·第${source.page}${source.kind==='text'?'段':'页'}`).join('、')}。</p>}</section>;
 }
 export function GenerationOrigin({row}:{row:SourceCourseView}){
-  if(!row.permissions.manage)return null;const input=row.generationInput;
+  if(!row.permissions.manage || (row.origin && !row.generationInput && !row.compilation && !row.generation))return null;
+  const input=row.generationInput;
   const model=row.compilation??row.generation;
   return <details className="sc-generation-origin"><summary>查看原始生成目标与模型</summary>{input?<dl><div><dt>生成时名称</dt><dd>{input.title}</dd></div><div><dt>生成时目标</dt><dd>{input.goal}</dd></div><div><dt>原定语言与预算</dt><dd>{language(input.language)} · 每次{input.minutesPerSession}分钟</dd></div><div><dt>本次实际模型</dt><dd>{model?.modelName??'尚未开始调用'}{model?.modelId?' · '+model.modelId:''}</dd></div></dl>:<p>这份旧记录没有可核对的原始生成输入，不能用当前目标倒推。</p>}</details>;
 }

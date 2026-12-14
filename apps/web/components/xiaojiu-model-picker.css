@@ -61,6 +61,9 @@
   border:0;
   border-radius:4px;
   padding:3px 2px;
+  width:auto;
+  height:auto;
+  white-space:nowrap;
   min-height:24px;
   font:inherit;
   color:var(--study-info,#3b5c92);

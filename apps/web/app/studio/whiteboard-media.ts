@@ -1,7 +1,7 @@
 'use client';
 import { WHITEBOARD_SPEECH_VERSION, whiteboardTimeline } from '@study-agent/contracts';
 import type { WhiteboardPresentation, WhiteboardTimeline, WhiteboardTimelineEntry } from '@study-agent/contracts';
-import { apiBaseUrl, getAuthToken } from '../../lib/api';
+import { apiResponse } from '../../lib/api';
 import { whiteboardWebmDuration } from './whiteboard-webm';
 import { whiteboardApiPath, isQuestionWhiteboard, type PlayableWhiteboard } from './whiteboard-original';
 
@@ -11,10 +11,9 @@ export function assertWhiteboardActive(signal: AbortSignal) {
 }
 export async function whiteboardAudio(board: PlayableWhiteboard, unit: WhiteboardTimelineEntry | WhiteboardPresentation['units'][number],
   voice: string, signal: AbortSignal): Promise<Blob> {
-  const token = getAuthToken();
-  const response = await fetch(apiBaseUrl + '/api' + whiteboardApiPath(board, 'narration') +
-    '/narration/' + encodeURIComponent(unit.sceneId), { method: 'POST', credentials: 'include', signal,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+  const response = await apiResponse(whiteboardApiPath(board, 'narration') +
+    '/narration/' + encodeURIComponent(unit.sceneId), { method: 'POST', signal,
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...(voice ? { voice } : {}), presentationVersion: WHITEBOARD_SPEECH_VERSION,
       fingerprint: board.fingerprint, unitId: unit.id, ...(isQuestionWhiteboard(board) ? { replyFingerprint: board.replyFingerprint, teachingVersionId: board.teachingVersionId ?? 'original' } : {}) }) });
   if ([401, 403, 404].includes(response.status)) throw new WhiteboardAccessError('当前访问权限已变化，请重新确认身份。');

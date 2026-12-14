@@ -213,4 +213,83 @@ describe('shared read cache for workspace lists', () => {
     expect(await load()).toBe(3);
     expect(fetcher).toHaveBeenCalledTimes(4);
   });
+
+  it('binds the confirmed actor to private reads and writes without overriding recovery or authentication', async () => {
+    browser();
+    vi.resetModules();
+    const { refreshSessionUser } = await import('../../../web/lib/session-user');
+    const { apiRequest: request } = await import('../../../web/lib/api');
+    const { sharedRequest: shared } = await import('../../../web/lib/shared-resource');
+    const fetcher = stubFetch(url => url.endsWith('/auth/me')
+      ? reply({ id: 'confirmed', role: 'parent', displayName: 'A', principal: 'a' }) : reply(rows));
+    await refreshSessionUser();
+    await shared('/learning/students');
+    await shared('/ai/model-status');
+    await request('/students', { method: 'POST', body: '{}' });
+    await request('/ai/assistant/history', { headers: new Headers({ 'x-study-actor': 'original' }) });
+    await request('/learning/students', {}, 'alternate-token');
+    await request('/learning/students', { headers: { authorization: 'Bearer alternate' } });
+    await request('/auth/me');
+    await request('/auth/login', { method: 'POST', body: '{}' });
+    const headers = fetcher.mock.calls.map(([, options]) => new Headers(options?.headers));
+    expect(headers.map(h => h.get('X-Study-Actor'))).toEqual([null, 'confirmed', 'confirmed', 'confirmed', 'original', null, null, null, null]);
+    expect(headers[5].get('Authorization')).toBe('Bearer alternate-token');
+    expect(headers[6].get('Authorization')).toBe('Bearer alternate');
+  });
+
+  it('keeps the confirmed owner for multipart uploads, range reads and legacy cookie or current-token clients', async () => {
+    browser();
+    vi.resetModules();
+    const { bindRequestActor, apiResponse, apiRequest: request, setAuthToken: signIn } = await import('../../../web/lib/api');
+    const check = vi.fn();
+    bindRequestActor('A', check);
+    const fetcher = stubFetch((_url, index) => index === 1 ? new Response('abc', { status: 206 }) : reply(rows, index === 4 ? 403 : 200));
+    const data = new FormData();
+    data.set('file', new Blob(['三天的记录']), 'reading.txt');
+    await apiResponse('/learning/source-courses/materials/text-file', { method: 'POST', body: data });
+    const partial = await apiResponse('/learning/projects/fixture', { headers: { Range: 'bytes=0-2' } });
+    expect(partial.status).toBe(206);
+    expect(await partial.text()).toBe('abc');
+    await request('/students', { method: 'POST', body: '{}' }, null);
+    signIn('session-value');
+    bindRequestActor('B', check);
+    await request('/learning/students', {}, 'session-value');
+    const refused = await apiResponse('/ai/speech/transcriptions', { method: 'POST', body: data });
+    expect(refused.status).toBe(403);
+    expect(check).toHaveBeenCalledTimes(1);
+    const headers = fetcher.mock.calls.map(([, options]) => new Headers(options?.headers));
+    expect(headers.map(h => h.get('X-Study-Actor'))).toEqual(['A', 'A', 'A', 'B', 'B']);
+    expect(headers[0].has('Content-Type')).toBe(false);
+    expect(headers[1].get('Range')).toBe('bytes=0-2');
+    expect(headers[2].get('Content-Type')).toBe('application/json');
+    expect(headers[4].get('Authorization')).toBe('Bearer session-value');
+    expect(fetcher.mock.calls[4][1]?.body).toBe(data);
+  });
+
+  it('keeps shared reads on same-owner focus and rejects a late learner list after a cookie switch', async () => {
+    const host = browser();
+    vi.resetModules();
+    const { refreshSessionUser } = await import('../../../web/lib/session-user');
+    const { loadLearners: load } = await import('../../../web/lib/learners');
+    let owner = 'first';
+    const slow = delayedResponse();
+    let reads = 0;
+    const fetcher = stubFetch(url => url.endsWith('/auth/me')
+      ? reply({ id: owner, role: 'parent', displayName: 'A', principal: 'a' })
+      : ++reads === 1 ? slow.response : reply([]));
+    await refreshSessionUser();
+    const pending = load();
+    host.dispatchEvent(new Event('focus'));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    const sameOwner = load();
+    expect(reads).toBe(1);
+    owner = 'second';
+    host.dispatchEvent(new Event('focus'));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    slow.finish(reply(rows));
+    await Promise.all([pending, sameOwner].map(result => expect(result).rejects.toMatchObject({ name: 'AbortError' })));
+    await expect(load()).resolves.toEqual([]);
+    expect(new Headers(fetcher.mock.calls.at(-1)?.[1]?.headers).get('X-Study-Actor')).toBe('second');
+  });
 });

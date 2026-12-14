@@ -18,8 +18,44 @@ async function account(page: Page, children = 0) {
   await page.getByRole('button', { name: '登录，查看学习记录 →' }).click();
   await expect(page).toHaveURL(/\/studio(?:\?|$)/);
   await expect(page.getByRole('region', { name: '下一步学习' })).toBeVisible();
-  return { headers, profiles };
+  return { headers, profiles, ownerId: data.user.id as string };
 }
+
+test('a profile form survives same-owner focus but cannot save under another tab’s new family', async ({ page }) => {
+  const first = await account(page);
+  // A document navigation drops the in-memory login token. Subsequent reads use the shared cookie.
+  await page.goto('/studio/profiles');
+  const nickname = page.getByLabel('孩子昵称');
+  await nickname.fill('尚未保存的合成档案');
+  const checked = page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/me');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  expect((await checked).status()).toBe(200);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(nickname).toHaveValue('尚未保存的合成档案');
+
+  // Hold the first tab's identity check so that the stale form really reaches the server.
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/auth/me', async route => { await held; await route.continue(); });
+  const other = await page.context().newPage();
+  const second = await account(other, 1);
+  try {
+    const refused = page.waitForResponse(response =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/students');
+    await page.getByRole('button', { name: '保存档案', exact: true }).click();
+    const response = await refused;
+    expect(await response.request().headerValue('x-study-actor')).toBe(first.ownerId);
+    expect(response.status()).toBe(403);
+  } finally { release(); }
+  await expect(page.getByRole('article', { name: '首页孩子1', exact: true })).toBeVisible();
+  await expect(nickname).toHaveValue('');
+  for (const family of [first, second]) {
+    const result = await fetch(api + '/learning/students', { headers: family.headers });
+    expect(result.status).toBe(200);
+    expect((await result.json()).data.map((entry: { id: string }) => entry.id)).toEqual(family.profiles.map(entry => entry.id));
+  }
+  await other.close();
+});
 
 test('learning home offers clear entry and works on phone, tablet and desktop', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));

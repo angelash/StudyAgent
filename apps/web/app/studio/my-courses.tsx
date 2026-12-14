@@ -6,7 +6,7 @@ import {sharedRequest} from '../../lib/shared-resource';
 import { workspaceHref } from '../../lib/workspace-navigation';
 import { CourseCover } from './classroom/diagram';
 import { StudyTemplates } from './course-templates';
-import { defaultCourseFilters, filterLibraryCourses, libraryCourses, readCourseFilters, writeCourseFilters, type CourseFilters, type LibraryCourse } from './course-library-state';
+import { defaultCourseFilters, filterLibraryCourses, libraryCourses, readCourseFilters, sourceCourseCredit, writeCourseFilters, type CourseFilters, type LibraryCourse } from './course-library-state';
 import './classroom/classroom.css';
 import './course-library.css';
 
@@ -114,7 +114,10 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
         {Array.from({ length: 12 }, (_, index) => <option key={index} value={index + 1}>{index + 1}年级</option>)}
         <option value="unknown">未标年级</option>
       </select></label>}
-      <label>内容来源<select aria-label="内容来源" value={filters.source} onChange={event => update({ source: event.target.value as CourseFilters['source'] })}><option value="all">全部来源</option><option value="authored">自编主题课程</option><option value="curriculum">教材与学习范围课程</option><option value="material">自己的资料课程</option></select></label>
+      <label>内容来源<select aria-label="内容来源" value={filters.source} onChange={event => update({ source: event.target.value as CourseFilters['source'] })}>
+        <option value="all">全部来源</option><option value="authored">自编主题课程</option><option value="curriculum">教材与学习范围课程</option>
+        <option value="material">资料与导入课程</option>
+      </select></label>
       <label>最近学习<select aria-label="最近学习" value={filters.recent} onChange={event => update({ recent: event.target.value as CourseFilters['recent'] })}><option value="all">不限时间</option><option value="7">近7天</option><option value="30">近30天</option></select></label>
       <label>排序<select aria-label="课程排序" value={filters.sort} onChange={event => update({ sort: event.target.value as CourseFilters['sort'] })}><option value="recent">最近学习</option><option value="added">最近添加</option><option value="title">课程名称</option></select></label>
     </div>
@@ -134,8 +137,9 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
       const body = <><div>
         <small>{label}</small><h2>{row.title} {row.state === 'new' && <em>新</em>}</h2>
         <div className="ws-ticket-meta">
-          <span><small>来源</small>{row.source === 'material' ? '自己的资料 · AI编排' : row.source === 'authored' ? 'StudyAgent 自编'
-            : row.course?.status === 'draft' ? '预设课程 · 待添加' : '已确认学习范围'}</span>
+          <span><small>来源</small>{sourceCourseCredit(row.sourceCourse?.origin)?.label ??
+            (row.source === 'material' ? '自己的资料 · AI编排' : row.source === 'authored' ? 'StudyAgent 自编'
+              : row.course?.status === 'draft' ? '预设课程 · 待添加' : '已确认学习范围')}</span>
           <span><small>课程结构</small>{row.sourceCourse ? 1 : row.course?.units.length ?? classroom?.course.units.length} 单元 · {row.total} 微课</span>
         </div>
         <p className="ws-ticket-state">{row.state === 'complete' ? '讲解已读' : row.state === 'active' ? '进行中' : '未开始'}

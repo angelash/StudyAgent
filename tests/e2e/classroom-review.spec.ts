@@ -52,7 +52,7 @@ test('unit check resumes holes, persists help and provides a faithful review wit
   await expect(review).toContainText('不是标准化能力等级');
   await review.getByRole('button', { name: '回看第2题', exact: true }).click();
   await expect(page.locator('.cl-practice-options input').first()).toBeDisabled();
-  await expect(page.locator('.cl-answer-feedback')).toContainText('对照概念，再看一次');
+  await expect(page.locator('.cl-answer-feedback')).toContainText('还没答对，看看解题思路');
   await page.getByRole('button', { name: '查看本次复盘 →' }).click();
   await page.reload(); await expect(review).toBeVisible();
   for (const width of [1440, 768, 390]) {

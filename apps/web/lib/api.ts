@@ -8,6 +8,12 @@ const webEnv = loadWebEnv({
 
 export const apiBaseUrl = webEnv.NEXT_PUBLIC_API_BASE_URL;
 let sessionToken: string | null = null;
+// Only a confirmed /auth/me result may supply the default actor. The server
+// compares this with the authenticated owner before executing the operation.
+let requestActor: { id: string; verify: () => void } | undefined;
+export function bindRequestActor(id: string | undefined, verify: () => void) {
+  requestActor = id && typeof window !== 'undefined' ? { id, verify } : undefined;
+}
 export type ApiChange = 'write' | 'identity' | 'access';
 const changeListeners = new Set<(kind: ApiChange) => void>();
 let accessRevision = 0;
@@ -19,6 +25,7 @@ export function onApiChange(listener: (kind: ApiChange) => void) {
 }
 
 function announceChange(kind: ApiChange) {
+  if (kind === 'identity') requestActor = undefined;
   if (kind !== 'write') accessRevision++;
   for (const listener of changeListeners) listener(kind);
 }
@@ -69,35 +76,56 @@ export class ApiRequestError extends Error {
   constructor(message: string, readonly status: number,readonly code?:string,readonly details?:Record<string,unknown>) { super(message); this.name = 'ApiRequestError'; }
 }
 
-export async function apiRequest<T>(path: string, options: RequestInit = {}, token?: string | null): Promise<T> {
+// Keep file uploads, audio and binary reads on the same identity boundary as JSON requests.
+// The browser must supply multipart boundaries and leave binary responses untouched.
+export function apiResponse(path: string, options: RequestInit = {}): Promise<Response> {
+  return sendRequest(path, options, false);
+}
+
+async function sendRequest(path: string, options: RequestInit, json: boolean, token?: string | null): Promise<Response> {
   // Callers may inject a token for tests or alternate clients. Otherwise use
   // the token received at login so cross-origin API deployments do not depend
   // solely on SameSite cookies.
-  const bearer = token === undefined ? getAuthToken() : token;
+  const active = getAuthToken();
+  const bearer = token === undefined ? active : token;
+  const route = path.split('?')[0];
+  const headers = new Headers(options.headers);
+  const bootstrap = /^\/auth\/(me|login|register|learning-code|registration)\/?$/.test(route);
+  // Some older pages pass getAuthToken() explicitly, including null for a cookie-only tab.
+  const sessionClient = (token == null || token === active) && !headers.has('Authorization');
+  const actor = !bootstrap && sessionClient ? requestActor : undefined;
+  // Recovery and alternate clients can intentionally specify a different owner.
+  if (actor && !headers.has('X-Study-Actor')) headers.set('X-Study-Actor', actor.id);
+  const ownRequest = sessionClient && (!actor || headers.get('X-Study-Actor') === actor.id);
+  if (bearer && !headers.has('Authorization')) headers.set('Authorization', 'Bearer ' + bearer);
+  if (json && !headers.has('Content-Type') && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
   const revision = accessRevision;
   const writes = !['GET', 'HEAD'].includes((options.method ?? 'GET').toUpperCase());
   const response = await fetch(`${apiBaseUrl}/api${path}`, {
     ...options,
     credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
-      ...(options.headers ?? {}),
-    },
+    headers,
   }).catch((error: Error) => {
-    if (writes) announceChange('write');
-    if (error.name === 'AbortError') throw error;
+    if (writes && json) announceChange('write');
+    if (!json || error.name === 'AbortError') throw error;
     throw new Error('暂时无法连接学习服务，请检查网络后重试。已保存的数据会保留。');
   });
 
   // A denied private read invalidates outstanding data for this browser session.
   // Unrelated failures (e.g. a rejected AI request) do not revoke learner access.
-  const route = path.split('?')[0];
   const denied = response.status === 401 || response.status === 403 &&
     /^\/(auth\/me|students|diagnostics|learning\/(students|source-courses|classroom\/catalog|studio\/overview|home))(\/|$)/.test(route);
-  if (denied && token === undefined && revision === accessRevision) invalidateReadAccess();
-  else if (writes) announceChange(response.ok ? changeForWrite(route) : 'write');
+  if (denied && ownRequest && revision === accessRevision) invalidateReadAccess();
+  else if (writes && json) announceChange(response.ok ? changeForWrite(route) : 'write');
+  if (actor && actor === requestActor && ownRequest && [401, 403].includes(response.status)) {
+    actor.verify();
+  }
 
+  return response;
+}
+
+export async function apiRequest<T>(path: string, options: RequestInit = {}, token?: string | null): Promise<T> {
+  const response = await sendRequest(path, options, true, token);
   let payload:
     | {
         data: T;

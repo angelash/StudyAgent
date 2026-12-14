@@ -2,7 +2,7 @@
 import * as React from 'react';
 import type { CourseProjectView, ProjectArtifact, ProjectAssetUpload, ProjectAssetView, ProjectAttachmentSnapshot, ProjectFileIntegrity } from '@study-agent/contracts';
 import { projectAssetLimits } from '@study-agent/contracts';
-import { apiBaseUrl, apiRequest, getAuthToken } from '../../../lib/api';
+import { apiRequest, apiResponse } from '../../../lib/api';
 import { WorkspaceDialog } from '../workspace-dialog';
 
 const size=(bytes:number)=>bytes<1024?bytes+' B':bytes<1024*1024?(bytes/1024).toFixed(1)+' KB':(bytes/1024/1024).toFixed(1)+' MB';
@@ -103,7 +103,11 @@ function ProjectFilePreview({assetId,expectedHash,onClose}:{assetId:string;expec
   const audio=React.useRef<HTMLAudioElement|null>(null),life=React.useRef<AbortController|null>(null);
   const setAudio=React.useCallback((element:HTMLAudioElement|null)=>{const previous=audio.current;if(previous&&previous!==element){previous.pause();previous.removeAttribute('src');previous.load();}audio.current=element;},[]);
   React.useEffect(()=>{const controller=new AbortController();life.current=controller;void apiRequest<ProjectAssetView>('/learning/project-files/assets/'+assetId,{signal:controller.signal}).then(value=>{if(expectedHash&&value.original.sha256!==expectedHash)throw Error('文件与本次提交摘要不一致，请停止使用并核查原件。');if(!controller.signal.aborted)setAsset(value);}).catch(caught=>{if(!controller.signal.aborted){setError(caught.message);setLoading(false);}});return()=>controller.abort();},[assetId,expectedHash]);
-  async function blob(variant:string,signal:AbortSignal){const token=getAuthToken(),response=await fetch(apiBaseUrl+'/api/learning/project-files/assets/'+assetId+'/files/'+variant,{signal,credentials:'include',headers:token?{Authorization:'Bearer '+token}:{}});if(!response.ok)throw Error('文件读取失败，请关闭后重试。');return response.blob();}
+  async function blob(variant: string, signal: AbortSignal) {
+    const response = await apiResponse('/learning/project-files/assets/' + assetId + '/files/' + variant, { signal });
+    if (!response.ok) throw Error('文件读取失败，请关闭后重试。');
+    return response.blob();
+  }
   React.useEffect(()=>{
     if(!asset)return;const controller=new AbortController();let objectUrl='';setLoading(true);setError('');setUrl('');setText('');
     if(asset.kind==='office'){setLoading(false);return()=>controller.abort();}

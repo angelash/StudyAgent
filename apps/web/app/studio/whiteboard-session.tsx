@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { WHITEBOARD_SPEECH_VERSION, WHITEBOARD_SPEEDS, isWhiteboardSpeed, whiteboardPresentation, whiteboardSrt, whiteboardTimeline, whiteboardSceneExhibits } from '@study-agent/contracts';
 import type { WhiteboardTimeline, WhiteboardQuestionPosition, StudioQuestionWhiteboard } from '@study-agent/contracts';
-import { ApiRequestError, apiRequest, apiBaseUrl, getAuthToken } from '../../lib/api';
+import { ApiRequestError, apiRequest, apiResponse } from '../../lib/api';
 import type { WhiteboardPlayerProps } from './whiteboard-player';
 import { drawTeachingFrame, type BoardCamera } from './whiteboard-frame';
 import { isTopicWhiteboard, isQuestionWhiteboard, readWhiteboardOriginal, WhiteboardOriginalChangedError } from './whiteboard-original';
@@ -185,9 +185,8 @@ export function WhiteboardSession({ whiteboard: board, ownerId, preview, narrati
     const figures = board.scenes.flatMap(scene => scene.figure ? [scene.figure] : []);
     const formulas = [...new Set(board.scenes.flatMap(scene => whiteboardSceneExhibits(scene).flatMap(exhibit => exhibit.kind === 'formula' ? [exhibit.latex] : [])))];
     void Promise.all([...sources.map(async ([key, source]) => {
-      const token = getAuthToken();
-      const response = await fetch(apiBaseUrl + '/api/learning/studio/materials/' + encodeURIComponent(source.materialId) + '/pages/' + source.page,
-        { credentials: 'include', signal: request.signal, headers: token ? { Authorization: 'Bearer ' + token } : {} });
+      const response = await apiResponse('/learning/studio/materials/' + encodeURIComponent(source.materialId) + '/pages/' + source.page,
+        { signal: request.signal });
       if ([401, 403].includes(response.status)) throw new WhiteboardAccessError('来源页权限已变化。');
       if (!response.ok) throw new Error('部分来源页未能读取，请重新打开后再导出视频。完整讲稿仍可阅读。');
       const blob = await response.blob(); assertWhiteboardActive(request.signal);

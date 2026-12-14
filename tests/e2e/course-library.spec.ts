@@ -108,6 +108,18 @@ test('family library adds the rounding template once, confirms grade differences
   }
   await page.getByRole('button', { name:'离开课堂', exact:true }).click();
   await page.getByRole('button', { name:'保存并离开' }).click();
+  const meta = page.locator('.sc-course-meta');
+  await expect(meta).toContainText('StudyAgent 自编课');
+  await expect(meta).not.toContainText('所选模型');
+  await expect(page.locator('.sc-lesson')).toContainText('3 道自编练习');
+  await page.getByRole('tab', { name:'资料', exact:true }).click();
+  await expect(page.getByRole('tabpanel', { name:'资料', exact:true })).toBeVisible();
+  await expect(page.locator('.sc-generation-origin')).toHaveCount(0);
+  await page.getByRole('tab', { name:'验证', exact:true }).click();
+  const estimates = page.getByRole('region', { name:'课程目标（估计）', exact:true });
+  await expect(estimates).toContainText('提示后答对按一半计。至少 3 题才给出估计');
+  await expect(estimates).toContainText('不代表知识点掌握度，也不进入正式测量');
+  await expect(estimates).not.toContainText('AI 课程');
   await page.getByRole('link', { name:/返回我的课程/ }).click();
   await expect(page.getByLabel('搜索课程')).toHaveValue('四年级数学上册');
   await expect(card).toHaveCount(1);

@@ -6,7 +6,7 @@ import katex from 'katex';
 import {PdfMaterialUploader,PdfProcessingProgress} from './source-courses/pdf-material';
 import type { CourseSourceSnapshot, StudioSourcePage, StudioOverview, StudioPdfStructureBlock, StudioSourceMaterial, StudioSubject, StudioWhiteboard } from '@study-agent/contracts';
 import { validStudioPdfTableCells } from '@study-agent/contracts';
-import { apiBaseUrl, apiRequest, getAuthToken } from '../../lib/api';
+import { apiBaseUrl, apiRequest, apiResponse } from '../../lib/api';
 import { materialsReturn, withMaterialsReturn } from '../../lib/materials-navigation';
 
 type Props = {
@@ -111,9 +111,8 @@ export function PdfMaterialLab({ studentId, subject, materials, atoms, onChanged
     setPageImage(''); setPageImageError('');
     if (!material?.hasPageImages || !current) return;
     const controller = new AbortController(); let objectUrl = '';
-    const token = getAuthToken();
-    void fetch(apiBaseUrl + '/api/learning/studio/materials/' + encodeURIComponent(material.id) + '/pages/' + current.page, {
-      credentials: 'include', signal: controller.signal, headers: token ? { authorization: 'Bearer ' + token } : {},
+    void apiResponse('/learning/studio/materials/' + encodeURIComponent(material.id) + '/pages/' + current.page, {
+      signal: controller.signal,
     }).then(response => {
       if (!response.ok) throw new Error('原页预览不可用');
       return response.blob();

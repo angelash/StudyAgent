@@ -1,6 +1,6 @@
 'use client';
 import { useSyncExternalStore } from 'react';
-import { ApiRequestError, apiRequest } from './api';
+import { ApiRequestError, apiRequest, bindRequestActor, getAuthToken } from './api';
 import { resetSharedResources, setSharedIdentity } from './shared-resource';
 export type SessionUser = { id: string; role: string; displayName: string; principal: string; studentId?: string };
 type SessionSnapshot = {
@@ -14,8 +14,32 @@ let controller: AbortController | undefined;
 let generation = 0;
 const listeners = new Set<() => void>();
 function notify() { for (const listener of listeners) listener(); }
+function validUser(user: SessionUser) {
+  return user && ['id', 'role', 'displayName', 'principal'].every(key => typeof user[key as keyof SessionUser] === 'string');
+}
+// A different tab can replace the HTTP-only session cookie without changing
+// this tab's React state. A same-owner check must leave the open draft mounted.
+let checking: AbortController | undefined;
+async function checkSessionOwner() {
+  const current = snapshot.user;
+  if (!current || pending || checking) return;
+  const check = new AbortController();
+  checking = check;
+  try {
+    const next = await apiRequest<SessionUser>('/auth/me', { signal: check.signal, cache: 'no-store' }, getAuthToken());
+    if (!validUser(next) || next.id === current.id && next.role === current.role && next.studentId === current.studentId) return;
+  } catch (error) {
+    // Network failures do not establish a different identity. Protected API
+    // calls still carry the expected actor and cannot be retried as someone else.
+    if (!(error instanceof ApiRequestError) || ![401, 403].includes(error.status)) return;
+  } finally {
+    if (checking === check) checking = undefined;
+  }
+  if (!check.signal.aborted && snapshot.user === current) void refreshSessionUser();
+}
 export function refreshSessionUser() {
   const revision = ++generation;
+  checking?.abort(); checking = undefined;
   controller?.abort();
   const request = new AbortController();
   controller = request;
@@ -26,7 +50,7 @@ export function refreshSessionUser() {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const user = await apiRequest<SessionUser>('/auth/me', { signal: request.signal });
-        if (!user || !['id', 'role', 'displayName', 'principal'].every(key => typeof user[key as keyof SessionUser] === 'string')) throw new Error('Invalid identity response');
+        if (!validUser(user)) throw new Error('Invalid identity response');
         if (revision === generation) snapshot = { status: 'authenticated', user };
         return;
       } catch (error) {
@@ -42,6 +66,7 @@ export function refreshSessionUser() {
     }
   })().finally(() => {
     if (revision === generation) {
+      bindRequestActor(snapshot.user?.id, checkSessionOwner);
       setSharedIdentity(snapshot.user ?? null);
       pending = undefined; controller = undefined; notify();
     }
@@ -57,6 +82,7 @@ if (typeof window !== 'undefined') {
     if (event.persisted) void refreshSessionUser();
   });
   window.addEventListener('online', resetSharedResources);
+  window.addEventListener('focus', () => { if (!getAuthToken()) void checkSessionOwner(); });
 }
 
 function subscribe(listener: () => void) {

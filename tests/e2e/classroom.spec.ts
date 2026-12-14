@@ -213,7 +213,7 @@ test('independent practice matches four-option illustrated question flow on desk
   if (!process.env.CI) await page.screenshot({ path: evidenceDirectory + '/classroom-practice-v2.png', fullPage: true });
   await page.getByLabel('题目作答区域，数字键选择，回车提交').focus(); await page.keyboard.press('1');
   await page.getByRole('button', { name: '提交答案 →' }).click();
-  await expect(page.locator('.cl-answer-feedback')).toContainText('这次区分正确');
+  await expect(page.locator('.cl-answer-feedback')).toContainText('回答正确');
   await page.getByRole('button', { name: '下一题 →' }).click();
   await page.getByRole('button', { name: '跳过', exact: true }).click();
   await expect(page.locator('.cl-answer-feedback')).toContainText('已跳过');

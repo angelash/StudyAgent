@@ -57,7 +57,8 @@ export function SourceCourseBaselinePanel({ row, children }: { row: SourceCourse
       <small>蓝图纳入的最近一次测量时间为 {new Date(planned.measuredAt).toLocaleString('zh-CN')}。</small>
       {!!planned.insufficientCount && <p>另有 {planned.insufficientCount} 个知识点证据不足，未纳入蓝图。</p>}
       {!!planned.omittedCount && <p>另有 {planned.omittedCount} 个已测知识点因长度限制未纳入蓝图。</p>}</div>
-      : <p className="sc-loop-empty">{!row.studentId ? '这门课没有绑定学习档案，生成时没有正式测量可参考，蓝图按课程目标从头编排。'
+      : <p className="sc-loop-empty">{row.origin ? '本课沿用已有讲解和随堂题。课前短测与随堂练习分别记录，均不进入正式测量。'
+        : !row.studentId ? '这门课没有绑定学习档案，生成时没有正式测量可参考，蓝图按课程目标从头编排。'
         : !row.permissions.manage ? '蓝图参考的测量结果只对课程创建者显示。'
           : '暂无与当前已学范围一致的蓝图测量记录。未测内容不算薄弱，可以先做课前短测。'}</p>}
     {children}

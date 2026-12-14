@@ -360,9 +360,9 @@ test('chemistry tutorial: topic mapping, original figure and first classroom che
   await page.getByRole('tab', { name: '课堂练习', exact: true }).click(); await expect(page.locator('.practice-question-title')).toContainText('冰变成液态水');
   await page.locator('.cl-practice-options input').nth(1).check(); await page.getByRole('button', { name: '提交答案 →', exact: true }).click();
   await expect(page.getByRole('region', { name: '课堂练习复盘' })).toBeVisible(); await page.getByRole('button', { name: '第1题', exact: true }).click();
-  await expect(page.locator('.cl-answer-feedback')).toContainText('这次区分正确');
+  await expect(page.locator('.cl-answer-feedback')).toContainText('回答正确');
   const id = new URL(page.url()).searchParams.get('session')!, first = (await call('/learning/classroom/sessions/' + id)).answers;
   await page.reload(); await page.getByRole('tab', { name: '课堂练习', exact: true }).click();
   await page.getByRole('button', { name: '第1题', exact: true }).click();
-  await expect(page.locator('.cl-answer-feedback')).toContainText('这次区分正确'); expect((await call('/learning/classroom/sessions/' + id)).answers).toEqual(first);
+  await expect(page.locator('.cl-answer-feedback')).toContainText('回答正确'); expect((await call('/learning/classroom/sessions/' + id)).answers).toEqual(first);
 });

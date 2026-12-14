@@ -62,8 +62,8 @@ test('a parent can build and reopen an evidence-backed learning studio course', 
   await page.getByRole('button', { name: '登录，查看学习记录 →' }).click();
   await expect(page).toHaveURL(/\/studio(?:\?|$)/);
   await page.goto('/studio');
-  await expect(page.getByRole('button', { name: 'Craft Courses' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Instant Assistance' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '主题建课' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '即时助教' })).toBeVisible();
   if (!process.env.CI) await page.screenshot({ path: browserEvidence('studio') + '/studio-home-polished.png', fullPage: true });
   await page.getByRole('button', { name: '高级课程蓝图', exact: true }).click();
   await page.getByLabel('课程名称', {exact:true}).fill('分数关系与证据');
@@ -84,7 +84,7 @@ test('a parent can build and reopen an evidence-backed learning studio course', 
   await expect(page.getByRole('heading', { name: '分数关系与证据' })).toBeVisible();
 
   await selectWorkspaceView(page, '首页');
-  await page.getByRole('button', { name: 'Instant Assistance' }).click();
+  await page.getByRole('button', { name: '即时助教' }).click();
   await page.getByRole('button', { name: 'Concept Explanation' }).click();
   await page.getByRole('button', { name: 'Tools', exact: true }).click();
   await page.getByRole('menuitem', { name: /Whiteboard session/ }).click();
@@ -177,6 +177,6 @@ test('a parent can build and reopen an evidence-backed learning studio course', 
 
   await selectWorkspaceView(page, '首页');
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Craft Courses' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '主题建课' })).toBeVisible();
   expect(errors).toEqual([]);
 });

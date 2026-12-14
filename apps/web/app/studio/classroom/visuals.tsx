@@ -3,14 +3,17 @@ import type { ClassroomChatMessage } from '@study-agent/contracts';
 import { replyBoardHtml } from './reply-board-notes';
 import * as React from 'react';
 import type { ClassroomSessionView, ClassroomVisualView, ClassroomVisualCapabilities, ClassroomVisualPurpose } from '@study-agent/contracts';
-import { apiRequest, apiBaseUrl, getAuthToken } from '../../../lib/api';
+import { apiRequest, apiResponse } from '../../../lib/api';
 import { WorkspaceDialog } from '../workspace-dialog';
 import './visuals.css';
 const purposeNames = { scene: '情境插画', concept: '概念说明', comparison: '场景对比' };
 const statusNames = { queued: '等待生成', generating: '正在生成参考图', cancelling: '正在停止生成', ready: '待核对的参考图', failed: '生成未完成', cancelled: '生成已取消', deleted: '已删除' };
-export async function visualBlob(row: ClassroomVisualView) { if (!row.imageUrl || !row.sha256)
-    throw new Error('图片尚未就绪'); const token = getAuthToken(), response = await fetch(apiBaseUrl + '/api' + row.imageUrl, { credentials: 'include', headers: token ? { Authorization: 'Bearer ' + token } : {} }); if (!response.ok)
-    throw new Error('图片暂时无法读取，请刷新或重新登录后重试'); return response.blob(); }
+export async function visualBlob(row: ClassroomVisualView) {
+    if (!row.imageUrl || !row.sha256) throw new Error('图片尚未就绪');
+    const response = await apiResponse(row.imageUrl);
+    if (!response.ok) throw new Error('图片暂时无法读取，请刷新或重新登录后重试');
+    return response.blob();
+}
 export function useClassroomVisuals(sessionId: string) {
     const [rows, setRows] = React.useState<ClassroomVisualView[]>([]), [capabilities, setCapabilities] = React.useState<ClassroomVisualCapabilities | null>(null), [error, setError] = React.useState('');
     const mounted = React.useRef(true), epoch = React.useRef(0);

@@ -34,6 +34,10 @@ test('成人主题课：用生活实例理解平均数，确认蓝图、进入�
   await expect(blueprint).toContainText(topic, { timeout: 30_000 });
   await expect(blueprint).toContainText('没有使用孩子的测量结果');
   await expect(blueprint).toContainText(lesson);
+  await expect(conversation.getByText('从阅读记录出发，用移多补少和算式两种方法求平均数，再检查漏掉一天会怎样。', { exact: true })).toHaveCount(1);
+  const statusButton = page.locator('.sa-composer').getByRole('button', { name: '刷新服务状态' });
+  await expect(statusButton).toBeVisible();
+  expect(await statusButton.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
   await page.screenshot({ path: evidence + '/blueprint.png', fullPage: true });
   await blueprint.getByRole('button', { name: '看起来不错，继续生成详情' }).click();
   await conversation.getByRole('link', { name: '打开课程 →' }).click({ timeout: 45_000 });
@@ -69,6 +73,7 @@ test('成人主题课：用生活实例理解平均数，确认蓝图、进入�
   await practice.getByRole('button', { name: '提交答案 →', exact: true }).click();
   const feedback = practice.locator('.cl-answer-feedback');
   await expect(feedback).toHaveAttribute('data-correct', 'true');
+  await expect(feedback).toContainText('回答正确');
   await expect(feedback).toContainText('45 ÷ 3 = 15');
   await page.reload();
   await practice.getByRole('button', { name: '第1题', exact: true }).click();

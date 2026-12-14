@@ -119,7 +119,7 @@ for(const protocol of ['classroom-lecture-v1','classroom-lecture-v2'])test('lect
 test('lecture-assistant: failed initialization after a child change cannot retain the previous active session', async ({ page }) => {
   test.setTimeout(120000); const actor = await login(page), children:Array<{id:string}> = [];
   for (const nickname of ['匿名档案甲', '匿名档案乙']) children.push((await call(actor, '/students', { nickname, grade: 3, preferredSessionMinutes: 15, defaultVersionMap: { math: '', chinese: '', english: '' } })).profile);
-  await page.goto('/studio'); await expect(page.getByRole('combobox', { name: '学习对象', exact: true }).locator('option')).toHaveCount(3);await page.getByRole('combobox',{name:'学习对象',exact:true}).selectOption(children[0].id);await expect(page.getByRole('combobox', { name: '学习对象', exact: true })).toHaveValue(children[0].id); await page.getByRole('button', { name: 'Instant Assistance', exact: true }).click();
+  await page.goto('/studio'); await expect(page.getByRole('combobox', { name: '学习对象', exact: true }).locator('option')).toHaveCount(3);await page.getByRole('combobox',{name:'学习对象',exact:true}).selectOption(children[0].id);await expect(page.getByRole('combobox', { name: '学习对象', exact: true })).toHaveValue(children[0].id); await page.getByRole('button', { name: '即时助教', exact: true }).click();
   await expect(input(page)).toBeEnabled(); await input(page).fill('只属于匿名档案甲的未发送草稿。'); const posts: string[] = [];
   page.on('request', request => { if (request.method() === 'POST' && /\/ai\/assistant\/sessions\/[^/?]+\/turns$/.test(request.url())) posts.push(request.url()); });
   await page.route(/\/ai\/assistant\/sessions$/, async route => {

@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import type { CourseProjectView,ProjectTeachingView } from '@study-agent/contracts';
-import { apiBaseUrl,apiRequest,getAuthToken,ApiRequestError } from '../../../lib/api';
+import { apiRequest, apiResponse, ApiRequestError } from '../../../lib/api';
 import { playReplyAudio } from '../classroom/reply-reading';
 
 type Operation={abort:AbortController;audio:HTMLAudioElement|null;url:string;released:boolean};
@@ -33,9 +33,14 @@ export function useProjectNarration(project:CourseProjectView,stageId:string,ste
     if(!view||!step||!view.speech.available||!voice)return;const start=state==='paused'?cursor.current:0;stop();cursor.current=start;
     const current:Operation={abort:new AbortController(),audio:null,url:'',released:false};operation.current=current;setNotice('');
     try{for(let index=start;index<step.speech.units.length;index++){
-      if(current.abort.signal.aborted)return;cursor.current=index;setUnitIndex(index);setState('preparing');const unit=step.speech.units[index],token=getAuthToken();
-      const response=await fetch(apiBaseUrl+'/api/learning/projects/'+encodeURIComponent(project.id)+'/narration',{method:'POST',credentials:'include',signal:current.abort.signal,
-        headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify({version:view.version,definitionFingerprint:view.definitionFingerprint,stageId,stepId,sentenceIndex:index,unitId:unit.id,voice})});
+      if (current.abort.signal.aborted) return;
+      cursor.current = index; setUnitIndex(index); setState('preparing');
+      const unit = step.speech.units[index];
+      const response = await apiResponse('/learning/projects/' + encodeURIComponent(project.id) + '/narration', {
+        method: 'POST', signal: current.abort.signal, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ version: view.version, definitionFingerprint: view.definitionFingerprint,
+          stageId, stepId, sentenceIndex: index, unitId: unit.id, voice }),
+      });
       if([401,403].includes(response.status)){stop();setView(null);accessLost.current();return;}
       if(!response.ok)throw new Error(response.status===409?'本步骤的讲解版本已变化，请重新读取朗读设置。':'朗读暂不可用，可以重试或继续阅读文字。');
       const blob=await response.blob();if(current.abort.signal.aborted||!mounted.current)return;if(!blob.type.startsWith('audio/'))throw new Error('没有取得可播放的声音，可以继续阅读文字。');

@@ -91,7 +91,7 @@ test('skip, unknown and actual hints remain separate immutable first-answer fact
 test('a complete correct set, assisted wrong answer, skip and unknown produce a usable first-answer review', async ({ page }) => {
   await login(page); await open(page); await multiple(page);
   for (const text of ['现行末班车时间压缩','员工协商、组织','方案效果还受到']) await page.locator('.cl-practice-options label').filter({hasText:text}).locator('input').check();
-  await page.getByRole('button', {name:'提交答案 →'}).click(); await expect(page.locator('.cl-answer-feedback')).toContainText('这次区分正确');
+  await page.getByRole('button', {name:'提交答案 →'}).click(); await expect(page.locator('.cl-answer-feedback')).toContainText('回答正确');
   await expect(page.locator('.cl-option-feedback').filter({hasText:'✓ 选对'})).toHaveCount(3); await expect(page.locator('.cl-option-feedback').filter({hasText:'漏选'})).toHaveCount(0);
   await page.getByRole('button', {name:'第1题',exact:true}).click(); await page.getByRole('button', {name:'跳过',exact:true}).click();
   await page.getByRole('button', {name:'第2题',exact:true}).click(); await page.getByRole('button', {name:'这题我不会'}).click();
@@ -99,7 +99,7 @@ test('a complete correct set, assisted wrong answer, skip and unknown produce a 
   await page.locator('.cl-practice-options input').first().check(); await page.getByRole('button', {name:'提交答案 →'}).click();
   await expect(page.getByRole('region', {name:'课堂练习复盘'})).toBeVisible(); await expect(page.locator('.cl-review-counts')).toContainText('独立答对');
   await expect(page.locator('.cl-review-items')).toContainText('跳过'); await expect(page.locator('.cl-review-items')).toContainText('不会');
-  await page.getByRole('button', {name:'回看全部题目'}).click(); await multiple(page); await expect(page.locator('.cl-answer-feedback')).toContainText('这次区分正确');
+  await page.getByRole('button', {name:'回看全部题目'}).click(); await multiple(page); await expect(page.locator('.cl-answer-feedback')).toContainText('回答正确');
 });
 
 test('keyboard selection stays in the question area and leaves assistant input isolated', async ({ page }) => {

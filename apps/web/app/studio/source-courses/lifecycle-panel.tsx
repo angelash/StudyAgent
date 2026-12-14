@@ -2,7 +2,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import type { SourceCourseLifecycleAction, SourceCourseLifecyclePreview, SourceCourseVersionSummary, SourceCourseView } from '@study-agent/contracts';
-import { apiBaseUrl,apiRequest,getAuthToken } from '../../../lib/api';
+import { apiRequest, apiResponse } from '../../../lib/api';
 import { WorkspaceDialog } from '../workspace-dialog';
 
 const names={publish:'发布此修订',archive:'归档课程',withdraw:'撤回此版本',restore:'恢复使用此版本',discard:'放弃此修订稿'};
@@ -19,7 +19,13 @@ export function SourceCourseLifecyclePanel({row,viewerId,canManage,disabled,resu
   React.useEffect(()=>{if(alive.current)void refresh().catch(error=>setError(error.message));},[row.revision,refresh]);
   function remember(command:Pending|null){setPending(command);try{if(command)sessionStorage.setItem(cacheKey,JSON.stringify(command));else sessionStorage.removeItem(cacheKey);}catch{setError('当前标签页无法保存操作回执，请保持页面打开并重试原操作。');}}
   async function execute(command:Pending){if(busy||disabled)return;const controller=new AbortController();operation.current=controller;remember(command);setBusy(true);setError('');
-    try{const token=getAuthToken(),response=await fetch(apiBaseUrl+'/api/learning/source-courses/'+row.id+(command.kind==='revise'?'/revisions':'/lifecycle'),{method:'POST',credentials:'include',signal:controller.signal,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(command.body)}),payload=await response.json();
+    try {
+      const endpoint = command.kind === 'revise' ? '/revisions' : '/lifecycle';
+      const response = await apiResponse('/learning/source-courses/' + row.id + endpoint, {
+        method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(command.body),
+      });
+      const payload = await response.json();
       if(!response.ok||payload.error){const failure=Object.assign(new Error(payload.error?.message??'课程操作暂未完成'),{status:response.status});throw failure;}
       if(!payload.data||typeof payload.data.id!=='string'||!Number.isSafeInteger(payload.data.revision)||command.kind==='apply'&&payload.data.id!==row.id||command.kind==='revise'&&payload.data.id===row.id)throw new Error('未收到有效课程回执，可以用原命令找回结果。');
       if(controller.signal.aborted||!alive.current)return;remember(null);setPreview(null);setFork(false);if(command.kind==='revise')onRevision(payload.data);else onUpdated(payload.data);

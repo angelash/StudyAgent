@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import type { StudioWhiteboardFigure } from '@study-agent/contracts';
-import { ApiRequestError, apiBaseUrl, getAuthToken } from '../../lib/api';
+import { ApiRequestError, apiResponse } from '../../lib/api';
 import { FigureReader } from './classroom/figure-reader';
 import './topic-figure-image.css';
 
@@ -10,8 +10,7 @@ export type TopicFigureImageSource = Pick<StudioWhiteboardFigure, 'imageUrl' | '
 export async function topicFigureBlob(source: TopicFigureImageSource, signal: AbortSignal) {
   if (!/^\/learning\/studio\/(?:topic-whiteboard-visuals\/topic_whiteboard_visual_[a-f0-9-]{36}\/image|topic-whiteboards\/[^/?#]+\/figures\/[^/?#]+\/(?:image|original)|whiteboard-question-visuals\/whiteboard_question_visual_[a-f0-9-]{36}\/(?:image|original)|(?:topic-whiteboards|whiteboards)\/[^/?#]+\/questions\/[^/?#]+\/teaching-versions\/[a-f0-9-]{36}\/figure\/(?:image|original))$/.test(source.imageUrl) ||
     !/^[a-f0-9]{64}$/.test(source.sha256) || source.width !== 1536 || source.height !== 1024) throw Error('图片身份暂不可用，完整文字稿仍保留。');
-  const token = getAuthToken(), response = await fetch(apiBaseUrl + '/api' + source.imageUrl,
-    { credentials: 'include', signal, headers: token ? { Authorization: 'Bearer ' + token } : {} });
+  const response = await apiResponse(source.imageUrl, { signal });
   if (!response.ok) throw new ApiRequestError([401, 403, 404].includes(response.status) ? '原图片或当前访问权限已变化，请重新打开白板。' : '原图片暂时无法读取，请重试。', response.status);
   if (!response.headers.get('content-type')?.startsWith('image/png')) throw Error('原图片格式不一致，已保留完整文字。');
   const blob = await response.blob(); if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');

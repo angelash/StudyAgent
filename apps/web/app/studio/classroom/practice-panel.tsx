@@ -97,7 +97,11 @@ export function PracticePanel({ questions, answers, questionIndex, selected, hin
           {multiple && <span className={'cl-option-checkbox practice-option-checkbox checkbox' + (selected ? ' checked' : '')} aria-hidden="true">{selected ? '✓' : ''}</span>}
       </label>; })}</fieldset></div>
       <div className="cl-practice-support">{receipt ? <div className="cl-answer-feedback" data-correct={receipt.correct} role="status">
-        <b>{receipt.disposition === 'dont_know' ? '已记录不会，回到概念再核查' : receipt.skipped ? '已跳过，保留待复习' : receipt.correct ? '这次区分正确' : '对照概念，再看一次'}</b><p>{receipt.explanation}</p><small>{receipt.answerExposure==='authorship'?'你曾打开这份教学稿的答案，作答保留为已接触答案的学习记录，不计独立成功。':receipt.hintUsed ? receipt.hintLevel ? `本题使用过提示，已读${receipt.hintLevel}级提示，记为辅助作答。` : '本题使用过帮助，记为辅助作答。' : '已保留首次作答。'}</small>
+        <b>{receipt.disposition === 'dont_know' ? '已记录不会，回到概念再核查' : receipt.skipped ? '已跳过，保留待复习' : receipt.correct ? '回答正确' : '还没答对，看看解题思路'}</b>
+        <p>{receipt.explanation}</p>
+        <small>{receipt.answerExposure==='authorship'?
+          '你曾打开这份教学稿的答案，作答保留为已接触答案的学习记录，不计独立成功。'
+          :receipt.hintUsed ? receipt.hintLevel ? `本题使用过提示，已读${receipt.hintLevel}级提示，记为辅助作答。` : '本题使用过帮助，记为辅助作答。' : '已保留首次作答。'}</small>
         {standalone && receipt.correctIndices && <details className="cl-feedback-details"><summary>逐项对照选择与解释</summary><ol>{item.options.map((option,index)=><li key={index}><span>{index + 1}. {option}</span><small id={item.id + '-feedback-' + index} className="cl-option-feedback">{feedbackAt(index)}</small></li>)}</ol></details>}
         {receipt.sourceReferences?.map((source,index)=><article className="cl-check-citation" key={index}><p>{source.quote}</p>{onSource&&<button onClick={()=>onSource(source.sourceKey)}>核对本题原文 {index+1} ↗</button>}</article>)}
       </div> : <><button className="cl-hint-button" disabled={busy || helpLevel >= helpCount} onClick={() => onHint(item.id, helpLevel + 1)}>{helpLevel >= helpCount ? '提示已读完' : helpLevel ? '再给我一个提示' : '先给我一个提示'}</button>

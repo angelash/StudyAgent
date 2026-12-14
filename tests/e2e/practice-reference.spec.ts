@@ -32,7 +32,7 @@ test('reference practice: explicit frozen media, three-column answer, readable f
   await expect(page.locator('.cl-practice-options label').first().locator('svg')).toHaveCSS('fill', 'rgb(195, 71, 71)');
   await expect(page.locator('.cl-practice-prompt .cl-lesson-image img')).toHaveAttribute('src', '/classroom/venn-d8b3f1.webp');
   await page.locator('.cl-practice-options input').first().check(); await page.getByRole('button', { name: '提交答案 →' }).click();
-  await expect(page.locator('.cl-answer-feedback')).toContainText('这次区分正确');
+  await expect(page.locator('.cl-answer-feedback')).toContainText('回答正确');
   const prompt = await page.locator('.cl-practice-prompt').boundingBox(), options = await page.locator('.cl-practice-options').boundingBox(), verdict = await page.locator('.cl-practice-support').boundingBox();
   expect(prompt!.x + prompt!.width).toBeLessThan(options!.x); expect(options!.x + options!.width).toBeLessThan(verdict!.x);
   await page.screenshot({ path: evidence + '/single-answered-1280.png', fullPage: true });
@@ -43,7 +43,7 @@ test('reference practice: explicit frozen media, three-column answer, readable f
   await inside(page); await page.screenshot({ path: evidence + '/single-answer-details-1280.png', fullPage: true });
   await page.getByRole('button', { name: '第2题', exact: true }).click(); await expect(page.locator('.cl-practice-prompt .cl-lesson-image')).toHaveCount(0);
   await page.getByRole('button', { name: '第3题', exact: true }).click(); await expect(page.locator('.cl-practice-prompt .cl-lesson-image img')).toHaveAttribute('src', '/classroom/agency-river-c7a9e2.webp');
-  await page.reload(); await page.getByRole('button', { name: '第1题', exact: true }).click(); await expect(page.locator('.cl-answer-feedback')).toContainText('这次区分正确'); await expect(page.locator('.cl-practice-options input').first()).toBeDisabled();
+  await page.reload(); await page.getByRole('button', { name: '第1题', exact: true }).click(); await expect(page.locator('.cl-answer-feedback')).toContainText('回答正确'); await expect(page.locator('.cl-practice-options input').first()).toBeDisabled();
 });
 for (const width of [390, 768, 1280, 1440]) test(`reference practice: multiple choice and local assistant preserve complete input and selection at ${width}`, async ({ page }) => {
   await open(page, width); await page.getByRole('button', { name: '第6题', exact: true }).click();

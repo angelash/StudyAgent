@@ -156,7 +156,8 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
     </div>}
     {pending&&!busy&&pending.path===craftPath&&pending.body.prompt!==prompt.trim()&&
       <p>将按原主题「{String(pending.body.prompt)}」恢复，当前编辑的主题不会随这次请求发送。</p>}
-    {run&&<section className="sa-craft-conversation" aria-label="AI课程生成会话"><p className="sa-craft-user">{run.prompt}</p><header><div><small>{run.modelName}</small><h2>{run.title??'正在理解你的学习目标'}</h2></div><span role="status">{stateNames[run.status]}</span></header>
+    {run&&<section className="sa-craft-conversation" aria-label="AI课程生成会话"><p className="sa-craft-user">{run.prompt}</p><header><div><small>{run.modelName}</small><h2>{run.status==='awaiting_blueprint' && run.blueprint && run.title===run.blueprint.title
+        ? '请核对课程蓝图' : run.title??'正在理解你的学习目标'}</h2></div><span role="status">{stateNames[run.status]}</span></header>
       <ol className="sa-craft-stages" aria-label="课程生成进度"><li data-done={run.sources.length>0}>检索课程依据</li><li data-done={run.questions.length>0}>确认基础与偏好</li><li data-done={Boolean(run.courseId)}>编排课程</li><li data-done={run.status==='completed'}>逐课编写与复核</li></ol>
       {run.sources.length > 0 && <details className="sa-craft-sources">
         <summary>网络检索 · {run.sources.length} 个来源</summary><p>下面为本次检索摘要，可打开来源核对。</p>
@@ -166,7 +167,7 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
           </a><p>{source.content}</p>
         </article>)}
       </details>}
-      {run.overview&&<p>{run.overview}</p>}
+      {run.overview && !(run.status === 'awaiting_blueprint' && run.blueprint?.overview === run.overview) && <p>{run.overview}</p>}
       {run.status==='awaiting_answers'&&<form onSubmit={event=>{event.preventDefault();submitAnswers();}}><p className="sa-craft-intro">确认几个偏好，我就开始编写课程。也可以跳过，使用默认安排。</p>{run.questions.map(question=><fieldset key={question.id} disabled={blocked}><legend>{question.title}<small>{question.kind==='multiple'?'可多选':question.kind==='single'?'单选':'补充说明'}</small></legend><div className="sa-craft-options">{question.options.map(option=><label key={option.id} data-selected={answers[question.id]?.selected.includes(option.id)??false}><input type={question.kind==='single'?'radio':'checkbox'} name={question.id} checked={answers[question.id]?.selected.includes(option.id)??false} onChange={()=>choice(question.id,option.id,question.kind==='single')}/>{option.label}</label>)}</div><input className="sa-craft-other" aria-label={'补充：'+question.title} placeholder="其他情况，也可以直接告诉我" maxLength={1000} value={answers[question.id]?.text??''} onChange={event=>setAnswers(current=>({...current,[question.id]:{selected:current[question.id]?.selected??[],text:event.target.value,skipped:false}}))}/><button type="button" aria-pressed={answers[question.id]?.skipped??false} onClick={()=>setAnswers(current=>({...current,[question.id]:{selected:[],text:'',skipped:true}}))}>跳过这一项</button></fieldset>)}
         <fieldset disabled={blocked}><legend>你希望这门课的规模是怎样的？</legend><div className="sa-craft-options">{([['brief','轻量概览','约12～20节课'],['standard','标准','约30～50节课'],['deep','系统学习','约50～60节课']] as const).map(([value,label,note])=><label key={value} data-selected={scale===value}><input type="radio" name="course-scale" checked={scale===value} onChange={()=>setScale(value)}/><span>{label}<small>{note}</small></span></label>)}</div></fieldset><footer><button type="button" disabled={blocked} onClick={()=>submitAnswers(true)}>跳过，用默认答案</button><button className="sa-craft-primary" type="submit" disabled={blocked}>{busy?'正在发送…':'开始生成课程'}</button></footer>
       </form>}

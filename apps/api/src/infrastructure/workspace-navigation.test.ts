@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { courseLibraryHref, readCourseFilters, filterLibraryCourses, type LibraryCourse } from '../../../web/app/studio/course-library-state';
+import { courseLibraryHref, readCourseFilters, filterLibraryCourses, sourceCourseCredit, type LibraryCourse } from '../../../web/app/studio/course-library-state';
 import { courseOrigin } from '../modules/learning/course-origin';
 import { learningContextIssue, readLearningContext, saveLearningContext } from '../../../web/lib/learning-context';
 import { legacyWorkspaceHref, workspaceArea, workspaceEntries, workspaceHighlight, workspaceHref, workspaceLoginDestination } from '../../../web/lib/workspace-navigation';
@@ -20,6 +20,9 @@ describe('workspace learning object and legacy navigation boundaries',()=>{
     const original = {subject:'math' as const,ownerUserId:'a',studentId:'b',requests:[
       {key:'primary-library-v1:math:4:upper:1',kind:'import-primary-library-v1',hash:'h'}]};
     expect(courseOrigin(original)).toEqual({grade:4,origin:'primary-library'});
+    expect(sourceCourseCredit(courseOrigin(original).origin)).toEqual({label:'小学课程库导入',practice:'随堂练习'});
+    expect(sourceCourseCredit('study-template')).toEqual({label:'StudyAgent 自编课',practice:'自编练习'});
+    expect(sourceCourseCredit(undefined)).toBeNull();
     expect(courseOrigin({...original,requests:[]},original)).toEqual({grade:4,origin:'primary-library'});
     expect(courseOrigin({...original,studentId:'c'},original)).toEqual({});
     expect(courseOrigin({...original,subject:'english'})).toEqual({});
