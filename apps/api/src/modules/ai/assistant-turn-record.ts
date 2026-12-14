@@ -9,7 +9,7 @@ export type AssistantTurnPort = { legacy(command: AssistantChatCommand): Promise
 export type AssistantWorkerPort = { runNext(): Promise<boolean> };
 export type AssistantPreparation = { session: AssistantSession; contextJson: string; message: string; requestedModelId: string | null;
   modelId: string | null; modelName: string; execution: AssistantReply['source']; history: Array<{ role: 'user' | 'assistant'; content: string }>;
-  contextVersion: string; bindingHash: string };
+  contextVersion: string; bindingHash: string; connectionVersion?: string };
 export type AssistantTurnRecord = Omit<AssistantTurnView, 'task' | 'status'> & {
   ownerUserId: string; studentId: string | null; taskId: string; inputHash: string; commandHash: string;
   status: 'queued' | 'running' | 'validating' | 'completed'; prepared: AssistantPreparation;

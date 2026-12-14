@@ -4,6 +4,7 @@ import { StudentsService } from '../students/students.service';
 import { AiService } from './ai.service';
 import { assistantAuthority } from './assistant-turn.service';
 import { assistantTurnKind } from './assistant-turn-record';
+import { ConnectionError } from './xiaojiu-project';
 
 @Injectable()
 export class AssistantTurnWorkerService implements OnApplicationBootstrap,OnModuleDestroy {
@@ -26,7 +27,7 @@ export class AssistantTurnWorkerService implements OnApplicationBootstrap,OnModu
         if(!turn||turn.status==='completed'||turn.inputHash!==task.payloadHash)throw new ConflictException('提问不可用');
         assistantAuthority(this.store,this.students,this.ai,turn);turn.status='running';turn.revision++;turn.updatedAt=new Date().toISOString();return structuredClone(turn);
       },{...fence,mode:'checkpoint',progress:{stage:'replying'}});
-      const response=await this.ai.renderAssistant(snapshot.prepared,abort.signal);
+      const response=await this.ai.renderAssistant(snapshot.prepared,abort.signal,snapshot.ownerUserId);
       if(abort.signal.aborted)throw new Error('assistant_stopped');
       if(response.source!==snapshot.prepared.execution||response.modelId!==snapshot.prepared.modelId)throw new Error('assistant_model_changed');
       await this.store.transaction(()=>{
@@ -42,7 +43,9 @@ export class AssistantTurnWorkerService implements OnApplicationBootstrap,OnModu
       },{...fence,result:{turnId:id}});
     }catch(error){
       const contextChanged=authorityLost||error instanceof ForbiddenException||error instanceof ConflictException||error instanceof NotFoundException;
-      await this.store.tasks.fail(task.id,task.leaseToken!,contextChanged?'assistant_context_changed':abort.signal.aborted?'assistant_turn_stopped':'assistant_turn_failed',this.stopping).catch(()=>{});
+      const code = contextChanged ? 'assistant_context_changed' : abort.signal.aborted ? 'assistant_turn_stopped'
+        : error instanceof ConnectionError ? error.taskCode : 'assistant_turn_failed';
+      await this.store.tasks.fail(task.id,task.leaseToken!,code,this.stopping).catch(()=>{});
     }finally{clearInterval(heartbeat);if(this.abort===abort)this.abort=undefined;}
     return true;
   }

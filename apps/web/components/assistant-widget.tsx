@@ -11,6 +11,7 @@ import { AssistantNotesPanel } from './assistant-notes';
 import { AssistantWhiteboardsPanel } from './assistant-whiteboards';
 import { AssistantGuidancePanel } from './assistant-guidance';
 import { AssistantPracticesPanel } from './assistant-practices';
+import { AssistantConnections, assistantConnectionNotice, assistantReplyLabel, useAssistantConnections } from './assistant-connections';
 import './assistant-widget.css';
 
 export type AssistantComposerContext={conversation:ReturnType<typeof useAssistantConversation>;models:ReturnType<typeof useXiaojiuModels>;blocked:boolean};
@@ -36,7 +37,11 @@ export function AssistantWidget(props:AssistantWidgetProps){
   const context=JSON.stringify({userRole:props.userRole,studentId:props.studentId,subject:props.subject??null,pageContext:props.pageContext,
     contextRefType:props.contextRefType??null,contextRefId:props.contextRefId??null,contextItemId:props.contextItemId??null,...(props.contextSelection?{contextSelection:props.contextSelection}:{})});
   const conversation=useAssistantConversation({open,ownerId:identity?.id??null,scope:context,context,readOnly:props.readOnly,frozenLectureSessionId:props.frozenLectureSessionId,deferSession:props.deferSession});
-  const models=useXiaojiuModels(open&&!!identity),{catalog,modelId,setModelId,error:modelError,reload:reloadModels}=models;
+  const platform=useXiaojiuModels(open&&!!identity);
+  const connectionOwner=open&&identity&&identity.role!=='student'&&props.userRole==='parent'&&props.pageContext==='studio'&&
+    !props.studentId&&!props.subject&&!props.contextRefType&&!props.contextRefId&&!props.contextItemId&&!props.readOnly ? identity.id : null;
+  const connections=useAssistantConnections(connectionOwner,platform);
+  const models=connections.models,{catalog,modelId,setModelId,error:modelError,reload:reloadModels}=models;
   const locationSessionId=conversation.historical??conversation.viewSessionId;
   const locationKey=JSON.stringify([identity?.id,context,conversation.historical,locationSessionId,open]);
   const locationBoundary=React.useRef({key:locationKey,version:0});
@@ -60,7 +65,10 @@ export function AssistantWidget(props:AssistantWidgetProps){
     }catch(e){if(owner===currentIdentity.current&&revision===locateEpoch.current&&boundary===locationBoundary.current.version)setHistoryError((e as Error).message);}
   }
   const t=conversation.turn,canCancel=!!t&&['queued','running','validating'].includes(t.status),canRetry=!props.readOnly&&conversation.currentCourse?.canSend!==false&&!!t&&['failed','cancelled'].includes(t.status)&&t.task?.errorCode!=='assistant_context_changed';
-  const blocked=conversation.loading||conversation.busy||conversation.waiting||!!conversation.pending||!!conversation.historical||conversation.mismatch||!conversation.sessionId||Boolean(props.readOnly)||conversation.currentCourse?.canSend===false;
+  const connectionNotice=t&&assistantConnectionNotice(t);
+  const blocked=connections.unavailable||Boolean(connectionOwner&&connections.busy&&connections.data)||
+    conversation.loading||conversation.busy||conversation.waiting||!!conversation.pending||!!conversation.historical||conversation.mismatch||
+    !conversation.sessionId||Boolean(props.readOnly)||conversation.currentCourse?.canSend===false;
   const Frame=props.inline?InlineAssistantFrame:AssistantDock;
   return <Frame title={props.title} subtitle={props.subtitle} open={open} compact onToggle={()=>setOpen(v=>!v)}>
     {!identity?<p role="status">{identity===undefined?'正在确认学习身份…':'请先进入学习或登录家长账号，再使用助教。'}</p>:!conversation.matches?<p role="status">正在切换到当前学习对话…</p>:
@@ -93,7 +101,23 @@ export function AssistantWidget(props:AssistantWidgetProps){
             url.searchParams.set('assistantSourceMessage',m.id);
             return <a key={ref.key} href={url.pathname+url.search}><span aria-hidden="true">↗</span> {ref.title}{ref.page?' · 第'+ref.page+'页':''}</a>;
           })}</nav>}
-          {m.sender==='assistant'&&<small>{m.source==='xiaojiu'?(m.modelName??m.modelId??'小九AI模型')+' · 小九AI建议':m.source==='openai'?'AI建议，请结合具体表现核对':m.source==='rules'?'根据学习记录给出的引导':'已保存的对话'}{m.evidenceIds?.length?' · 引用 '+m.evidenceIds.length+' 条学习证据':''}{m.assistanceRecorded&&<span>本题已记录使用助教提示。</span>}</small>}<button type="button" className="assistant-note-entry" onClick={()=>{follow.current=false;setGuidance(null);setPractices(null);setWhiteboards(null);setNotes({boundary:locationKey,ids:[m.id]});}}>整理为笔记</button><button type="button" className="assistant-note-entry" onClick={()=>{follow.current=false;setGuidance(null);setPractices(null);setNotes(null);setWhiteboards({boundary:locationKey,ids:[m.id]});}}>整理为白板</button><button type="button" className="assistant-note-entry" onClick={()=>{follow.current=false;setGuidance(null);setNotes(null);setWhiteboards(null);setPractices({boundary:locationKey,ids:[m.id]});}}>安排练习</button><button type="button" className="assistant-note-entry" onClick={()=>{follow.current=false;setGuidance(null);setPractices(null);setNotes(null);setWhiteboards(null);setGuidance({boundary:locationKey,ids:[m.id]});}}>核对困难与指导</button></article>)}
+          {m.sender==='assistant'&&<small>{assistantReplyLabel(m)}
+            {m.evidenceIds?.length?' · 引用 '+m.evidenceIds.length+' 条学习证据':''}
+            {m.assistanceRecorded&&<span>本题已记录使用助教提示。</span>}
+          </small>}
+          <button type="button" className="assistant-note-entry" onClick={()=>{
+            follow.current=false;setGuidance(null);setPractices(null);setWhiteboards(null);setNotes({boundary:locationKey,ids:[m.id]});
+          }}>整理为笔记</button>
+          <button type="button" className="assistant-note-entry" onClick={()=>{
+            follow.current=false;setGuidance(null);setPractices(null);setNotes(null);setWhiteboards({boundary:locationKey,ids:[m.id]});
+          }}>整理为白板</button>
+          <button type="button" className="assistant-note-entry" onClick={()=>{
+            follow.current=false;setGuidance(null);setNotes(null);setWhiteboards(null);setPractices({boundary:locationKey,ids:[m.id]});
+          }}>安排练习</button>
+          <button type="button" className="assistant-note-entry" onClick={()=>{
+            follow.current=false;setPractices(null);setNotes(null);setWhiteboards(null);setGuidance({boundary:locationKey,ids:[m.id]});
+          }}>核对困难与指导</button>
+        </article>)}
         {!conversation.loading&&!conversation.messages.length&&<p className="assistant-empty">{conversation.pending?'原提问已在本机保留，发送结果仍需核对。':conversation.historical?'这段会话暂无已保存回答，可以查看下方提问记录。':'可以先写下卡住的一步，再一起核对已有证据。'}</p>}
       </div>
       {conversation.pending&&!conversation.historical&&<aside className="assistant-turn" aria-label="待确认提问"><strong>发送结果尚未确认</strong><p>{conversation.pending.message}</p><small>已保留原请求和模型：{conversation.pending.modelId}</small>
@@ -101,6 +125,7 @@ export function AssistantWidget(props:AssistantWidgetProps){
       {t&&<section className="assistant-turn" aria-label="提问任务" data-status={t.status}><div className="assistant-turn-heading"><strong role="status">{status(t)}</strong><small>{t.modelName}</small></div>
         <details open={['queued','running','validating','cancelling','failed','cancelled'].includes(t.status)}><summary>原问题与记录</summary><p>{t.message}</p><small>第 {t.task?.generation??1} 次处理 · {new Date(t.createdAt).toLocaleString('zh-CN')}</small></details>
         {t.task?.errorCode==='assistant_context_changed'&&<p>学习位置、作答或授权已变化。请回到当前上下文重新提问。</p>}
+        {connectionNotice&&<p role="status">{connectionNotice}</p>}
         <div className="assistant-task-controls">{canCancel&&<button disabled={conversation.busy} onClick={()=>void conversation.control('cancel')}>取消生成</button>}
           {canRetry&&<button disabled={conversation.busy||conversation.waiting} onClick={()=>void conversation.control('retry')}>重试原任务</button>}
           {!props.readOnly&&!conversation.historical&&!conversation.waiting&&!conversation.pending&&['failed','cancelled'].includes(t.status)&&<button onClick={conversation.editOriginal}>{conversation.input&&conversation.input.trim()!==t.message?'保留草稿并编辑原问题':'作为新问题编辑'}</button>}</div>
@@ -111,7 +136,9 @@ export function AssistantWidget(props:AssistantWidgetProps){
       {conversation.notice&&<p className="assistant-notice" role="status">{conversation.notice}</p>}{conversation.error&&<p className="assistant-error" role="alert">{conversation.error}</p>}
       {(conversation.busy||conversation.waiting)&&!conversation.suspended&&<button className="assistant-stop-waiting" onClick={conversation.stopWaiting}>停止等待</button>}
       {(conversation.suspended||conversation.error)&&<button className="assistant-stop-waiting" disabled={conversation.busy} onClick={()=>void conversation.resume()}>读取最新状态</button>}
-      {!conversation.historical&&(props.renderComposer?props.renderComposer({conversation,models,blocked}):<form onSubmit={e=>{e.preventDefault();void conversation.submit(modelId);}}><label>想一起看看什么<textarea aria-label="想一起看看什么" value={conversation.input} onChange={e=>conversation.change(e.target.value)} rows={3}
+      {connectionOwner&&!conversation.historical&&<AssistantConnections key={connectionOwner} state={connections}/>}
+      {!conversation.historical&&(props.renderComposer?props.renderComposer({conversation,models,blocked}):<form onSubmit={e=>{e.preventDefault();if(!blocked)void conversation.submit(modelId);}}>
+        <label>想一起看看什么<textarea aria-label="想一起看看什么" value={conversation.input} onChange={e=>conversation.change(e.target.value)} rows={3}
         placeholder="写下卡住的一步，或想核对的学习表现" maxLength={3000} disabled={blocked}/></label>
         <XiaojiuModelPicker error={modelError} onRetry={reloadModels} catalog={catalog} value={modelId} onChange={setModelId} compact disabled={blocked}/>{modelError&&<p className="assistant-error" role="status">模型目录加载失败：{modelError}</p>}
         <div className="assistant-controls"><small>收起后任务仍会保留，重新打开可恢复。</small><button disabled={blocked||!catalog||!conversation.input.trim()}>{conversation.busy?'正在确认…':'一起想一想 →'}</button></div>

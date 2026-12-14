@@ -4,6 +4,8 @@ import type { XiaojiuModelCatalog, XiaojiuModelOption } from '@study-agent/contr
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { directApiSettings } from './direct-api';
 
 type CatalogModel = {
   slug?: unknown;
@@ -105,10 +107,31 @@ export class XiaojiuModelsService {
 
   resolve(modelId?: string) {
     const requested = modelId?.trim();
-    const id = !requested || requested === 'auto' ? this.env.XIAOJIU_CHAT_DEFAULT_MODEL : requested;
+    const api = this.apiOption();
+    const id = !requested || requested === 'auto' ? api?.default ? api.id : this.env.XIAOJIU_CHAT_DEFAULT_MODEL : requested;
+    if (api?.id === id) return api;
     const model = this.catalog().models.find(item => item.id === id);
     if (!model) throw new BadRequestException('所选模型不在小九AI可用模型目录中');
     return model;
+  }
+
+  /** Do not mix platform credentials or endpoints into the Xiaojiu qualification receipt. */
+  apiOption(): XiaojiuModelOption | undefined {
+    const { model, label, configured } = directApiSettings();
+    if (!configured) return;
+    const address = process.env.STUDY_API_BASE_URL?.trim() || 'https://api.deepseek.com';
+    const id = 'api-' + createHash('sha256').update(JSON.stringify([address, model])).digest('hex').slice(0, 24);
+    return { id, label: label + ' · API', catalogLabel: model, provider: '模型 API', providerKey: 'api', primary: true,
+      default: process.env.STUDY_API_DEFAULT === 'true' || this.env.XIAOJIU_CHAT_ENABLED !== 'true', inputModalities: ['text'],
+      description: '平台配置的 Chat Completions 接口。发送问题后使用平台 API 配额。' };
+  }
+
+  withPlatformApi(catalog: XiaojiuModelCatalog): XiaojiuModelCatalog {
+    const api = this.apiOption();
+    if (!api) return catalog;
+    const models = this.env.XIAOJIU_CHAT_ENABLED === 'true'
+      ? catalog.models.map(item => api.default ? { ...item, default: false } : item) : [];
+    return { ...catalog, models: [api, ...models], defaultModel: api.default ? api.id : catalog.defaultModel };
   }
 
   writeCompatibleCatalog(targetPath: string, options?: { textOnly: boolean }) {
@@ -142,6 +165,7 @@ export class XiaojiuModelsService {
         if (value.visibility === 'hide') return [];
         const slug = value.slug.trim(), catalogLabel = typeof value.display_name === 'string' && value.display_name.trim()
           ? value.display_name.trim() : slug;
+        if (/^(api-|personal-)/.test(slug)) return [];
         const description = typeof value.description === 'string' ? value.description.trim() : catalogLabel;
         const modalities = Array.isArray(value.input_modalities)
           ? value.input_modalities.filter((item): item is string => typeof item === 'string') : ['text'];

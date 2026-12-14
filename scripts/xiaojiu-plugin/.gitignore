@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.plugin.zip
+*.xjplugin
+types/plugin-api.d.ts
+*.log
+*.tsbuildinfo
+.cache/

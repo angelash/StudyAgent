@@ -179,7 +179,7 @@ export type AssistantMessage = {
   createdAt: string;
   requestKey?: string;
   inReplyTo?: string;
-  source?: 'rules' | 'openai' | 'xiaojiu';
+  source?: import('@study-agent/contracts').AssistantReplySource;
   modelId?: string | null;
   modelName?: string | null;
   evidenceIds?: string[];

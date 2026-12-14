@@ -1,0 +1,215 @@
+'use client';
+import * as React from 'react';
+import type { AssistantHistoryMessage, AssistantTurnView, XiaojiuModelOption } from '@study-agent/contracts';
+import { apiBaseUrl, apiRequest } from '../lib/api';
+import type { useXiaojiuModels } from './xiaojiu-model-picker';
+import './assistant-connections.css';
+
+const endpoint = '/ai/assistant/connections';
+const plugin = 'personal-xiaojiu', codex = 'personal-codex', deepSeek = 'personal-deepseek';
+type Connections = {
+  pairCode: string;
+  paired: boolean;
+  plugin: 'offline' | 'ready' | 'unpaired';
+  codex: 'ready' | 'login-required' | 'unavailable' | 'unpaired';
+  api: boolean;
+  models: XiaojiuModelOption[];
+};
+type PlatformModels = ReturnType<typeof useXiaojiuModels>;
+
+export function assistantReplyLabel(message: AssistantHistoryMessage) {
+  const name = message.modelName || message.modelId;
+  if (message.modelId === plugin) return '小九 AI · StudyAgent 对话';
+  if (message.modelId === codex || message.source === 'codex-web') return 'Codex · ChatGPT 网页授权';
+  if (message.modelId === deepSeek) return 'DeepSeek · 个人 API';
+  if (message.source === 'direct-api' || message.modelId?.startsWith('api-')) return (name || '模型') + ' · 平台 API';
+  if (message.source === 'xiaojiu') return (name || '小九AI模型') + ' · 小九AI建议';
+  if (message.source === 'openai') return 'AI建议，请结合具体表现核对';
+  return message.source === 'rules' ? '根据学习记录给出的引导' : '已保存的对话';
+}
+
+export function assistantConnectionNotice(turn: AssistantTurnView) {
+  if (turn.modelId === plugin && (turn.status === 'running' || turn.status === 'queued'))
+    return '请到小九 AI 的「StudyAgent 对话」插件确认本次提问，完成后回答会显示在这里。';
+  switch (turn.task?.errorCode) {
+    case 'assistant_plugin_declined': return '本次提问在小九 AI 中被拒绝。若要再次发送，请重试原任务。';
+    case 'assistant_plugin_timeout': return '等待小九 AI 确认或返回回答超时。请检查插件状态后重试。';
+    case 'assistant_plugin_offline': return '小九 AI 插件已离线。请重新打开「StudyAgent 对话」插件并刷新连接状态。';
+    case 'assistant_connection_failed': return '模型连接失败。请检查连接与授权状态后重试。';
+    case 'assistant_api_rejected': return '模型 API 拒绝了请求。请检查密钥、模型权限和剩余额度。';
+    default: return null;
+  }
+}
+
+function available(data: Connections, model: XiaojiuModelOption) {
+  if (model.providerKey !== 'personal') return false;
+  if (model.id === deepSeek) return data.api;
+  return data.paired && (model.id === plugin && data.plugin === 'ready' || model.id === codex && data.codex === 'ready');
+}
+
+function allowsKeySetup() {
+  if (typeof window === 'undefined') return false;
+  try {
+    const safe = (url: URL) => url.protocol === 'https:' ||
+      url.protocol === 'http:' && ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname);
+    return safe(new URL(window.location.href)) && safe(new URL(apiBaseUrl + '/api', window.location.href));
+  } catch { return false; }
+}
+
+/** Private choices never flow through the shared model preference or become the platform default. */
+export function useAssistantConnections(owner: string | null, platform: PlatformModels) {
+  const [read, setRead] = React.useState<{ owner: string; data: Connections }>();
+  const [choice, setChoice] = React.useState<{ owner: string; model: XiaojiuModelOption }>();
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const [notice, setNotice] = React.useState('');
+  const request = React.useRef<AbortController | null>(null);
+  const data = owner && read?.owner === owner ? read.data : null;
+  const selected = owner && choice?.owner === owner ? choice.model : null;
+  const personal = data?.models.filter(item => available(data, item)) ?? [];
+  const unavailable = !!selected && !personal.some(item => item.id === selected.id);
+  const update = React.useCallback(async (key?: string | null) => {
+    if (!owner || request.current) return;
+    if (key !== undefined && !allowsKeySetup()) { setError('请在本机或 HTTPS 页面设置密钥。'); return; }
+    if (key && !/^[\x21-\x7e]{8,4096}$/.test(key)) { setError('请填写 8 至 4096 个可见英文字符，不含空格。'); return; }
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
+    const options = { signal, headers: { 'X-Study-Actor': owner }, cache: 'no-store', redirect: 'error' } as const;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      if (key !== undefined) {
+        const saved = await apiRequest<{ configured: boolean }>(endpoint + '/deepseek', {
+          ...options, method: 'POST', body: JSON.stringify({ key }),
+        });
+        if (signal.aborted) return;
+        if (saved.configured !== Boolean(key)) throw Error();
+      }
+      const value = await apiRequest<Connections>(endpoint, options);
+      if (signal.aborted) return;
+      if (!Array.isArray(value?.models) || !value.paired && !/^[a-f0-9]{32}$/.test(value.pairCode)) throw Error();
+      setRead({ owner, data: value });
+      if (key) {
+        const model = value.models.find(item => item.id === deepSeek && available(value, item));
+        if (!model) throw Error();
+        setChoice({ owner, model });
+        setNotice('已选用个人 DeepSeek API。发送首条问题时将验证密钥。');
+      } else if (key === null) setNotice('个人 DeepSeek 密钥已清除。');
+    } catch {
+      if (signal.aborted) return;
+      setRead(undefined);
+      setError(key === undefined ? '暂时无法读取个人连接，请刷新状态。' : '未能确认密钥设置，请刷新状态后再试。');
+    } finally {
+      if (request.current === controller) { request.current = null; setBusy(false); }
+    }
+  }, [owner]);
+  React.useEffect(() => {
+    setRead(undefined); setChoice(undefined); setError(''); setNotice(''); setBusy(false);
+    if (owner) void update();
+    return () => { request.current?.abort(); request.current = null; };
+  }, [owner, update]);
+
+  function choose(id: string) {
+    if (busy && data) return;
+    const model = personal.find(item => item.id === id);
+    if (owner && model) setChoice({ owner, model });
+    else if (!id.startsWith('personal-')) { setChoice(undefined); platform.setModelId(id); }
+    setNotice('');
+  }
+  function reset() { setChoice(undefined); setNotice(''); }
+  // Keep an unavailable choice visible. Switching a draft to a different destination must be explicit.
+  const options = unavailable && selected ? [selected, ...personal] : personal;
+  const catalog = platform.catalog
+    ? { ...platform.catalog, models: [...options, ...platform.catalog.models] }
+    : selected ? { defaultModel: '', models: options } : null;
+  const models: PlatformModels = owner ? {
+    ...platform, catalog, modelId: selected?.id ?? platform.modelId, setModelId: choose,
+  } : platform;
+  return { models, data, personal, selected, unavailable, busy, error, notice, update, choose, reset };
+}
+
+function Command({ text }: { text: string }) {
+  const [result, setResult] = React.useState('');
+  async function copy() {
+    try { await navigator.clipboard.writeText(text); setResult('已复制'); }
+    catch { setResult('请手动复制'); }
+  }
+  return <div className="sa-connection-command">
+    <code>{text}</code>
+    <button type="button" aria-label={'复制命令 ' + text} onClick={() => void copy()}>{result || '复制'}</button>
+  </div>;
+}
+
+export function AssistantConnections({ state }: { state: ReturnType<typeof useAssistantConnections> }) {
+  const { data, selected, unavailable, busy, error, notice, choose, update, reset, personal } = state;
+  const [open, setOpen] = React.useState(false);
+  const input = React.useRef<HTMLInputElement>(null);
+  const panelId = React.useId();
+  const pluginStatus = data?.plugin === 'ready' ? '插件在线' : data?.paired ? '插件离线' : '待配对';
+  const codexStatus = data?.codex === 'ready' ? '已登录' : data?.codex === 'login-required' ? '待登录' : data?.paired ? '暂不可用' : '待配对';
+  function action(id: string, label: string) {
+    return personal.some(item => item.id === id) && <button type="button" aria-pressed={selected?.id === id} disabled={busy}
+      aria-label={'使用' + label} onClick={() => choose(id)}>{selected?.id === id ? '已选用' : '选用'}</button>;
+  }
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!input.current || busy) return;
+    const key = input.current.value.trim();
+    input.current.value = '';
+    if (key) void update(key);
+  }
+  return <section className="sa-connections" aria-label="个人模型连接" data-open={open}>
+    <div className="sa-connection-bar">
+      <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(v => !v)}>
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+          <path d="M9 15l6-6M6.5 12.5l-1 1a4 4 0 0 0 5.7 5.7l3.4-3.4a4 4 0 0 0 0-5.7M17.5 11.5l1-1a4 4 0 0 0-5.7-5.7L9.4 8.2a4 4 0 0 0 0 5.7"/>
+        </svg>
+        模型连接<span aria-hidden="true">{open ? '⌃' : '⌄'}</span>
+      </button>
+      <span>{selected?.label || '小九 AI · Codex · DeepSeek'}</span>
+      {selected && <button type="button" onClick={reset} disabled={busy}>改用平台模型</button>}
+    </div>
+    {unavailable && <p role="alert">当前连接不可用。请刷新状态、重新连接或选择其他模型。</p>}
+    {selected && !unavailable && <p className="sa-connection-scope">{selected.id === plugin
+      ? '仅发送当前问题。请在「StudyAgent 对话」插件确认。小九 AI 会保留对话，并可能使用本机工具。'
+      : '仅发送当前问题和本次对话中使用同一连接的近期消息。'}</p>}
+    <div id={panelId} hidden={!open}>
+      {open && <div className="sa-connection-panel">
+        <div className="sa-connection-line">
+          <p>仅用于本人独立助教。个人连接需主动选用。</p>
+          <button type="button" disabled={busy} onClick={() => void update()}>{busy ? '正在更新…' : '刷新状态'}</button>
+        </div>
+        {error && <p role="alert">{error}</p>}
+        {notice && <p role="status">{notice}</p>}
+        {data && <>
+          {!data.paired ? <div className="sa-connection-bind">
+            <p>小九 AI 和 Codex 需先配对。请用运行 StudyAgent 的系统账号在项目目录执行以下命令，再刷新状态。配对会替换本机原有绑定。</p>
+            <Command text={'npm run ai:bind -- ' + data.pairCode}/>
+          </div> : <details className="sa-connection-binding">
+            <summary>已配对 · 查看解绑方式</summary>
+            <p>在项目目录执行后刷新状态。小九 AI 对话和 Codex 登录会保留。</p>
+            <Command text="npm run ai:bind -- off"/>
+          </details>}
+          <div className="sa-connection-row">
+            <div className="sa-connection-line"><strong>小九 AI</strong><span data-ready={data.plugin === 'ready'}>{pluginStatus}</span>{action(plugin, '小九 AI')}</div>
+            <p>在小九 AI 中添加 StudyAgent 项目，从文件夹导入 <code>scripts/xiaojiu-plugin/dist</code>，打开「StudyAgent 对话」插件后刷新状态。每次只发送当前问题，需在小九确认。</p>
+          </div>
+          <div className="sa-connection-row">
+            <div className="sa-connection-line"><strong>Codex</strong><span data-ready={data.codex === 'ready'}>{codexStatus}</span>{action(codex, 'Codex')}</div>
+            {data.codex !== 'ready' && <><p>在同一台电脑的项目目录执行命令，完成 ChatGPT 网页授权后刷新状态。</p><Command text="npm run ai:codex-login"/></>}
+          </div>
+          <div className="sa-connection-row">
+            <div className="sa-connection-line"><strong>DeepSeek API</strong><span data-ready={data.api}>{data.api ? '已配置' : '无需配对'}</span>{action(deepSeek, '个人 DeepSeek API')}</div>
+            <p>只填 API Key 即可。密钥仅在服务端内存中保留，最长 8 小时，服务重启即失效。调用费用由你的 DeepSeek 账户承担。</p>
+            {allowsKeySetup() ? <form onSubmit={save} autoComplete="off">
+              <input ref={input} aria-label="DeepSeek API Key" placeholder={data.api ? '填写新 Key 以替换' : '输入 DeepSeek API Key'}
+                type="password" autoComplete="off" spellCheck={false} required minLength={8} maxLength={4096} disabled={busy}/>
+              <button type="submit" disabled={busy}>{data.api ? '替换并选用' : '配置并选用'}</button>
+              {data.api && <button type="button" disabled={busy} onClick={() => { if (input.current) input.current.value = ''; void update(null); }}>清除密钥</button>}
+            </form> : <p role="status">请在本机或 HTTPS 页面设置密钥，API 地址也需要使用 HTTPS 或本机回环地址。</p>}
+          </div>
+        </>}
+      </div>}
+    </div>
+  </section>;
+}

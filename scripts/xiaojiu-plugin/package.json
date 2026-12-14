@@ -1,0 +1,18 @@
+{
+  "name": "studyagent-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "node prepare-sdk.mjs && tsc --noEmit",
+    "build": "npm run typecheck && node build.mjs",
+    "test": "node --test test/bridge.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "typescript": "~5.8.3",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6"
+  }
+}

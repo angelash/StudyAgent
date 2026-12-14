@@ -1,11 +1,25 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard, type AuthenticatedRequest } from '../../common/auth.guard';
 import { AssistantTurnService } from './assistant-turn.service';
+import { configureDeepSeek, personalConnections } from './assistant-connections';
 
 @UseGuards(AuthGuard)
 @Controller('ai/assistant')
 export class AssistantTurnController {
   constructor(private readonly turns:AssistantTurnService){}
+  @Get('connections')
+  connections(@Req() r: AuthenticatedRequest) {
+    if (r.user.role === 'student') throw new ForbiddenException();
+    return personalConnections(r.user.id);
+  }
+  @Post('connections/deepseek')
+  deepseek(@Req() r: AuthenticatedRequest, @Body() body: unknown) {
+    if (r.user.role === 'student' || r.headers['x-study-actor'] !== r.user.id) throw new ForbiddenException('请核对当前登录身份');
+    const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(r.socket.remoteAddress ?? '') &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(r.hostname) && !r.headers['x-forwarded-for'] && !r.headers.forwarded;
+    if (!local && !r.secure) throw new ForbiddenException('请通过 HTTPS 或本机连接设置个人密钥');
+    return configureDeepSeek(r.user.id, body);
+  }
   @Get('history') history(@Req() r:AuthenticatedRequest,@Query() q:unknown){return this.turns.history(r.user,q);}
   @Get('sessions/:sessionId/context') context(@Req() r:AuthenticatedRequest,@Param('sessionId') id:string){return this.turns.context(r.user,id);}
   @Get('sessions/:sessionId/messages/page') page(@Req() r:AuthenticatedRequest,@Param('sessionId') id:string,@Query() q:unknown){return this.turns.page(r.user,id,q);}

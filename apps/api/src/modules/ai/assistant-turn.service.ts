@@ -7,6 +7,7 @@ import { validate } from '../../common/validation';
 import { InMemoryStoreService, type InMemoryAuthSession, type InMemoryUserAccount } from '../../infrastructure/in-memory-store.service';
 import { StudentsService } from '../students/students.service';
 import { AiService } from './ai.service';
+import { assertPersonalVersion } from './assistant-connections';
 import { routedItemAvailable } from '../diagnostics/adaptive-routing';
 import { assistantDigest, assistantTurnKind, assistantWorkerPort, type AssistantChatCommand, type AssistantLegacyResult, type AssistantTurnRecord, type AssistantWorkerPort } from './assistant-turn-record';
 
@@ -18,6 +19,7 @@ export function assistantAuthority(store:InMemoryStoreService,students:StudentsS
   const user=store.find('users',{id:turn.ownerUserId,status:'active',role:turn.authorization.role});
   if(!user)throw new ForbiddenException('原助教身份已不可用');
   const session=ai.assertSessionOwner(turn.sessionId,user), auth=turn.authorization;
+  assertPersonalVersion(user.id, turn.prepared);
   if(session.status!=='active'||session.studentId!==turn.studentId)throw new ForbiddenException('原助教会话已不可用');
   if(auth.bindingId&&!store.find('bindings',{id:auth.bindingId,studentId:turn.studentId,parentUserId:auth.guardianId??user.id,status:'active'}))throw new ForbiddenException('原监护授权已撤回');
   if(user.role==='student'){

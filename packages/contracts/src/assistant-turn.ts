@@ -2,7 +2,7 @@ import type { ClassroomDiagram } from './classroom';
 import type { ClassroomMathFigure } from './classroom-math';
 import type { StudioSubject } from './studio';
 
-export type AssistantReplySource = 'rules' | 'openai' | 'xiaojiu';
+export type AssistantReplySource = 'rules' | 'openai' | 'xiaojiu' | 'codex-web' | 'direct-api';
 export type AssistantCourseKind = 'primary_unit' | 'material_lesson';
 export type AssistantTeachingSelection = { mode: 'complete' } | { mode: 'overview' } | { mode: 'detail'; partKeys: string[] };
 export type AssistantTeachingCoverage = { totalParts: number; includedParts: number; totalTargets: number; includedTargets: number; complete: boolean };

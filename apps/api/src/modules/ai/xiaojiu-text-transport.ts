@@ -159,9 +159,15 @@ export function verifyTextResponse(bytes: Buffer) {
 
 /** Only the original configured provider receives credentials. No tool event is released to the CLI. */
 export async function startTextTransport(options: { upstream: string; modelId: string; timeoutMs: number; signal?: AbortSignal; onText?: (text: string) => void }) {
+  let denied = false;
   const route = '/' + randomBytes(24).toString('hex') + '/responses', controllers = new Set<AbortController>();
   const server = createServer(async (request: IncomingMessage, response) => {
     if (request.method !== 'POST' || request.url !== route) { response.writeHead(404).end(); return; }
+    const refuse = () => {
+      response.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      response.end(JSON.stringify({ error: { message: '小九网关拒绝当前客户端', type: 'access_denied' } }));
+    };
+    if (denied) { request.resume(); refuse(); return; }
     const controller = new AbortController(); controllers.add(controller);
     const cancel = () => { controller.abort(); if (!request.complete) request.destroy(); };
     options.signal?.addEventListener('abort', cancel, { once: true });
@@ -180,6 +186,12 @@ export async function startTextTransport(options: { upstream: string; modelId: s
       }
       headers.set('Content-Type', 'application/json'); headers.set('Accept', 'text/event-stream');
       const upstream = await fetch(options.upstream, { method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal, redirect: 'error' });
+      if (upstream.status === 401 || upstream.status === 403) {
+        denied = true;
+        void upstream.body?.cancel().catch(() => undefined);
+        refuse();
+        return;
+      }
       if (!upstream.body) throw Error('text_transport_empty_response');
       const streamed = upstream.ok && upstream.headers.get('content-type')?.includes('text/event-stream');
       const observe = options.onText && streamed ? outputTextObserver(options.onText) : undefined;
@@ -202,5 +214,6 @@ export async function startTextTransport(options: { upstream: string; modelId: s
   const address = server.address();
   if (!address || typeof address === 'string') { server.close(); throw Error('text_transport_no_address'); }
   return { baseUrl: 'http://127.0.0.1:' + address.port + route.slice(0, -'/responses'.length),
+    denied: () => denied,
     close: async () => { for (const controller of controllers) controller.abort(); server.closeAllConnections(); await new Promise<void>((resolvePromise, reject) => server.close(error => error ? reject(error) : resolvePromise())); } };
 }

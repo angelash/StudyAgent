@@ -14,8 +14,8 @@ export type XiaojiuModelOption = {
   label: string;
   catalogLabel: string;
   description: string;
-  provider: 'OpenAI' | 'xAI' | '智谱' | 'DeepSeek' | 'Anthropic' | '小米' | '通义千问';
-  providerKey: 'openai' | 'xai' | 'zhipu' | 'deepseek' | 'anthropic' | 'xiaomi' | 'qwen';
+  provider: 'OpenAI' | 'xAI' | '智谱' | 'DeepSeek' | 'Anthropic' | '小米' | '通义千问' | '个人连接' | '模型 API';
+  providerKey: 'openai' | 'xai' | 'zhipu' | 'deepseek' | 'anthropic' | 'xiaomi' | 'qwen' | 'personal' | 'api';
   primary: boolean;
   default: boolean;
   inputModalities: string[];

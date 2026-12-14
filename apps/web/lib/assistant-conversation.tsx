@@ -129,7 +129,7 @@ export function useAssistantConversation({open,ownerId,scope,context,readOnly=fa
       accept(result);if(result.status==='completed')await refresh();
     }catch(e){if(revision===epoch.current&&(e as Error).name!=='AbortError'){
       setError((e as Error).message);
-      if(e instanceof ApiRequestError&&[400,409,429,503].includes(e.status)&&draft.current?.pending){
+      if(e instanceof ApiRequestError&&[400,403,409,429,503].includes(e.status)&&draft.current?.pending){
         try{const command=draft.current.pending,list=await call<AssistantTurnList>('/ai/assistant/sessions/'+sessionId+'/turns?requestKey='+encodeURIComponent(command.requestKey));if(revision!==epoch.current)return;
           if(list.turns[0]){accept(list.turns[0]);if(list.turns[0].status==='completed')await refresh();setNotice('已读取服务器保存的原提问；本机文字保留供核对。');}
           else{write({pending:null});setPending(null);setNotice('当前未找到原请求回执，文字已保留；请核对当前上下文后再发送。');}

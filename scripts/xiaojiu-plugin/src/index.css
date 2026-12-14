@@ -1,0 +1,52 @@
+.xj-plugin-studyagent-bridge {
+  box-sizing: border-box;
+  container-type: inline-size;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: clamp(12px, 3%, 30px);
+  color: var(--text-primary);
+  background: var(--surface-card);
+  font: inherit;
+  line-height: 1.65;
+}
+.xj-plugin-studyagent-bridge .sa-queue {
+  max-width: 780px;
+  margin-inline: auto;
+}
+.xj-plugin-studyagent-bridge :is(header,footer) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.xj-plugin-studyagent-bridge :is(h2,h3,p) { margin: 0 0 12px; }
+.xj-plugin-studyagent-bridge h2 { margin: 0; font-size: 20px; }
+.xj-plugin-studyagent-bridge h3 { font-size: 16px; }
+.xj-plugin-studyagent-bridge :is(header,article) { margin-bottom: 20px; }
+.xj-plugin-studyagent-bridge :is(article,details) {
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 12px;
+  padding: 16px;
+}
+.xj-plugin-studyagent-bridge pre {
+  max-height: 26rem;
+  overflow: auto;
+  padding: 16px;
+  border-radius: 8px;
+  font: inherit;
+  white-space: pre-wrap;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.xj-plugin-studyagent-bridge details { margin-top: 18px; }
+.xj-plugin-studyagent-bridge summary { cursor: pointer; }
+.xj-plugin-studyagent-bridge details[open] summary { margin-bottom: 12px; }
+.xj-plugin-studyagent-bridge code { display: block; margin-block: 12px; }
+@container (max-width: 450px) {
+  .xj-plugin-studyagent-bridge footer { flex-direction: column-reverse; align-items: stretch; }
+  .xj-plugin-studyagent-bridge :is(article,details,pre) { padding: 12px; }
+}

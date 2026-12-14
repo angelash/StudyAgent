@@ -11,6 +11,7 @@ import type { AssistantReply, AssistantLectureDescriptor, AssistantCourseDescrip
 import { assistantDigest, assistantTurnPort, type AssistantChatCommand, type AssistantPreparation, type AssistantLegacyResult, type AssistantTurnPort } from './assistant-turn-record';
 import { assistantLectureReference, assistantLectureSummary, freezeAssistantLecture, readAssistantLecture, type AssistantLectureSnapshot } from './assistant-lecture-context';
 import { assistantTeachingInstructions } from './assistant-teaching-instructions';
+import { isPersonal, personalReply, personalSelection, providerHistory } from './assistant-connections';
 import { assistantCourseDescriptor as describeAssistantCourse, assistantCourseReference, assistantCourseSummary as summarizeAssistantCourse,
   assertCourseAssessmentAvailable, courseAssessmentBlock, courseAssistantContext, freezeAssistantCourse, previewAssistantCourse, readAssistantCourse,
   resolveCourseTeachingSource, type AssistantCourseSnapshot, type CourseTeachingSource } from './assistant-course-context';
@@ -89,7 +90,7 @@ export class AiService {
     try { const connection = textProviderConfiguration(); connectionFingerprint = modelConnectionFingerprint({
       provider: connection.provider, upstream: connection.upstream, profile: codexHomeDirectory() }); } catch { /* Directory reading remains available. */ }
     const file = resolve(workspaceRoot(), process.env.XIAOJIU_MODEL_QUALIFICATION?.trim() || 'resources/ai/model-qualification.json');
-    return readModelQualification(catalog, { file, connectionFingerprint });
+    return this.models.withPlatformApi(readModelQualification(catalog, { file, connectionFingerprint }));
   }
   assistantModelAvailable() { return this.xiaojiu.enabled; }
 
@@ -582,16 +583,24 @@ export class AiService {
     if (JSON.stringify(safe).length > 18000) throw new BadRequestException('当前学习上下文过长，请缩小到具体题目或活动后重新提问');
     const eligible = (session.userRole === 'parent' || bound || context.course) && !(bound?.kind === 'diagnostic' && ['in_progress','paused'].includes(bound.assessmentStatus));
     const modelAvailable = this.assistantModelAvailable();
+    const rows = this.store.select('assistantMessages', { sessionId });
+    if (isPersonal(requestedModelId)) {
+      if (!eligible || !context.independentStudy || !this.independentStudioContext(session))
+        throw new ForbiddenException('个人连接仅限成人独立助教');
+      const selection = personalSelection(session.ownerUserId, requestedModelId);
+      return { session: structuredClone(session), ...snapshot, message, requestedModelId, ...selection,
+        history: providerHistory(rows, requestedModelId) };
+    }
     const selected = requestedModelId ? this.models.resolve(requestedModelId) : eligible && modelAvailable ? this.models.resolve() : null;
     if (eligible && requestedModelId && !modelAvailable) throw new ServiceUnavailableException('小九模型服务尚未启用，请检查模型连接后重试');
-    const execution = eligible && modelAvailable ? 'xiaojiu' : 'rules';
+    const execution = eligible && modelAvailable ? selected?.providerKey === 'api' ? 'direct-api' : 'xiaojiu' : 'rules';
     return {session:structuredClone(session), ...snapshot, message, requestedModelId:requestedModelId ?? null, execution,
       modelId:execution === 'rules' ? null : selected!.id,
       modelName:execution === 'rules' ? '本地规则引导' : selected!.label,
-      history:this.store.select('assistantMessages',{sessionId}).slice(-10).map(item=>({role:item.sender,content:item.content}))};
+      history:providerHistory(rows, selected?.id ?? null)};
   }
 
-  async renderAssistant(prepared: AssistantPreparation, signal?: AbortSignal): Promise<AssistantReply> {
+  async renderAssistant(prepared: AssistantPreparation, signal?: AbortSignal, owner = ''): Promise<AssistantReply> {
     const session=prepared.session, message=prepared.message, command={modelId:prepared.modelId,signal};
     const context=JSON.parse(prepared.contextJson) as ReturnType<AiService['assistantContext']>;
     const { withheldAnswer, bound, ...safeContext } = context;
@@ -606,13 +615,20 @@ export class AiService {
         context.report ? `${context.report.summary} 先看知识点的证据和待验证原因，再制定每天可完成的指导计划。单次答错不足以确定深层原因。` :
           context.memory ? `${context.memory.facts.join(' ')} 当前${context.memory.unknowns.length}个已学点仍待补充证据；先围绕这些点做一组独立作答，再根据结果安排下一步。` :
           '先确认孩子的年级、教材和已学范围，完成一组知识点评测。还未测到的内容保持未知，再根据具体证据安排验证与指导。';
-    let reply = fallback, source: 'rules' | 'openai' | 'xiaojiu' = 'rules', citations: string[] = [];
+    let reply = fallback, source: AssistantReply['source'] = 'rules', citations: string[] = [];
     let selectedModelId: string | null = null, selectedModelName: string | null = null;
     let sourceReferences: AssistantSourceReference[] = [];
     const history = prepared.history;
     // In-progress diagnostic items use deterministic prompts. Any help is
     // recorded before the response is returned and excluded from independent evidence.
-    if (prepared.execution === 'xiaojiu') {
+    if (isPersonal(prepared.modelId)) {
+      if (!context.independentStudy || !this.independentStudioContext(session)) throw new ForbiddenException();
+      const result = await personalReply(owner, prepared, system, signal);
+      if (!guardTeachingOutput({ reply: result.reply }, learnerAudience(this.store, null)).allowed)
+        throw new ServiceUnavailableException('个人模型回答未通过教学输出检查');
+      return result;
+    }
+    if (prepared.execution === 'xiaojiu' || prepared.execution === 'direct-api') {
       try {
         const result = await this.xiaojiu.reply({ modelId: prepared.modelId!,
           system,
@@ -627,7 +643,7 @@ export class AiService {
         sourceReferences = trustedAssistantSources(session, teaching, result.sourceKeys);
         selectedModelId = result.modelId;
         selectedModelName = result.modelName;
-        source = 'xiaojiu';
+        source = prepared.execution;
       } catch (error) {
         if (command.signal?.aborted) throw new BadRequestException('本次对话已取消');
         if (error instanceof ServiceUnavailableException) throw error;
@@ -653,7 +669,7 @@ export class AiService {
     }
 
     if (signal?.aborted) throw new BadRequestException('本次对话已取消');
-    const value=z.object({reply:z.string().trim().min(1).max(4000),source:z.enum(['rules','openai','xiaojiu']),evidenceIds:z.array(z.string()).max(50),modelId:z.string().nullable(),modelName:z.string().nullable(),
+    const value=z.object({reply:z.string().trim().min(1).max(4000),source:z.enum(['rules','openai','xiaojiu','direct-api']),evidenceIds:z.array(z.string()).max(50),modelId:z.string().nullable(),modelName:z.string().nullable(),
       sourceReferences:z.array(assistantSourceReferenceSchema).max(50).optional()}).strict()
       .parse({reply,source,evidenceIds:citations,modelId:selectedModelId,modelName:selectedModelName,...(sourceReferences.length ? { sourceReferences } : {})});
     return value;
@@ -678,7 +694,7 @@ export class AiService {
         evidenceIds: citations, usedLocalContext: Boolean(context.course || context.lecture || context.scope || context.report || context.plan || bound),
         ...(sourceReferences.length ? { sourceReferences } : {}),
         contextRefType: session.contextRefType, contextRefId: session.contextRefId, contextItemId: session.contextItemId ?? null, assistanceRecorded },
-      confidenceLevel: 'low', reviewRequired: true, source: source === 'rules' ? 'rules' : 'openai' });
+      confidenceLevel: 'low', reviewRequired: true, source });
 
     return {userMessageId,assistantMessageId,assistanceRecorded};
   }

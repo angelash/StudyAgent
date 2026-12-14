@@ -10,6 +10,7 @@ import readline from 'node:readline';
 import { z } from 'zod';
 import { resolveCodexInvocation } from './codex-command';
 import { codexIsolationArgs } from './codex-isolation';
+import { directApiSettings, runDirectApi } from './direct-api';
 import { XiaojiuModelsService } from './xiaojiu-models.service';
 import { startTextTransport, textProviderConfiguration } from './xiaojiu-text-transport';
 import { terminateChildProcess } from '../../common/terminate-child-process';
@@ -82,7 +83,7 @@ export class XiaojiuChatService {
   constructor(private readonly models: XiaojiuModelsService) {}
 
   get enabled() {
-    return this.env.XIAOJIU_CHAT_ENABLED === 'true';
+    return this.env.XIAOJIU_CHAT_ENABLED === 'true' || directApiSettings().configured;
   }
 
   async reply(input: XiaojiuChatRequest): Promise<XiaojiuChatReply> {
@@ -103,6 +104,13 @@ export class XiaojiuChatService {
       throw new BadRequestException('本次历史消息超过10条，请明确选择对话范围后重试；消息不会被静默省略');
     if (input.signal?.aborted) throw new ServiceUnavailableException('本次对话已取消');
     const model = this.models.resolve(input.modelId);
+    if (model.providerKey === 'api') {
+      const output = await runDirectApi({ prompt: this.prompt(input, custom, schema), schema, expectedModel: model.catalogLabel,
+        signal: input.signal, onText: input.onText, timeoutMs: this.env.XIAOJIU_CHAT_TIMEOUT_MS });
+      try { return { ...check(this.parse(output)), modelId: model.id, modelName: model.label }; }
+      catch { throw new ServiceUnavailableException('模型 API 回答未通过学习内容校验'); }
+    }
+    if (this.env.XIAOJIU_CHAT_ENABLED !== 'true') throw new ServiceUnavailableException('小九网关已关闭，请重新选择模型 API');
     const directory = mkdtempSync(resolve(tmpdir(), 'study-agent-chat-'));
     const workDirectory = resolve(directory, 'empty-work');
     mkdirSync(workDirectory);
@@ -148,6 +156,7 @@ export class XiaojiuChatService {
               message: issue.message })))
             : checking && error instanceof Error ? error.message.slice(0, 400)
             : '严格遵循完整 schema，包含全部必需字段，遵守字符串长度和数组条数，引用必须来自所选来源。';
+          if (transport.denied()) throw new ServiceUnavailableException('小九网关拒绝当前客户端，请使用个人连接中的小九 AI 对话插件或核对授权');
           if (input.signal?.aborted) throw error;
         }
       }

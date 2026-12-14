@@ -706,7 +706,7 @@ export const aiAnalysisResponseSchema = z.object({
   structuredResult: z.record(z.string(), z.any()),
   confidenceLevel: z.enum(['low', 'medium', 'high']),
   reviewRequired: z.boolean(),
-  source: z.enum(['openai', 'rules']),
+  source: z.enum(['openai', 'rules', 'xiaojiu', 'codex-web', 'direct-api']),
 });
 
 export type AIAnalysisResponse = z.infer<typeof aiAnalysisResponseSchema>;

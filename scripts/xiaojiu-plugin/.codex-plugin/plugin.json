@@ -1,0 +1,22 @@
+{
+  "manifestVersion": 2,
+  "name": "studyagent-bridge",
+  "version": "1.0.0",
+  "interface": {
+    "displayName": "StudyAgent 对话",
+    "shortDescription": "逐条确认本机学习请求，在 StudyAgent 项目中创建可见对话并回传回复。"
+  },
+  "minAppVersion": "1.10.2",
+  "host": ["workspaces", "sessions"],
+  "server": {
+    "apiVersion": 1,
+    "entry": "server/index.mjs",
+    "methods": ["bridge.status", "bridge.preview", "bridge.accept", "bridge.reject", "bridge.cancel"],
+    "events": []
+  },
+  "ui": {
+    "apiVersion": 1,
+    "entry": "ui/index.js",
+    "styles": "ui/index.css"
+  }
+}
