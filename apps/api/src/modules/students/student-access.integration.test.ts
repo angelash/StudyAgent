@@ -105,6 +105,46 @@ describe('guardian-managed finite student learning identity', () => {
     expect((await call('post', `/learning/practice/${practice.id}/responses`, { questionId: q, requestKey: 'student-answer', answer: 6, elapsedMs: 1500 }, student)).attempt.correct).toBe(true);
   });
 
+  it('requires a current guardian when redeeming a family invitation', async () => {
+    const invite = await call('post', '/students/' + child.id + '/invitations', { recipientPrincipal: outsider.user.principal });
+    const path = '/parents/' + outsider.user.id + '/bindings';
+    await call('post', path, { studentId: child.id, inviteToken: 1 }, outsider, 400);
+    await store.transaction(() => {
+      store.find('bindings', { studentId: child.id, parentUserId: parent.user.id, status: 'active' }).status = 'inactive';
+    });
+    await call('post', path, { studentId: child.id, inviteToken: invite.token }, outsider, 403);
+    await call('get', '/students/' + child.id + '/profile', undefined, outsider, 403);
+    await store.transaction(() => expect(store.find('studentInvitations', { id: invite.id }).consumedAt).toBeNull());
+  });
+
+  it('does not grant family access to a former guardian or reactivate old credentials on restoration', async () => {
+    const credential = 'learning-secret-123', account = { principal: 'learning-parent@test', credential };
+    const admin = await auth.register({ principal: 'permissions-admin@test', credential }, 'permissions-admin');
+    await store.transaction(() => { store.find('users', { id: admin.user.id }).role = 'admin'; });
+    const student = await learner(), spare = await issue('spare-learning-code');
+    const invite = await call('post', '/students/' + child.id + '/invitations', { recipientPrincipal: outsider.user.principal });
+    const change = (role: string, expectedVersion: number) => call('patch', '/admin/accounts/' + parent.user.id, {
+      role, expectedVersion, status: 'active', adminCredential: credential, reason: '合成权限生命周期验收'
+    }, admin);
+    await change('teacher', 1);
+    await call('get', '/auth/me', undefined, parent, 401);
+    await call('get', '/auth/me', undefined, student, 401);
+    const teacher = await auth.login(account, 'permissions-teacher');
+    expect(await call('get', '/learning/students', undefined, teacher)).toEqual([]);
+    await call('get', '/parents/' + parent.user.id + '/students', undefined, teacher, 403);
+    await call('get', '/students/' + child.id + '/profile', undefined, teacher, 403);
+    await call('get', '/students/' + child.id + '/reviewers', undefined, teacher, 403);
+    await change('parent', 2);
+    await call('get', '/auth/me', undefined, student, 401);
+    await redeem(spare.code, 401);
+    await call('post', '/parents/' + outsider.user.id + '/bindings', { studentId: child.id, inviteToken: invite.token }, outsider, 403);
+    const restored = await auth.login(account, 'permissions-parent');
+    await call('get', '/students/' + child.id + '/profile', undefined, restored);
+    const fresh = await call('post', '/students/' + child.id + '/learning-access/codes',
+      { requestKey: 'restored-code', expectedVersion: 1 }, restored);
+    expect((await redeem(fresh.code)).user.studentId).toBe(child.id);
+  });
+
   it('expires and revokes codes and devices without reviving old identities on reenable', async () => {
     await enable(); const first = await issue('code-first'), second = await issue('code-second');
     await redeem(first.code, 401);

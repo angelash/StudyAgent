@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inviteCodes, registrationMode, registrationRefusal } from './registration-policy';
+import { inviteCodes, registrationMode, registrationRefusal, registrationStatus } from './registration-policy';
 
 const env = (values: Record<string, string>) => values as NodeJS.ProcessEnv;
 
@@ -11,6 +11,14 @@ describe('registration policy', () => {
     expect(registrationMode(env({ NODE_ENV: 'production', STUDY_REGISTRATION: 'OPEN' }))).toBe('open');
     expect(registrationMode(env({ STUDY_REGISTRATION: 'closed' }))).toBe('closed');
     expect(() => registrationMode(env({ STUDY_REGISTRATION: 'maybe' }))).toThrow('open, invite or closed');
+  });
+  it('reports the effective policy and ignores codes outside the accepted input limits', () => {
+    const disabled = env({ NODE_ENV: 'production', STUDY_INVITE_CODES: 'short,' + 'x'.repeat(129) });
+    expect(registrationStatus(disabled)).toEqual({ mode: 'closed', inviteRequired: false });
+    expect(registrationRefusal('x'.repeat(129), disabled)).toContain('不开放注册');
+    const forced = env({ NODE_ENV: 'development', STUDY_REGISTRATION: 'invite', STUDY_INVITE_CODES: 'x'.repeat(128) });
+    expect(registrationStatus(forced)).toEqual({ mode: 'invite', inviteRequired: true });
+    expect(registrationRefusal('x'.repeat(128), forced)).toBeNull();
   });
   it('accepts only a configured invite and refuses everyone when no invite is configured', () => {
     const invite = env({ NODE_ENV: 'production', STUDY_INVITE_CODES: ' family-2026 , short, tutor-2026-b ' });

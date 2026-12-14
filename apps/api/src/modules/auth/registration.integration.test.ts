@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,6 +26,28 @@ describe('invite-only registration over HTTP', () => {
     rmSync(directory, { recursive: true, force: true });
   });
   const register = (body: object) => request(app.getHttpServer()).post('/api/auth/register').send(body);
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('never accepts a self-selected role even with a valid invitation', async () => {
+    for (const role of ['teacher', 'admin', 'student', 'operator']) {
+      await register({ principal: 'role-' + role + '@test', credential: 'Invite-test-only', role, invite: 'family-invite-2026' }).expect(400);
+    }
+  });
+  it('reports closed and refuses registration when no usable code exists or registration is disabled', async () => {
+    for (const [mode, codes] of [['invite', 'short'], ['closed', 'family-invite-2026']]) {
+      vi.stubEnv('STUDY_REGISTRATION', mode).stubEnv('STUDY_INVITE_CODES', codes);
+      const status = await request(app.getHttpServer()).get('/api/auth/registration').expect(200);
+      expect(status.body.data).toEqual({ mode: 'closed', inviteRequired: false });
+      await register({ principal: 'closed@test', credential: 'Invite-test-only', invite: 'family-invite-2026' }).expect(403);
+    }
+  });
+  it.each(['development', 'test'])('permits ordinary parent registration in %s by default', async env => {
+    vi.stubEnv('NODE_ENV', env);
+    const status = await request(app.getHttpServer()).get('/api/auth/registration').expect(200);
+    expect(status.body.data).toEqual({ mode: 'open', inviteRequired: false });
+    const result = await register({ principal: env + '-parent@test', credential: 'Invite-test-only' }).expect(201);
+    expect(result.body.data.user.role).toBe('parent');
+  });
 
   it('reports the mode, refuses missing or wrong invites without creating accounts, and accepts a configured invite', async () => {
     const status = await request(app.getHttpServer()).get('/api/auth/registration');

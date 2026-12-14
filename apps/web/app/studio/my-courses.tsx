@@ -5,18 +5,28 @@ import type { ClassroomCatalog, StudioCourse, StudioSubject,SourceCourseSummary 
 import {sharedRequest} from '../../lib/shared-resource';
 import { workspaceHref } from '../../lib/workspace-navigation';
 import { CourseCover } from './classroom/diagram';
+import { StudyTemplates } from './course-templates';
 import { defaultCourseFilters, filterLibraryCourses, libraryCourses, readCourseFilters, writeCourseFilters, type CourseFilters, type LibraryCourse } from './course-library-state';
 import './classroom/classroom.css';
 import './course-library.css';
 
-export function MyCourses({ courses, classroom, studentId, subject, programmingHref, onOpen, onCreate, onAdd }: {
+export function MyCourses({ courses, classroom, studentId, subject, programmingHref, onOpen, onCreate, onAdd, canAddTemplate }: {
   courses: StudioCourse[]; classroom: ClassroomCatalog | null; studentId: string; subject: StudioSubject;
+  canAddTemplate: boolean;
   programmingHref: string; onOpen: (course: StudioCourse) => void; onCreate: () => void; onAdd: (trigger: HTMLElement) => void;
 }) {
   const [filters, setFilters] = React.useState<CourseFilters>(defaultCourseFilters), [weekOffset, setWeekOffset] = React.useState(0);
   const[sourceCourses,setSourceCourses]=React.useState<SourceCourseSummary[]>([]);
   const[sourceError,setSourceError]=React.useState(''),[sourceRefresh,setSourceRefresh]=React.useState(0);
   const [readingSources, setReadingSources] = React.useState(true);
+  const newCourseFocus = React.useRef<string | null>(null);
+  const [templateListed, setTemplateListed] = React.useState(false);
+  const [added, setAdded] = React.useState('');
+  function templateAdded(course: SourceCourseSummary, focus: boolean) {
+    setSourceCourses(previous => [course, ...previous.filter(row => row.id !== course.id)]);
+    newCourseFocus.current = focus ? course.id : null;
+    setAdded(course.title);
+  }
   React.useEffect(() => {
     const controller = new AbortController();
     setReadingSources(true); setSourceCourses([]); setSourceError('');
@@ -48,7 +58,7 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
   }
   const rows = libraryCourses(courses, studentId ? null : classroom, sourceCourses);
   const visible = filterLibraryCourses(rows, filters);
-  const independentCourse = rows.find(row => row.source === 'authored');
+  const independentCourse = rows.find(row => row.type === 'adult' && row.source === 'authored');
   const lessonList = classroom?.course.units.flatMap(unit => unit.lectures.flatMap(lecture => lecture.lessons)) ?? [];
   const reading = classroom?.readingProgress ?? classroom?.progress ?? [];
   const progress = new Map(reading.map(row => [row.lessonId, row]));
@@ -62,7 +72,11 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
     return pathname + '?' + params;
   }
   function resume(row: LibraryCourse) {
-    if(row.sourceCourse)return link('/studio/classroom?'+new URLSearchParams({sourceCourseId:row.id,lesson:row.sourceCourse.nextLessonId??`source:${row.id}:1`}));
+    if (row.sourceCourse) {
+      const source = row.sourceCourse, lesson = source.nextLessonId ?? `source:${row.id}:1`;
+      return link('/studio/classroom?' + new URLSearchParams({ sourceCourseId:row.id, lesson,
+        ...(source.origin === 'study-template' && source.lastLessonId === lesson && source.lastSessionId ? {session:source.lastSessionId} : {}) }));
+    }
     const course = row.course;
     if (!course) {
       const saved = progress.get(nextLesson?.id);
@@ -101,13 +115,41 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
     {studentId && <p className="ws-library-meaning">课程年级按教材或课程记录筛选，未标年级的资料课可单独查看。切换年级不会修改学习档案。</p>}
     <p className="ws-library-meaning">“已完成”指本课程讲解已读；课堂练习、项目和独立测量分别保留记录。</p>
     {sourceError&&<p role="alert" className="ws-library-source-error">资料课程暂未读取，尚未计入上面的列表。{sourceError}<button onClick={()=>setSourceRefresh(value=>value+1)}>重试读取资料课程</button></p>}
+    {canAddTemplate && studentId && subject === 'math' && <StudyTemplates key={studentId} studentId={studentId} filters={filters}
+      onAdded={templateAdded} onVisibility={setTemplateListed} reading={readingSources} courses={sourceCourses} link={link} />}
+    {added && <p className="ws-library-meaning" role="status">已添加《{added}》，课程进度单独保存在当前学习档案中。</p>}
     <div className="ws-course-library">{visible.map(row => {
-      const body = <><div><small>{row.sourceCourse?(row.sourceCourse.studentId?'学生资料课':'成人资料课'):row.type === 'adult' ? '成人独立课' : `${row.course?.grade}年级 · ${ { math: '数学', chinese: '语文', english: '英语', chemistry: '化学' }[row.course!.subject]}`}</small><h2>{row.title} {row.state === 'new' && <em>新</em>}</h2><div className="ws-ticket-meta"><span><small>来源</small>{row.source==='material'?'自己的资料 · AI编排':row.source === 'authored' ? 'StudyAgent 自编' : row.course?.status === 'draft' ? '预设课程 · 待添加' : '已确认学习范围'}</span><span><small>课程结构</small>{row.sourceCourse?1:row.course?.units.length ?? classroom?.course.units.length} 单元 · {row.total} 微课</span></div><p className="ws-ticket-state">{row.state === 'complete' ? '讲解已读' : row.state === 'active' ? '进行中' : '未开始'}{row.lastStudied && <time> · {new Date(row.lastStudied).toLocaleDateString('zh-CN')}</time>}</p></div><CourseCover/>
+      const label = row.sourceCourse?.origin === 'study-template' ? '课程年级 ' + row.grade + ' 年级 · 数学上册'
+        : row.sourceCourse ? row.sourceCourse.studentId ? '学生资料课' : '成人资料课'
+        : row.type === 'adult' ? '成人独立课' : row.course?.grade + '年级 · ' +
+          ({ math: '数学', chinese: '语文', english: '英语', chemistry: '化学' }[row.course!.subject]);
+      const body = <><div>
+        <small>{label}</small><h2>{row.title} {row.state === 'new' && <em>新</em>}</h2>
+        <div className="ws-ticket-meta">
+          <span><small>来源</small>{row.source === 'material' ? '自己的资料 · AI编排' : row.source === 'authored' ? 'StudyAgent 自编'
+            : row.course?.status === 'draft' ? '预设课程 · 待添加' : '已确认学习范围'}</span>
+          <span><small>课程结构</small>{row.sourceCourse ? 1 : row.course?.units.length ?? classroom?.course.units.length} 单元 · {row.total} 微课</span>
+        </div>
+        <p className="ws-ticket-state">{row.state === 'complete' ? '讲解已读' : row.state === 'active' ? '进行中' : '未开始'}
+          {row.lastStudied && <time> · {new Date(row.lastStudied).toLocaleDateString('zh-CN')}</time>}
+        </p>
+      </div><CourseCover/>
         <div className="ws-ticket-progress" aria-label={`讲解已读 ${row.viewed} / ${row.total}`}><i style={{ width: (row.viewed / Math.max(1, row.total) * 100) + '%' }}/><span>{row.viewed} / {row.total} 讲</span></div></>;
       const nextTitle = row.sourceCourse?row.sourceCourse.nextLessonTitle??'继续资料课程中的课时':row.course ? nextFor(row.course)?.title : nextLesson?.title;
       return <article className="ws-course-ticket" key={row.id} data-course-type={row.type} data-course-state={row.state}>
         {row.course ? <button className="ws-ticket-main" onClick={() => onOpen(row.course!)} aria-label={'打开课程：' + row.title}>{body}</button> : <Link className="ws-ticket-main" href={row.sourceCourse?link('/studio/source-courses?course='+row.id):link('/studio/classroom')} aria-label={'打开课程：' + row.title}>{body}</Link>}
-        <Link className="ws-ticket-next" href={row.state === 'complete' ? row.sourceCourse?link('/studio/source-courses?course='+row.id):row.course ? link('/studio?view=courses&course=' + encodeURIComponent(row.id)) : link('/studio/classroom?panel=practices') : resume(row)}><small>{row.state === 'complete' ? '接下来' : row.state === 'active' ? '继续断点' : '接下来'}</small><em>{row.state === 'complete' ? '复盘' : '讲座'}</em><b>{row.state === 'complete' ? '核对练习与单元表现' : nextTitle ?? '查看课程'}</b><span>{row.course?.status === 'draft' ? '查看课程与考核 →' : row.state === 'complete' ? '查看课程记录 →' : row.state === 'new' ? '开始学习 →' : '继续学习 →'}</span></Link>
+        <Link className="ws-ticket-next" ref={node => {
+          if (node && row.id === newCourseFocus.current) { newCourseFocus.current = null; node.focus(); }
+        }} href={row.state === 'complete'
+          ? row.sourceCourse ? link('/studio/source-courses?course=' + row.id)
+            : row.course ? link('/studio?view=courses&course=' + encodeURIComponent(row.id))
+            : link('/studio/classroom?panel=practices')
+          : resume(row)}>
+          <small>{row.state === 'active' ? '继续断点' : '接下来'}</small>
+          <em>{row.state === 'complete' ? '复盘' : '讲座'}</em>
+          <b>{row.state === 'complete' ? '核对练习与单元表现' : nextTitle ?? '查看课程'}</b>
+          <span>{row.course?.status === 'draft' ? '查看课程与考核 →' : row.state === 'complete' ? '查看课程记录 →' : row.state === 'new' ? '开始学习 →' : '继续学习 →'}</span>
+        </Link>
       </article>;
     })}
       {!visible.length && readingSources && <p role="status">正在读取资料课程…</p>}
@@ -119,7 +161,7 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
             <button type="button" onClick={event => onAdd(event.currentTarget)}>按学习范围添加课程</button>
           </div>
         </div>
-        : <div className="ws-empty"><h2>{filters.query ? '没有匹配的课程' : filters.state === 'complete' ? '还没有完成的课程' : '当前条件下没有课程'}</h2>
+        : <div className="ws-empty"><h2>{templateListed ? '已加入的课程中暂无匹配项' : filters.query ? '没有匹配的课程' : filters.state === 'complete' ? '还没有完成的课程' : '当前条件下没有课程'}</h2>
           <p>清除筛选，或调整类型、来源和学习时间。</p><button onClick={() => update(defaultCourseFilters)}>查看全部课程</button></div>)}
     </div></div>
     <aside className="ws-course-summary">{classroom && independentCourse && <section>

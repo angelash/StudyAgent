@@ -50,6 +50,9 @@ export type LibraryCourse = {
   sourceCourse?:SourceCourseSummary;
 };
 function latest(values: Array<string | null | undefined>) { return values.filter((v): v is string => Boolean(v)).sort().at(-1) ?? null; }
+export function templateSearchText(title: string, goal: string, grade?: number) {
+  return [title, goal, '自编主题课程 数学', grade === 4 ? '四年级数学上册 4年级数学上册 四上数学' : ''].join(' ');
+}
 export function libraryCourses(courses: StudioCourse[], classroom: ClassroomCatalog | null,sourceCourses:SourceCourseSummary[]=[]): LibraryCourse[] {
   const rows: LibraryCourse[] = courses.map(course => {
     const lessons = course.units.flatMap(unit => unit.lessons).filter(lesson => lesson.kind === 'learn');
@@ -59,9 +62,14 @@ export function libraryCourses(courses: StudioCourse[], classroom: ClassroomCata
       state: lessons.length > 0 && viewed === lessons.length ? 'complete' : lastStudied ? 'active' : 'new',
       lastStudied, added: course.createdAt, searchText: [course.title, course.objective, course.textbookVersion, course.grade + '年级', course.subject].join(' '), course };
   });
-  for(const course of sourceCourses.filter(course=>course.status==='active'))rows.push({id:course.id,title:course.title,type:course.studentId?'primary':'adult',source:'material',
-    grade:course.grade,total:course.lessonCount,viewed:course.viewed,state:course.lessonCount>0&&course.viewed===course.lessonCount?'complete':course.lastStudied?'active':'new',lastStudied:course.lastStudied,
-    added:course.createdAt,searchText:[course.title,course.goal,'资料 PDF 生成课程'].join(' '),sourceCourse:course});
+  for (const course of sourceCourses.filter(course => course.status === 'active')) {
+    const template = course.origin === 'study-template';
+    rows.push({ id:course.id, title:course.title, type:course.studentId?'primary':'adult', source:template?'authored':'material',
+      grade:course.grade, total:course.lessonCount, viewed:course.viewed,
+      state:course.lessonCount > 0 && course.viewed === course.lessonCount ? 'complete' : course.lastStudied ? 'active' : 'new',
+      lastStudied:course.lastStudied, added:course.createdAt, sourceCourse:course,
+      searchText:template ? templateSearchText(course.title, course.goal, course.grade) : [course.title,course.goal,'资料 PDF 生成课程'].join(' ') });
+  }
   if (classroom) {
     const lessons = classroom.course.units.flatMap(unit => unit.lectures.flatMap(lecture => lecture.lessons));
     const completed = new Set((classroom.readingProgress ?? classroom.progress).filter(row => row.completed).map(row => row.lessonId));

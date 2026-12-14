@@ -105,6 +105,7 @@ export class StudentsService {
   }
 
   bindStudent(parentUser: InMemoryUserAccount, studentId: string, inviteToken?: string) {
+    if (parentUser.role !== 'parent') throw new ForbiddenException('需要家长账号接受邀请');
     const student = this.store.find('students', { id: studentId });
     if (!student) {
       throw new NotFoundException('Student not found');
@@ -115,10 +116,13 @@ export class StudentsService {
       return existing;
     }
 
-    const invitation = inviteToken ? this.store.studentInvitations.find((item) => item.studentId === studentId &&
-      item.tokenHash === hashToken(inviteToken) && item.recipientPrincipal === parentUser.principal &&
-      !item.consumedAt && Date.parse(item.expiresAt) > Date.now()) : undefined;
-    if (!invitation || parentUser.role !== 'parent') throw new ForbiddenException('需要孩子监护人发给当前账号的有效邀请');
+    const invitation = inviteToken ? this.store.find('studentInvitations', { studentId,
+      tokenHash: hashToken(inviteToken), recipientPrincipal: parentUser.principal, consumedAt: null }) : undefined;
+    const issuer = invitation && this.store.find('users', { id: invitation.issuerId, status: 'active', role: ['admin', 'parent'] });
+    if (!invitation || !(Date.parse(invitation.expiresAt) > Date.now()) || !issuer ||
+        (issuer.role !== 'admin' && !this.store.find('bindings', { studentId, parentUserId: issuer.id, status: 'active' }))) {
+      throw new ForbiddenException('需要孩子监护人发给当前账号的有效邀请');
+    }
     invitation.consumedAt = new Date().toISOString();
 
     const binding: ParentStudentBinding = {
@@ -152,6 +156,7 @@ export class StudentsService {
   }
 
   listChildren(parentUser: InMemoryUserAccount) {
+    if (!['parent', 'admin'].includes(parentUser.role)) throw new ForbiddenException('需要监护人权限');
     const bindings = this.store.select('bindings', { parentUserId: parentUser.id, status: 'active' });
     return bindings.map((binding) => this.getProfile(parentUser, binding.studentId));
   }
@@ -213,7 +218,8 @@ export class StudentsService {
       throw new ForbiddenException('只能访问当前孩子的学习记录');
     }
 
-    const hasBinding = Boolean(this.store.find('bindings', { parentUserId: requestUser.id, studentId, status: 'active' }));
+    const hasBinding = requestUser.role === 'parent' &&
+      Boolean(this.store.find('bindings', { parentUserId: requestUser.id, studentId, status: 'active' }));
     if (!hasBinding) {
       throw new ForbiddenException('You cannot access this student');
     }

@@ -69,7 +69,12 @@ export class LearningService {
     private readonly integrations: StudioIntegrationService, private readonly speech: SpeechService, private readonly retention:RetentionService) {}
 
   studentProfiles(user: InMemoryUserAccount) {
-    return this.store.students.filter((child) => user.role === 'admin' || (user.role === 'student' && child.userId === user.id) || Boolean(this.store.find('bindings', { parentUserId: user.id, studentId: child.id, status: 'active' })))
+    const childIds = user.role === 'parent'
+      ? this.store.select('bindings', { parentUserId: user.id, status: 'active' }).map(binding => binding.studentId) : [];
+    const children = user.role === 'admin' ? this.store.inspect('students')
+      : user.role === 'student' ? this.store.select('students', { userId: user.id })
+      : childIds.length ? this.store.select('students', { id: childIds }) : [];
+    return children
       .map(({ id, nickname, grade, minor }) => ({ id, nickname, grade, minor: minor !== false }));
   }
 

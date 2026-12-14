@@ -6,6 +6,7 @@ import type { CourseSourceSnapshot, SourceCourseSummary, SourceCourseView, Studi
 import { InMemoryStoreService, InMemoryUserAccount } from '../../infrastructure/in-memory-store.service';
 import { validate } from '../../common/validation';
 import { courseOrigin } from './course-origin';
+import { roundingContent, roundingTemplate } from './rounding-template';
 import { StudentsService } from '../students/students.service';
 import { assertMaterialAccess, studioMaterialView,materialTaskStatus } from './studio-material-access';
 import { SOURCE_COURSE_PIPELINE, generationDigest,generationFingerprint, generationView, newCourseGeneration } from './source-course-pipeline';
@@ -22,6 +23,8 @@ import { craftDiagnosisCurrent, learnerResults } from './course-craft-diagnosis'
 export { materialVersion } from './source-course-selection';
 
 const id=z.string().min(1).max(180),key=z.string().min(8).max(180),revision=z.number().int().min(0);
+const templateQuery = z.object({studentId:id, subject:z.enum(['math','chinese','english','chemistry'])}).strict();
+
 export function assertSourceCourseAccess(user:InMemoryUserAccount,row:SourceCourseRecord,students:StudentsService,editing=false){
   if(row.ownerUserId!==user.id&&(['draft','discarded'].includes(row.versioning?.state??'')||editing||!row.studentId||!['active','archived'].includes(row.status)))throw new ForbiddenException('无法访问其他账号的资料课程');
   if(row.studentId)students.assertCanAccessStudent(user,row.studentId);else if(user.role==='student')throw new ForbiddenException('请从自己的学习课程进入');
@@ -30,12 +33,67 @@ export function assertSourceCourseAccess(user:InMemoryUserAccount,row:SourceCour
 export class SourceCourseService {
   constructor(private readonly store:InMemoryStoreService,private readonly students:StudentsService){}
   private record(user:InMemoryUserAccount,courseId:string,editing=false){const row=this.store.find('sourceCourses',{id:courseId});if(!row)throw new NotFoundException('资料课程不存在');assertSourceCourseAccess(user,row,this.students,editing);return row;}
+  private templateState(user:InMemoryUserAccount, studentId:string) {
+    if (user.role !== 'parent') throw new ForbiddenException('请由家长添加学习模板');
+    this.students.assertGuardian(user, studentId);
+    const student = this.store.find('students',{id:studentId});
+    if (!student) throw new NotFoundException('未找到学习档案');
+    const { id, version, title, grade, subject, goal } = roundingTemplate;
+    const key = 'study-template-' + sourceDigest([id, version, studentId]);
+    const courses = this.store.select('sourceCourses', {studentId,subject});
+    const first = courses.find(c=>c.requests.some(r=>r.kind==='study-template-rounding-v1'&&r.key===key));
+    const family = first && courses.filter(c=>c.id===first.id || c.versioning?.familyId===first.id);
+    const current = family?.find(c=>c.status==='active') ?? first;
+    return { key, current, summary: {id,version,title,grade,subject,goal,studentGrade:student.grade,
+      courseId:current?.id ?? null, archived:Boolean(current && current.status !== 'active')} };
+  }
+
+  templates(user:InMemoryUserAccount, input:unknown) {
+    const query = validate(templateQuery,input);
+    const state = this.templateState(user,query.studentId);
+    return state.summary.subject===query.subject ? [state.summary] : [];
+  }
+
+  async addTemplate(user:InMemoryUserAccount,input:unknown) {
+    const command = validate(templateQuery.extend({
+      subject:z.literal(roundingTemplate.subject), templateId:z.literal(roundingTemplate.id),
+      version:z.literal(roundingTemplate.version), confirmGradeDifference:z.boolean(),
+    }),input);
+    const {studentId,subject}=command;
+    const {key,current,summary}=this.templateState(user,studentId);
+    if (current) {
+      if (summary.archived) throw new ConflictException('已添加过这门课，请在资料课程中查看原版本或恢复使用。');
+      assertSourceCourseAccess(user,current,this.students);
+      return this.view(current,undefined,user.id);
+    }
+    if (summary.studentGrade!==summary.grade&&!command.confirmGradeDifference)
+      throw new ConflictException('本课适合四年级，请确认跨年级学习。添加课程不会更改档案年级。');
+    const {title,goal,sections}=roundingTemplate;
+    const card = this.addText(user,{ title:roundingTemplate.material,sections,studentId,subject,requestKey:key+'-card' });
+    const selection=readCourseSelection(this.store,this.students,user,{
+      title,goal,language:'zh-CN',minutesPerSession:15,modelId:'auto',targetAtomIds:[],studentId,subject,
+      selections:[{materialId:card.material.id,version:card.version,pages:sections.map((_,i)=>i+1)}]
+    });
+    const result=checkGeneratedCourse(roundingContent(selection.sources.map(source=>source.key)),selection.sources);
+    const fingerprint=sourceDigest({input:selection.input,sources:selection.sources,result});
+    const id=this.store.nextId('source_course'),now=new Date().toISOString();
+    this.store.append('sourceCourses',{
+      id,ownerUserId:user.id,studentId,subject,audience:'四年级数学学习者',
+      targetGoals:selection.targetGoals,input:selection.input,sources:selection.sources,revision:0,
+      status:'ready',taskId:null,result,originalResult:structuredClone(result),edits:[],fingerprint,
+      modelName:null,confirmedAt:null,createdAt:now,updatedAt:now,
+      requests:[{key,hash:sourceDigest(roundingTemplate),kind:'study-template-rounding-v1'}]
+    });
+    return this.confirm(user,id,{expectedRevision:0,requestKey:key+'-confirm',fingerprint});
+  }
+
   async materials(user:InMemoryUserAccount,input:unknown){
     const query=validate(z.object({studentId:id.optional(),subject:z.enum(['math','chinese','english','chemistry']).optional(),view:z.literal('catalog').optional()}).strict(),input);
     if(query.studentId)this.students.assertCanAccessStudent(user,query.studentId);
     if(user.role==='student'&&!query.studentId)throw new BadRequestException('请先选择自己的学习档案');
-    const rows=[...(query.studentId?this.store.select('studioSourceMaterials',{studentId:query.studentId,...(query.subject?{subject:query.subject}:{})}):[]),
-      ...(user.role!=='student'?this.store.select('studioSourceMaterials',{studentId:null,ownerUserId:user.id}):[])];
+    const rows = query.studentId
+      ? this.store.select('studioSourceMaterials',{studentId:query.studentId,...(query.subject ? {subject:query.subject} : {})})
+      : this.store.select('studioSourceMaterials',{studentId:null,ownerUserId:user.id});
     return Promise.all(rows.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).map(async row=>{const view=studioMaterialView(row,query.view==='catalog');if(query.view==='catalog'&&row.processingTaskId)view.status=materialTaskStatus(row,(await this.store.tasks.get(row.processingTaskId))?.state);return{material:view,version:materialVersion(row)};}));
   }
   addText(user:InMemoryUserAccount,input:unknown){
@@ -111,8 +169,10 @@ export class SourceCourseService {
   async list(user:InMemoryUserAccount,input:unknown):Promise<SourceCourseSummary[]>{
     const query=validate(z.object({studentId:id.optional(),subject:z.enum(['math','chinese','english','chemistry']).optional()}).strict(),input);
     if(query.studentId)this.students.assertCanAccessStudent(user,query.studentId);
-    const candidates=[...(query.studentId?this.store.select('sourceCourses',{studentId:query.studentId}):[]),...(user.role!=='student'?this.store.select('sourceCourses',{ownerUserId:user.id,studentId:null}):[])];
-    const rows=[...new Map(candidates.map(row=>[row.id,row])).values()].filter(row=>query.studentId?row.studentId===query.studentId&&(!query.subject||row.subject===query.subject)||user.role!=='student'&&!row.studentId:!row.studentId&&user.role!=='student')
+    const candidates = query.studentId
+      ? this.store.select('sourceCourses',{studentId:query.studentId,...(query.subject ? {subject:query.subject} : {})})
+      : user.role==='student' ? [] : this.store.select('sourceCourses',{ownerUserId:user.id,studentId:null});
+    const rows = candidates
       .filter(row=>row.ownerUserId===user.id||['active','archived'].includes(row.status)&&!['draft','discarded'].includes(row.versioning?.state??''))
       .sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
     const output:SourceCourseSummary[]=[];for(const row of rows){assertSourceCourseAccess(user,row,this.students);const {compilation:_compilation,revision:_r,generation:_generation,generationInput:_generationInput,overview:_overview,input:_i,sources:_s,lessons:_l,permissions:_p,contentReview:_c,formalMeasurementEligible:_f,sourceStatus:_ss,fingerprint:_fp,modelName:_m,task:_t,confirmedAt:_ct,...summary}=await this.view(row,undefined,user.id,true);output.push(summary);}return output;

@@ -1,5 +1,7 @@
 import { Body, Controller, ForbiddenException, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard, AuthenticatedRequest } from '../../common/auth.guard';
+import { z } from 'zod';
+import { validate } from '../../common/validation';
 import { StudentsService } from './students.service';
 import { StudentAccessService } from './student-access.service';
 
@@ -49,19 +51,22 @@ export class StudentsController {
   bindStudent(
     @Req() req: AuthenticatedRequest,
     @Param('parentId') parentId: string,
-    @Body() body: { studentId: string; inviteToken?: string },
+    @Body() body: unknown,
   ) {
     if (req.user.id !== parentId && req.user.role !== 'admin') {
       throw new ForbiddenException('Cannot bind student for another parent');
     }
 
-    return this.studentsService.bindStudent(req.user, body.studentId, body.inviteToken);
+    const command = validate(z.object({ studentId: z.string().min(1).max(180), inviteToken: z.string().max(180).optional() }).strict(), body);
+    return this.studentsService.bindStudent(req.user, command.studentId, command.inviteToken);
   }
 
   @Post('students/:studentId/invitations')
   createInvitation(@Req() req: AuthenticatedRequest, @Param('studentId') studentId: string,
-    @Body() body: { recipientPrincipal: string }) {
-    return this.studentsService.createInvitation(req.user, studentId, body.recipientPrincipal);
+    @Body() body: unknown) {
+    if (!['parent', 'admin'].includes(req.user.role)) throw new ForbiddenException('需要家长权限');
+    const command = validate(z.object({ recipientPrincipal: z.string() }).strict(), body);
+    return this.studentsService.createInvitation(req.user, studentId, command.recipientPrincipal);
   }
 
   @Get('parents/:parentId/students')

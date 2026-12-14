@@ -20,6 +20,8 @@ export class SourceCourseController {
   @Post('materials/text-file') @UseInterceptors(FileInterceptor('file',{storage:memoryStorage(),limits:{fileSize:1024*1024,files:1}}))
   textFile(@Req()req:AuthenticatedRequest,@Body()body:unknown,@UploadedFile()file:Express.Multer.File|undefined){return this.courses.addTextFile(req.user,file,body);}
   @Get() list(@Req()req:AuthenticatedRequest,@Query()query:unknown){return this.courses.list(req.user,query);}
+  @Get('templates') templates(@Req()req:AuthenticatedRequest,@Query()query:unknown){return this.courses.templates(req.user,query);}
+  @Post('templates') addTemplate(@Req()req:AuthenticatedRequest,@Body()body:unknown){return this.courses.addTemplate(req.user,body);}
   @Post() create(@Req()req:AuthenticatedRequest,@Body()body:unknown){return this.courses.create(req.user,body);}
   @Post('preflight') preflight(@Req()req:AuthenticatedRequest,@Body()body:unknown){return this.courses.preflight(req.user,body);}
   @Get('estimates') estimates(@Req()req:AuthenticatedRequest,@Query()query:unknown){return this.courses.estimates(req.user,query);}

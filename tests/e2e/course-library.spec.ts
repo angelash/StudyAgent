@@ -46,8 +46,80 @@ async function fixture(page: Page, withCourses = true) {
     await expect(page.getByLabel('学习对象', { exact: true })).toHaveValue('self');
     await expect(adultCourse(page)).toBeVisible();
   }
-  return { studentId, courses };
+  return { studentId, courses, call };
 }
+
+test('family library adds the rounding template once, confirms grade differences and reopens the same classroom', async ({ page }) => {
+  test.setTimeout(120000);
+  const { call } = await fixture(page, false);
+  const templates = page.getByRole('region', { name: '自编课程模板' });
+  await expect(templates).toHaveCount(0);
+  const createChild = async (grade: number) => (await call('/students', {
+    nickname: '数轴学习' + grade, grade, preferredSessionMinutes: 15, defaultVersionMap: { math:'common', chinese:'common', english:'common' }
+  })).profile.id as string;
+  const same = await createChild(4), different = await createChild(3);
+  const library = (student: string) => '/studio?' + new URLSearchParams({ view:'courses', student, subject:'math' });
+  await page.goto(library(same));
+  await expectChildLibrary(page, same);
+  await page.getByLabel('学科', { exact:true }).selectOption('english');
+  await expect(templates).toHaveCount(0);
+  await page.getByLabel('学科', { exact:true }).selectOption('math');
+  await expect(templates).toContainText('四年级数学上册 · 大数的认识');
+  await page.getByLabel('课程年级').selectOption('5');
+  await expect(templates).toHaveCount(0);
+  await page.getByLabel('课程年级').selectOption('4');
+  await page.getByLabel('搜索课程').fill('四年级数学上册');
+  await page.getByLabel('内容来源').selectOption('authored');
+  await expect(templates.getByRole('checkbox')).toHaveCount(0);
+  const add = templates.getByRole('button', { name:'添加到当前档案' });
+  const added = () => page.waitForResponse(response => response.url().endsWith('/api/learning/source-courses/templates') && response.request().method() === 'POST');
+  const first = added();
+  await add.click();
+  const response = await first;
+  expect(response.request().postDataJSON()).toMatchObject({studentId:same, confirmGradeDifference:false});
+  const course = (await response.json()).data;
+  expect(course).toMatchObject({grade:4, origin:'study-template', status:'active'});
+  const card = page.locator('.ws-course-ticket').filter({hasText:'大数的认识'});
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText('StudyAgent 自编');
+  await expect(card.locator('.ws-ticket-next')).toBeFocused();
+  await card.locator('.ws-ticket-next').click();
+  const advance = page.getByRole('button', { name:'下一步 ›', exact:true });
+  await advance.click();
+  const position = page.locator('.cl-session-navigation');
+  await expect(position).toContainText('2 /');
+  const sessionId = new URL(page.url()).searchParams.get('session');
+  expect(sessionId).toBeTruthy();
+  const lab = page.getByRole('region', { name:'整万数取近似数实验' });
+  for (const [number, prediction, output] of [[649999, 65, 65],[644999, 65, 64],[645000, 65, 65]]) {
+    await lab.getByRole('button', { name:String(number), exact:true }).click();
+    await lab.getByRole('button', { name:'约 ' + prediction + ' 万', exact:true }).click();
+    await expect(lab.getByRole('status')).toContainText(number + ' ≈ ' + output + '万');
+  }
+  await expect(lab.getByRole('img', { name:'放大中点附近，各刻度相差1' })).toBeVisible();
+  await page.getByRole('button', { name:'离开课堂', exact:true }).click();
+  await page.getByRole('button', { name:'保存并离开' }).click();
+  await page.getByRole('link', { name:/返回我的课程/ }).click();
+  await expect(page.getByLabel('搜索课程')).toHaveValue('四年级数学上册');
+  await expect(card).toHaveCount(1);
+  await expect(add).toHaveCount(0);
+  await card.locator('.ws-ticket-next').click();
+  await expect(position).toContainText('2 /');
+  expect(new URL(page.url()).searchParams.get('session')).toBe(sessionId);
+  await page.goto(library(different));
+  await page.setViewportSize({ width:390, height:844 });
+  await expect(add).toBeDisabled();
+  await templates.getByRole('checkbox', { name:/确认跨年级添加/ }).check();
+  await expect(add).toBeEnabled();
+  const second = added();
+  await add.click();
+  const reply = await second;
+  expect(reply.request().postDataJSON()).toMatchObject({ studentId:different, confirmGradeDifference:true });
+  expect((await reply.json()).data.id).not.toBe(course.id);
+  await expect(card).toContainText('未开始');
+  await expect(page.getByLabel('学习对象', { exact:true }).locator('option:checked')).toContainText('3年级');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});
 async function capture(page: Page, name: string) {
   if (!process.env.E2E_LIBRARY_SNAPSHOT) return;
   mkdirSync('data/qa/course-library', { recursive: true });

@@ -235,6 +235,104 @@ describe('source-backed courses, real durable tasks and frozen classroom evidenc
     const queued=await call('post',base,generation(source));await store.transaction(()=>{delete store.find('sourceCourses',{id:queued.id}).generation;});const legacy=model();await worker.runNext();legacy.mockRestore();expect((await call('get',base+'/'+queued.id)).generation.inputCapture).toBe('worker-start');
     await store.transaction(()=>{delete store.find('sourceCourses',{id:queued.id}).generation;store.find('sourceCourses',{id:queued.id}).input.goal='旧记录后来修改的目标，不能据此猜测原始输入。';});const old=await call('get',base+'/'+queued.id);expect(old.generation).toBeNull();expect(old.generationInput).toBeNull();expect((await call('post',base+'/'+queued.id+'/authoring')).generationInput).toBeNull();
   });
+  const templates = base + '/templates';
+  const templateInput = (id: string, confirmGradeDifference = false) => ({
+    studentId: id, subject: 'math', templateId: 'math-4-upper-rounding', version: 1, confirmGradeDifference,
+  });
+  const templateList = (id: string) => templates + '?' + new URLSearchParams({ studentId: id, subject: 'math' });
+  const counts = (id: string) => store.requestContext(() => ({
+    courses: store.select('sourceCourses', { studentId: id }).length,
+    materials: store.select('studioSourceMaterials', { studentId: id }).length,
+    measurements: store.select('diagnosticResponses', { studentId: id }).length,
+  }));
+
+  it('restricts study templates to guardians, requires cross-grade consent and never copies private materials', async () => {
+    const profile = (await call('post', '/students', { nickname: '跨年级学习', grade: 3, preferredSessionMinutes: 15,
+      defaultVersionMap: { math: '', chinese: '', english: '' } }, other)).profile;
+    const id = profile.id, path = templateList(id), input = templateInput(id), profilePath = '/students/' + id + '/profile';
+    const before = await call('get', profilePath, undefined, other);
+    const privateText = '仅供合成家庭单独使用的私人观察笔记，不属于可分享的课程或材料。';
+    const privateCard = await call('post', base + '/materials/text', { title: '大数的认识 · 近似数学习卡', sections: [privateText],
+      studentId: id, subject: 'math', requestKey: randomUUID() }, other);
+    const initial = await counts(id);
+    expect(await call('get', path, undefined, other)).toEqual([{ id: input.templateId, version: 1, subject: 'math', grade: 4,
+      studentGrade: 3, courseId: null, archived: false, title: expect.stringContaining('大数的认识'), goal: expect.stringContaining('万位') }]);
+    expect(await call('get', templates + '?studentId=' + id + '&subject=english', undefined, other)).toEqual([]);
+    await call('get', path, undefined, parent, 403);
+    await call('post', templates, templateInput(id, true), parent, 403);
+    await call('get', templateList(studentId), undefined, learner, 403);
+    await call('post', templates, templateInput(studentId), learner, 403);
+    await call('post', templates, input, other, 409);
+    for (const invalid of [{ version: 2 }, { templateId: 'not-published' }, { subject: 'english' }, { confirmGradeDifference: 'true' },
+      { ownerUserId: parent.user.id }, { sections: [privateText] }, { materialId: privateCard.material.id }, { grade: 3 }, { courseId: 'injected' }]) {
+      await call('post', templates, { ...templateInput(id, true), ...invalid }, other, 400);
+    }
+    expect(await counts(id)).toEqual(initial);
+    const course = await call('post', templates, templateInput(id, true), other);
+    expect(course).toMatchObject({ studentId: id, grade: 4, subject: 'math', origin: 'study-template', status: 'active',
+      formalMeasurementEligible: false, task: null, generation: null, lastSessionId: null, viewed: 0, lessonCount: 1 });
+    expect(course.sources.map((source: any) => source.page)).toEqual([1, 2]);
+    expect(new Set(course.sources.map((source: any) => source.materialId)).size).toBe(1);
+    expect(course.sources[0].materialId).not.toBe(privateCard.material.id);
+    expect(JSON.stringify(course)).not.toContain(privateText);
+    expect(JSON.stringify(course.lessons)).not.toContain('"answer":');
+    expect(course).not.toHaveProperty('requests');
+    await call('get', base + '/' + course.id, undefined, parent, 403);
+    const card = (await call('get', base + '/materials?studentId=' + id + '&subject=math', undefined, other))
+      .find((row: any) => row.material.id === course.sources[0].materialId);
+    expect(card.material).toMatchObject({ ownerUserId: other.user.id, studentId: id, subject: 'math', kind: 'text', pageCount: 2 });
+    expect((await call('post', templates, templateInput(id, true), other)).id).toBe(course.id);
+    expect(await call('get', profilePath, undefined, other)).toEqual(before);
+    const archived = await call('post', base + '/' + course.id + '/archive', { expectedRevision: course.revision, requestKey: randomUUID() }, other);
+    expect(archived.status).toBe('archived');
+    await call('post', templates, templateInput(id, true), other, 409);
+    expect(await call('get', path, undefined, other)).toMatchObject([{ courseId: course.id, archived: true, studentGrade: 3 }]);
+    expect(await counts(id)).toEqual({ ...initial, courses: initial.courses + 1, materials: initial.materials + 1 });
+  });
+
+  it('reopens a study template after restart, retains first answers and follows the published revision without another import', async () => {
+    const first = await counts(studentId), path = templateList(studentId), command = templateInput(studentId);
+    expect(await call('get', path)).toMatchObject([{ courseId: null, grade: 4, studentGrade: 4 }]);
+    const active = await call('post', templates, command), read = base + '/' + active.id;
+    expect(active).toMatchObject({ status: 'active', grade: 4, origin: 'study-template', task: null, sourceStatus: 'current' });
+    const childCourse = await call('get', read, undefined, learner);
+    expect(childCourse.permissions.manage).toBe(false);
+    const sessions = '/learning/classroom/sessions', open = { sourceCourseId: active.id, lessonId: childCourse.lessons[0].id };
+    const session = await call('post', sessions, open, learner), sessionPath = sessions + '/' + session.id;
+    expect(session.lesson.questions).toHaveLength(3);
+    expect(session).not.toHaveProperty('answerKeys');
+    const step = session.lesson.steps[1], draft = '合成学习者自己的课堂笔记，仅保留在本人课堂。';
+    const progress = await call('patch', sessionPath, { expectedRevision: session.revision, cursor: 1, revealed: 2, projectDraft: draft,
+      presentationVersion: session.presentation.version, unitId: session.presentation.tracks[step.id].units[0].id }, learner);
+    expect(progress.cursor).toBe(1);
+    const attempt = { questionId: session.lesson.questions[0].id, selectedIndex: 2, hintUsed: false, requestKey: randomUUID() };
+    const saved = await call('post', sessionPath + '/answers', attempt, learner);
+    expect(saved.answers).toMatchObject([{ questionId: attempt.questionId, correct: true, hintUsed: false }]);
+    await app.close(); await boot();
+    const replay = await call('post', templates, command);
+    expect(replay).toMatchObject({ id: active.id, fingerprint: active.fingerprint, revision: active.revision, lastSessionId: null });
+    expect(JSON.stringify(replay)).not.toContain(draft);
+    expect(await call('get', path)).toMatchObject([{ courseId: active.id, archived: false }]);
+    const restored = await call('post', sessions, open, learner);
+    expect(restored).toMatchObject({ id: session.id, cursor: 1, revealed: 2, projectDraft: draft, contentFingerprint: session.contentFingerprint });
+    expect(restored.answers).toEqual(saved.answers);
+    expect((await call('post', sessionPath + '/answers', { ...attempt, selectedIndex: 1, requestKey: randomUUID() }, learner)).answers).toEqual(saved.answers);
+    const resumed = await call('get', read, undefined, learner);
+    expect(resumed.lastSessionId).toBe(session.id);
+    expect(resumed.journey.objectives[0]).toMatchObject({ tier: 'estimate', answered: 1, total: 3, status: 'insufficient' });
+    expect(await counts(studentId)).toEqual({ ...first, courses: first.courses + 1, materials: first.materials + 1 });
+    const revision = await call('post', read + '/revisions', { expectedRevision: active.revision, fingerprint: active.fingerprint, requestKey: randomUUID() });
+    expect(revision.versioning).toMatchObject({ familyId: active.id, number: 2, state: 'draft' });
+    expect((await call('post', templates, command)).id).toBe(active.id);
+    const lifecycle = base + '/' + revision.id + '/lifecycle', impact = await call('post', lifecycle + '/preview', { action: 'publish' });
+    await call('post', lifecycle, { action: 'publish', expectedRevision: impact.expectedRevision, fingerprint: impact.fingerprint,
+      impactFingerprint: impact.impactFingerprint, reason: '验证修订发布后仍能打开原课堂和原答案', requestKey: randomUUID() });
+    expect(await call('post', templates, command)).toMatchObject({ id: revision.id, origin: 'study-template', grade: 4, status: 'active' });
+    expect(await call('get', path)).toMatchObject([{ courseId: revision.id, archived: false }]);
+    expect((await call('get', read)).status).toBe('archived');
+    expect((await call('get', sessionPath, undefined, learner)).answers).toEqual(saved.answers);
+    expect(await counts(studentId)).toEqual({ ...first, courses: first.courses + 2, materials: first.materials + 1 });
+  });
   it('closing an account retains a shared child published course and prevents a deleted in-flight draft from reappearing',async()=>{
     const retained=await store.requestContext(()=>structuredClone(store.select('sourceCourses',{studentId,status:'active'})[0]));expect(retained).toBeTruthy();
     await store.transaction(()=>store.append('bindings',{id:randomUUID(),parentUserId:other.user.id,studentId,relation:'guardian',status:'active'}));

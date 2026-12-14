@@ -282,6 +282,7 @@ function LearningStudioWorkspace({identity}:{identity:ReturnType<typeof useSessi
                 onCourseChanged={refreshCourse} back={() => navigate('courses')}/>}
             </CourseWorkspace>
           : <MyCourses key={scopeKey} courses={courses} classroom={classroom} studentId={studentId} subject={subject}
+              canAddTemplate={identity.role === 'parent'}
               programmingHref={identity.role === 'student' ? '/student/gesp' : identity.role === 'admin' ? '/admin/gesp' : '/parent/gesp?' + new URLSearchParams({studentId})}
               onCreate={openCourseCraft}
               onAdd={trigger => { builderReturnFocus.current = trigger; setShowBuilder(true); }}

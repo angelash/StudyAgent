@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'crypto';
 import { InMemoryStoreService, InMemoryUserAccount } from '../../infrastructure/in-memory-store.service';
 import { DomainEventBusService } from '../../infrastructure/domain-event-bus.service';
 import { credentialsSchema, registrationSchema, validate } from '../../common/validation';
-import { registrationMode, registrationRefusal } from './registration-policy';
+import { registrationStatus, registrationRefusal } from './registration-policy';
 import { z } from 'zod';
 import { RateLimitService } from '../../infrastructure/rate-limit.service';
 
@@ -39,7 +39,7 @@ export class AuthService {
   }
 
   /** Public: lets the sign-in page show or hide registration and the invite field. */
-  registration() { const mode = registrationMode(); return { mode, inviteRequired: mode === 'invite' }; }
+  registration() { return registrationStatus(); }
 
   async login(input: unknown, address = 'local') {
     const command = validate(credentialsSchema, input);
@@ -107,6 +107,15 @@ export class AuthService {
     target.role = command.role; target.status = command.status; target.version = previous.version + 1;
     if (previous.role !== target.role || previous.status !== target.status) {
       for (const session of this.store.select('sessions', { userId: id }).filter(s => !s.revokedAt)) session.revokedAt = new Date().toISOString();
+      // A suspended guardian's old codes and devices must not revive when the account is restored.
+      if (['parent', 'admin'].includes(previous.role) && (target.status !== 'active' || !['parent', 'admin'].includes(target.role))) {
+        const now = new Date().toISOString();
+        for (const session of this.store.select('sessions', { guardianId: id })) if (!session.revokedAt) session.revokedAt = now;
+        for (const code of this.store.select('studentLearningCodes', { createdBy: id }))
+          if (!code.revokedAt && !code.usedAt) code.revokedAt = now;
+        for (const invite of this.store.select('studentInvitations', { issuerId: id }))
+          if (!invite.consumedAt && Date.parse(invite.expiresAt) > Date.now()) invite.expiresAt = now;
+      }
       if (previous.role === 'teacher' && (target.role !== 'teacher' || target.status !== 'active')) {
         for (const assignment of this.store.select('teacherAssignments', { teacherUserId: id, status: 'active' })) {
           assignment.status = 'revoked'; assignment.revokedAt = new Date().toISOString(); assignment.revokedBy = actor.id;

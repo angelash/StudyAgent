@@ -21,6 +21,27 @@ async function activePlan(f: Family) {
   return f.call('/diagnostics/plans/' + plan.id, { status: 'active', expectedRevision: plan.revision, requestKey: crypto.randomUUID() }, 'PATCH');
 }
 
+test('login return: registration policy failures preserve login and require a successful retry', async ({ page }) => {
+  let policy: 'offline' | 'invite' | 'closed' = 'offline';
+  await page.route('**/auth/registration', route => policy === 'offline'
+    ? route.fulfill({ status: 503, json: { error: { message: '请求未完成' } } })
+    : route.fulfill({ json: { data: { mode: policy, inviteRequired: policy === 'invite' } } }));
+  await page.goto('/parent/login');
+  const create = page.getByRole('button', { name: '首次使用，创建家长账号' });
+  const retry = page.getByRole('button', { name: '重新读取注册方式' });
+  await expect(retry).toBeVisible();
+  await expect(page.getByRole('button', { name: '登录，查看学习记录 →' })).toBeEnabled();
+  await expect(create).toHaveCount(0);
+  policy = 'invite'; await retry.click(); await create.click();
+  const invite = page.getByLabel('邀请码', { exact: true });
+  await invite.fill('synthetic-2026');
+  await page.getByRole('button', { name: '已有账号，去登录' }).click();
+  await create.click(); await expect(invite).toHaveValue('');
+  policy = 'closed'; await page.reload();
+  await expect(page.getByText('当前不开放注册，请联系管理员开通账号。')).toBeVisible();
+  await expect(create).toHaveCount(0);
+});
+
 test('login return: anonymous workspace deep links come back to the same address after parent sign-in', async ({ page, browser }) => {
   test.setTimeout(180_000);
   const f = await fixture(page);
