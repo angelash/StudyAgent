@@ -16,6 +16,12 @@ export class AiController {
   @Get('model-status')
   modelStatus() { return this.aiService.modelStatus(); }
 
+  @Get('model-usage')
+  modelUsage(@Req() req: AuthenticatedRequest) {
+    if (req.user.role !== 'admin') throw new ForbiddenException('仅管理员可核对模型运行统计');
+    return this.aiService.modelUsage();
+  }
+
   @Post('assessment/analyze')
   async analyzeAssessment(@Req() req: AuthenticatedRequest, @Body() body: unknown, @Res({ passthrough: true }) response: Response) {
     if (req.user.role !== 'admin') throw new ForbiddenException('该工具仅供教研使用');

@@ -1,3 +1,4 @@
+import { failGenerationTask } from './gateway-error';
 import { ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import type { TeachingToolResult } from '@study-agent/contracts';
 import { InMemoryStoreService } from '../../infrastructure/in-memory-store.service';
@@ -65,7 +66,7 @@ export class TeachingToolWorkerService implements OnApplicationBootstrap, OnModu
       }, { ...fence, result: { runId: id } });
     } catch (error) {
       const contextChanged = authorityLost || error instanceof ForbiddenException || error instanceof ConflictException || error instanceof NotFoundException;
-      await this.store.tasks.fail(task.id, task.leaseToken!, contextChanged ? 'teaching_context_changed' : abort.signal.aborted ? 'teaching_generation_stopped' : 'teaching_generation_failed', this.stopping).catch(() => {});
+      await failGenerationTask(this.store.tasks, task, error, contextChanged ? 'teaching_context_changed' : abort.signal.aborted ? 'teaching_generation_stopped' : 'teaching_generation_failed', this.stopping).catch(() => {});
     } finally { clearInterval(heartbeat); if (this.abort === abort) this.abort = undefined; }
     return true;
   }

@@ -1,3 +1,4 @@
+import { failGenerationTask } from '../ai/gateway-error';
 import { ConflictException,Injectable,Logger,type OnApplicationBootstrap,type OnModuleDestroy } from '@nestjs/common';
 import { InMemoryStoreService } from '../../infrastructure/in-memory-store.service';
 import type { TaskRow } from '../../infrastructure/task-repository';
@@ -34,7 +35,8 @@ export class SourceCourseCheckWorkerService implements OnApplicationBootstrap,On
     }catch(error){if(attempt===3||!(error instanceof ConflictException)||!error.message.includes('数据已更新'))throw error;}
     throw Error('source_check_checkpoint_failed');
   }
-  private request(row:SourceCourseCheckRecord,signal:AbortSignal,message:object){const text=JSON.stringify(message);if(text.length>60000||row.prepared.context.length>18000)throw Error('source_check_context_over_budget');if(signal.aborted)throw Error('source_check_cancelled');return{modelId:row.prepared.modelId,signal,system:instruction,context:row.prepared.context,history:[],message:text};}
+  private request(row:SourceCourseCheckRecord,signal:AbortSignal,message:object){const text=JSON.stringify(message);if(text.length>60000||row.prepared.context.length>18000)throw Error('source_check_context_over_budget');if(signal.aborted)throw Error('source_check_cancelled');
+    return{purpose:'check' as const,modelId:row.prepared.modelId,signal,system:instruction,context:row.prepared.context,history:[],message:text};}
   private async execute(){
     await this.settle();const task=await this.store.tasks.claim([sourceCheckTaskKind]);if(!task)return false;const abort=new AbortController();this.abort=abort;
     const heartbeat=setInterval(()=>void this.store.tasks.heartbeat(task.id,task.leaseToken!).then(async valid=>{
@@ -55,7 +57,8 @@ export class SourceCourseCheckWorkerService implements OnApplicationBootstrap,On
       await this.persist(task,row=>{const content=validateSourceCourseCheck(row.prepared,row.content);if(!row.modelReview||sourceCheckDigest(content)!==row.modelReview.outputFingerprint||row.modelReview.inputFingerprint!==row.draftFingerprint)throw Error('source_check_checkpoint_changed');assertTeachingOutput(content,learnerAudience(this.store,row.studentId),'source_check_output_withheld');row.status='ready';row.generationStage='completed';row.contentVersion??=1;row.contentUpdatedAt??=row.modelReview.at;row.contentActorId=null;row.contentHistory??=[];row.authoringExposures??=[];},true);
       return true;
     }catch(error){
-      await this.store.tasks.fail(task.id,task.leaseToken!,this.stopping?'worker_stopped':abort.signal.aborted?'source_check_cancelled':error instanceof Error&&error.message.startsWith('source_check_')?error.message:'source_check_generation_failed',this.stopping).catch(()=>{});
+      await failGenerationTask(this.store.tasks, task, error, this.stopping?'worker_stopped':abort.signal.aborted?'source_check_cancelled':
+        error instanceof Error&&error.message.startsWith('source_check_')?error.message:'source_check_generation_failed',this.stopping).catch(()=>{});
       await this.settle().catch(()=>{});this.logger.warn('Source check did not complete: '+task.id);return true;
     }finally{clearInterval(heartbeat);this.abort=undefined;}
   }

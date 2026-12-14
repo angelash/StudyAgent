@@ -37,7 +37,7 @@ export type SourceCourseSummary = { id: string; studentId: string | null; subjec
 export type SourceCourseView = SourceCourseSummary & { revision: number; input: SourceCourseInput; sources: CourseSourceSnapshot[];
   journey?:SourceCourseJourney;
   /** 232 §4.2 摸底: formal results the blueprint was planned from (names by status). Owner only; absent when none. */
-  plannedFrom?: { measuredAt: string; secure: string[]; fragile: string[]; learning: string[]; notice: string };
+  plannedFrom?: import('./course-craft').CourseCraftLearnerResults;
   compilation?: SourceCompilationView;
   permissions: { manage: boolean }; overview: string | null;
   generation: SourceCourseGenerationView | null;

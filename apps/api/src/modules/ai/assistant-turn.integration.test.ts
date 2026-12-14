@@ -52,6 +52,55 @@ describe('ordinary assistant durable turns and immutable publication context',()
     expect((await call('post',base(s.id)+'/turns',c)).assistantMessageId).toBe(done.assistantMessageId);
     await call('post',base(s.id)+'/turns',{...c,modelId:'gpt-6.1-sol'},parent,409);expect(await worker.runNext()).toBe(false);
   });
+  it('attributes both messages and analysis to the resolved API, isolates history and never retries refusals',async()=>{
+    const {configureDeepSeek}=require('../../../dist/apps/api/src/modules/ai/assistant-connections.js');
+    const platformKey='synthetic-platform-key',personalKey='synthetic-private-key';
+    vi.stubEnv('DEEPSEEK_API_KEY',platformKey);
+    vi.stubEnv('STUDY_API_DEFAULT','true');
+    configureDeepSeek(parent.user.id,{key:personalKey});
+    const upstream=vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch',upstream);
+    try{
+      const s=await open(parent,{studentId:null,pageContext:'studio'}), api=ai.modelCatalog().models.find((row:any)=>row.providerKey==='api');
+      const path=base(s.id),messages=()=>call('get',path+'/messages');
+      const send=async(modelId:string,message:string)=>{
+        const command=await input(s,parent,{modelId,message});
+        const turn=await call('post',path+'/turns',command);
+        await worker.runNext();
+        return read(s,turn);
+      };
+      const response=(value:object)=>Response.json({choices:[{message:{content:JSON.stringify(value)},finish_reason:'stop'}]});
+      upstream.mockResolvedValueOnce(response({reply:'先从平台举例开始。',evidenceIds:[]}))
+        .mockResolvedValueOnce(response({reply:'再从个人例子开始。'}));
+      const first=await send('auto','平台合成问题甲'),second=await send('personal-deepseek','个人合成问题乙');
+      const rows=await messages();
+      expect(rows).toHaveLength(4);
+      for(const [turn,modelId,providerKey,index] of [[first,api.id,'api',0],[second,'personal-deepseek','personal',2]] as const){
+        expect(turn).toMatchObject({status:'completed',source:'direct-api',modelId});
+        for(const row of rows.slice(index,index+2))expect(row).toMatchObject({source:'direct-api',modelId,modelName:turn.modelName});
+        const insight=await store.requestContext(()=>store.find('aiInsights',{sourceType:'assistant',sourceId:s.id,
+          'payload.structuredResult.assistantMessageId':turn.assistantMessageId}));
+        expect(insight.payload).toMatchObject({source:'direct-api',structuredResult:{providerKey,model:modelId,
+          modelName:turn.modelName,userMessageId:turn.userMessageId,assistantMessageId:turn.assistantMessageId}});
+        expect(JSON.stringify([turn,rows,insight])).not.toMatch(/synthetic-(platform|private)-key/);
+      }
+      expect(String(upstream.mock.calls[1][1]?.body)).not.toContain('平台合成问题甲');
+      for(const [model,status,code] of [['auto',403,'assistant_api_rejected'],['personal-deepseek',429,'assistant_api_rate_limited']] as const){
+        upstream.mockResolvedValueOnce(Response.json({error:'private-provider-payload'},{status}));
+        const failed=await send(model,'测试失败响应');
+        expect(failed).toMatchObject({status:'failed',task:{errorCode:code}});
+        expect(JSON.stringify(failed)).not.toContain('private-provider-payload');
+        expect(await worker.runNext()).toBe(false);
+      }
+      expect(String(upstream.mock.calls[2][1]?.body)).not.toContain('个人合成问题乙');
+      expect(upstream.mock.calls.map(([,init])=>new Headers(init?.headers).get('authorization')))
+        .toEqual([platformKey,personalKey,platformKey,personalKey].map(k=>'Bearer '+k));
+      expect(await messages()).toHaveLength(4);
+    }finally{
+      configureDeepSeek(parent.user.id,{key:null});
+      vi.unstubAllEnvs();vi.unstubAllGlobals();
+    }
+  });
   it('freezes the platform default for a legacy request without modelId even when a compatibility client is configured',async()=>{
     const s=await open(parent,{studentId:null}),mock=reply(),legacyCall=vi.fn().mockRejectedValue(new Error('Synthetic legacy provider must remain unused'));
     const oldClient=(ai as any).client;(ai as any).client={chat:{completions:{create:legacyCall}}};
@@ -88,7 +137,10 @@ describe('ordinary assistant durable turns and immutable publication context',()
         attempts:[{attempt:1,status:model.id==='claude-opus-5'?'failed':'passed',elapsedMs:1,...(model.id==='claude-opus-5'?{failureKind:'provider-error'}:{})}]}))});
     writeFileSync(file,JSON.stringify(receipt));process.env.XIAOJIU_MODEL_QUALIFICATION=file;
     try{
-      await call('get','/ai/models',undefined,null,401);const result=await call('get','/ai/models');
+      await call('get','/ai/model-usage',undefined,null,401);
+      await call('get','/ai/model-usage',undefined,parent,403);
+      await call('get','/ai/models',undefined,null,401);
+      const result=await call('get','/ai/models');
       expect(result.textCheck).toMatchObject({passed:catalog.models.length-1,failed:1,unknown:0,allModelsPassed:false});
       expect(result.models.find((model:any)=>model.id==='claude-opus-5').textCheck.status).toBe('failed');
       expect(models.resolve('claude-opus-5').id).toBe('claude-opus-5');

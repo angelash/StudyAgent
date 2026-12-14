@@ -1,4 +1,6 @@
+import { courseGenerationPurpose, failGenerationTask } from '../ai/gateway-error';
 import { craftAuthority } from './course-craft.service';
+import { craftDiagnosisCurrent } from './course-craft-diagnosis';
 import { outlineJsonFor } from './source-course-pipeline';
 import { ConflictException, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { InMemoryStoreService } from '../../infrastructure/in-memory-store.service';
@@ -30,7 +32,14 @@ export class SourceCourseWorkerService implements OnApplicationBootstrap,OnModul
     for(let attempt=0;attempt<4;attempt++)try{return await this.store.transaction(()=>{
       const row=this.store.find('sourceCourses',{id:String(task.payload.courseId??'')}),owner=this.store.find('users',{id:task.ownerUserId,status:'active'});
       if(!row||!owner||row.ownerUserId!==task.ownerUserId||row.taskId!==task.id||!['queued','generating'].includes(row.status))throw new Error('course_no_longer_available');
-      assertSourceCourseAccess(owner,row,this.students);if(row.craft){const run=this.store.find('courseCraftRuns',{id:row.craft.runId,ownerUserId:row.ownerUserId});if(!run)throw Error('course_no_longer_available');craftAuthority(this.store,this.students,{...run,authorization:row.craft.authorization});}change(row);
+      assertSourceCourseAccess(owner,row,this.students);
+      if (row.craft) {
+        const run = this.store.find('courseCraftRuns', { id: row.craft.runId, ownerUserId: row.ownerUserId });
+        if (!run || run.studentId !== row.studentId || run.subject !== row.subject || run.courseId !== row.id) throw Error('course_no_longer_available');
+        craftAuthority(this.store, this.students, { ...run, authorization: row.craft.authorization });
+        if (!row.craft.outlineConfirmed && !craftDiagnosisCurrent(this.store, row)) throw Error('course_diagnosis_outdated');
+      }
+      change(row);
       row.updatedAt=new Date().toISOString();row.generation!.updatedAt=row.updatedAt;
       Object.assign(progress,{stage:row.generation!.stage,plannedLessons:row.generation!.outline?.lessons.length??null,draftedLessons:row.generation!.lessons.length,reviewedLessons:row.generation!.lessons.filter(lesson=>lesson.review).length});
       Object.assign(result,{courseId:row.id,lessons:row.result?.lessons.length??0});return structuredClone(row);
@@ -39,9 +48,10 @@ export class SourceCourseWorkerService implements OnApplicationBootstrap,OnModul
   }
   private message(value:object){const message=JSON.stringify(value);if(message.length>60000)throw new Error('course_stage_input_too_large');return message;}
   private request(row:SourceCourseRecord,signal:AbortSignal,system:string,message:object){
-    if(signal.aborted)throw new Error('cancelled');const context=sourceCourseModelContext({...row,input:row.generation!.input});
+    if(signal.aborted)throw new Error('cancelled');
+    const context = sourceCourseModelContext({ ...row, input: row.generation!.input }, 'stage' in message && message.stage === 'outline');
     if(context.length>18000)throw new Error('course_source_context_too_large');
-    return{modelId:row.generation!.modelId!,signal,system:guidance+' '+system,context,history:[],message:this.message(message)};
+    return{purpose:courseGenerationPurpose(message),modelId:row.generation!.modelId!,signal,system:guidance+' '+system,context,history:[],message:this.message(message)};
   }
   private validateCheckpoint(row:SourceCourseRecord){
     const generation=row.generation!;
@@ -67,7 +77,7 @@ export class SourceCourseWorkerService implements OnApplicationBootstrap,OnModul
         const selected=this.catalog.resolve(row.generation.modelId??row.generation.input.modelId);row.generation.modelId=selected.id;row.generation.modelName??=selected.label;
         if(row.status==='queued')row.revision++;row.status='generating';});
       if(!snapshot.generation!.outline){
-        const response=await this.chat.structured(this.request(snapshot,abort.signal,(snapshot.craft?`按用户所选规模规划课程，轻量12至20节、标准30至50节、系统50至60节；简单主题可减少并在scopeNote说明理由。最多${snapshot.craft.maxLessons}节，按依赖递进，基础熟练项可略讲。units写单元标题、目标和从0开始的lessonIndices，每课恰好归属一个单元。${snapshot.craft.diagnosis?'上下文learnerResults是学习者已审核知识点的正式测量：稳固的可略讲或合并，不稳固和学习中的安排复习与前置；未列出的知识点没有证据，不得当作薄弱，也不得在课程中给学习者下结论。':''}`:'先规划1至6节短课。')+'每课写明确目标、重点和来源键。每个选中来源必须编入至少一课，或者在uncoveredSourceKeys中列出并用scopeNote解释缺口。scopeNote只描述知识范围和未涵盖内容，尽量100至250字符，不重复模型、编写或审核流程。只规划路线，不返回完整讲稿或答案。',
+        const response=await this.chat.structured(this.request(snapshot,abort.signal,(snapshot.craft?`按用户所选规模规划课程，轻量12至20节、标准30至50节、系统50至60节；简单主题可减少并在scopeNote说明理由。最多${snapshot.craft.maxLessons}节，按依赖递进，基础熟练项可略讲。units写单元标题、目标和从0开始的lessonIndices，每课恰好归属一个单元。${snapshot.craft.diagnosis?'上下文learnerResults是学习者已审核知识点的正式测量：稳固的可略讲或合并，不稳固和学习中的安排复习与前置；未列出的知识点不得当作薄弱。蓝图只安排学习目标，不披露测量结果，不对学习者下结论。':''}`:'先规划1至6节短课。')+'每课写明确目标、重点和来源键。每个选中来源必须编入至少一课，或者在uncoveredSourceKeys中列出并用scopeNote解释缺口。scopeNote只描述知识范围和未涵盖内容，尽量100至250字符，不重复模型、编写或审核流程。只规划路线，不返回完整讲稿或答案。',
           {stage:'outline',instruction:'生成供后续逐课编写的课程路线。'}),outlineJsonFor(snapshot),value=>checkCourseOutline(value,snapshot));
         if(response.modelId!==snapshot.generation!.modelId)throw new Error('course_model_changed');
         const{modelId:_modelId,modelName,...outline}=response;
@@ -108,7 +118,14 @@ export class SourceCourseWorkerService implements OnApplicationBootstrap,OnModul
       // The delegated compiler persists its own stage; the legacy local variable starts at planning.
       const compiledStage=await this.store.requestContext(()=>this.store.find('sourceCourses',{id:String(task.payload.courseId)})?.compilation?.stage).catch(()=>undefined);
       if(compiledStage)stage=compiledStage;
-      await this.store.tasks.fail(task.id,task.leaseToken!,this.stopping?'worker_stopped':abort.signal.aborted?'cancelled':error instanceof Error&&(['course_checkpoint_incompatible','course_model_changed','course_stage_input_too_large','course_source_context_too_large','course_checkpoint_incomplete'].includes(error.message)||error.message.startsWith('course_compilation_')||error.message.startsWith('course_output_withheld'))?error.message:'course_'+stage+'_failed',this.stopping).catch(()=>{});this.logger.warn('Source course task did not publish at '+stage+': '+task.id);return true;}
+      const known = error instanceof Error && (['course_checkpoint_incompatible', 'course_model_changed', 'course_stage_input_too_large',
+        'course_source_context_too_large', 'course_checkpoint_incomplete', 'course_diagnosis_outdated'].includes(error.message) ||
+        error.message.startsWith('course_compilation_') || error.message.startsWith('course_output_withheld'));
+      const outdated = error instanceof Error && error.message === 'course_diagnosis_outdated';
+      const code = outdated ? error.message : this.stopping ? 'worker_stopped' : abort.signal.aborted ? 'cancelled' : known ? error.message : 'course_' + stage + '_failed';
+      await failGenerationTask(this.store.tasks, task, error, code, this.stopping && !outdated).catch(() => {});
+      this.logger.warn('Source course task did not publish at ' + stage + ': ' + task.id); return true;
+    }
     finally{clearInterval(heartbeat);this.abort=undefined;}
   }
 }

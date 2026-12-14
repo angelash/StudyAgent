@@ -18,7 +18,7 @@ import { persistStudioMaterial } from './studio-material-storage';
 import { projectActivities,sourceJourney } from './course-journey';
 import { sourceCourseProjectDefinition } from './source-course-project';
 import { sourceCheckJourney } from './source-course-check-classroom';
-import { learnerResults } from './course-craft-diagnosis';
+import { craftDiagnosisCurrent, learnerResults } from './course-craft-diagnosis';
 export { materialVersion } from './source-course-selection';
 
 const id=z.string().min(1).max(180),key=z.string().min(8).max(180),revision=z.number().int().min(0);
@@ -78,13 +78,16 @@ export class SourceCourseService {
     const viewed=new Set(sessions.filter(session=>session.status==='completed').map(session=>session.lessonId));
     const recent=sessions.filter(session=>!session.sourceCheckId).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0];
     const next=lessonList.find(lesson=>lesson.id===recent?.lessonId&&!viewed.has(lesson.id))??lessonList.find(lesson=>!viewed.has(lesson.id))??lessonList[0];
+    const current = craftDiagnosisCurrent(this.store, row);
+    const generation = generationView(row);
+    if (generation && !current && !row.craft?.outlineConfirmed) generation.scopeNote = null;
     return{id:row.id,studentId:row.studentId,subject:row.subject,title:row.result?.title??row.input.title,goal:row.input.goal,...(row.versioning?{versioning:sourceCourseVersioningView(row,viewerId,new Set(this.store.inspect('sourceCourses').filter(candidate=>candidate.confirmedAt&&['active','archived'].includes(candidate.status)).map(candidate=>candidate.id)))}:{}),status:status as SourceCourseView['status'],
       ...courseOrigin(row, row.versioning && row.versioning.familyId !== row.id ? this.store.find('sourceCourses',{id:row.versioning.familyId}) : row),
       lessonCount:lessonList.length,viewed:lessonList.filter(lesson=>viewed.has(lesson.id)).length,lastLessonId:recent?.lessonId??null,lastSessionId:recent?.id??null,
       nextLessonId:next?.id??null,nextLessonTitle:next?.title??null,lastStudied:recent?.updatedAt??null,
-      revision:row.revision,...(row.compilation?{compilation:compact?{...compilationView(row,viewerId)!,coverage:[]}:compilationView(row,viewerId)}:{}),generation:generationView(row),generationInput:viewerId===row.ownerUserId?structuredClone(row.compilation?.input??row.generation?.input??null):null,overview:row.result?.overview??null,input:structuredClone(row.input),sources:compact?[]:structuredClone(row.compilation?row.sources.map(source=>({...source,text:'',blocks:[],textCharacters:source.text.length})):row.sources),permissions:{manage:viewerId===row.ownerUserId},contentReview:'pending',formalMeasurementEligible:false,
+      revision:row.revision,...(row.compilation?{compilation:compact?{...compilationView(row,viewerId)!,coverage:[]}:compilationView(row,viewerId)}:{}),generation,generationInput:viewerId===row.ownerUserId?structuredClone(row.compilation?.input??row.generation?.input??null):null,overview:row.result?.overview??null,input:structuredClone(row.input),sources:compact?[]:structuredClone(row.compilation?row.sources.map(source=>({...source,text:'',blocks:[],textCharacters:source.text.length})):row.sources),permissions:{manage:viewerId===row.ownerUserId},contentReview:'pending',formalMeasurementEligible:false,
       sourceStatus:this.sourceStatus(row),fingerprint:row.fingerprint,modelName:row.modelName,lessons,
-      ...(!compact&&viewerId===row.ownerUserId&&row.craft?.diagnosis?{plannedFrom:learnerResults(row.craft.diagnosis).learnerResults}:{}),
+      ...(!compact&&viewerId===row.ownerUserId&&row.craft?.diagnosis&&current?{plannedFrom:learnerResults(row.craft.diagnosis).learnerResults}:{}),
       ...(!compact?{journey:sourceJourney(lessons,sessions,projectActivities(this.store.select('courseProjects',{ownerUserId:viewerId,sourceCourseId:row.id}),[sourceCourseProjectDefinition(row)].filter((value):value is NonNullable<typeof value>=>Boolean(value))),sourceCheckJourney(this.store,row,sessions),sourceCheckJourney(this.store,row,sessions,'baseline'))}:{}),
       task:task?{id:row.taskId!,state:task.state,version:task.version,generation:task.generation,errorCode:task.errorCode}:null,
       confirmedAt:row.confirmedAt,createdAt:row.createdAt,updatedAt:row.updatedAt};

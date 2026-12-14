@@ -1,3 +1,4 @@
+import { courseGenerationPurpose } from '../ai/gateway-error';
 import { ConflictException,Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { sourceCompilationLimits } from '@study-agent/contracts';
@@ -48,7 +49,7 @@ export class SourceCourseCompilerService {
   private request(row:SourceCourseRecord,signal:AbortSignal,context:string,message:object,instruction:string){
     if(signal.aborted)throw new Error('cancelled');if(context.length>sourceCompilationLimits.contextCharacters)throw new Error('course_compilation_context_budget');
     const body=JSON.stringify(message);if(body.length>60000)throw new Error('course_compilation_stage_budget');
-    return{modelId:row.compilation!.modelId!,signal,context,history:[],message:body,system:guidance+' '+instruction};
+    return{purpose:courseGenerationPurpose(message),modelId:row.compilation!.modelId!,signal,context,history:[],message:body,system:guidance+' '+instruction};
   }
   private model<T extends object>(row:SourceCourseRecord,response:T&{modelId:string;modelName:string}){
     if(response.modelId!==row.compilation!.modelId)throw new Error('course_model_changed');const{modelId:_id,modelName:_name,...payload}=response;return payload as Omit<T,'modelId'|'modelName'>;

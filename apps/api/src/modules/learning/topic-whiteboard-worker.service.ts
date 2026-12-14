@@ -1,3 +1,4 @@
+import { failGenerationTask } from '../ai/gateway-error';
 import { AssistantWhiteboardService } from './assistant-whiteboard.service';
 import { ConflictException, Injectable, Optional, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { InMemoryStoreService } from '../../infrastructure/in-memory-store.service';
@@ -60,7 +61,7 @@ export class TopicWhiteboardWorkerService implements OnApplicationBootstrap, OnM
     if (text.length > 30000 || row.prepared.context.length > 18000) throw Error('topic_whiteboard_context_over_budget');
     const sourceInstruction = row.prepared.version === 'assistant-topic-whiteboard-v1'
       ? ' 这是从本人已选原消息整理的私人白板。每幕targetAtomIds为空，必须给出sourceMap：原messageIds、同幕原消息已有referenceKeys、sourced或supplementary及解释。新增解释标supplementary且referenceKeys为空；sourced至少一条原消息。原消息/引用ID不是已审核事实，不编造原文支持。' : '';
-    return { modelId: row.prepared.modelId, signal, system: instruction + sourceInstruction, context: row.prepared.context, history: [], message: text };
+    return { purpose: 'whiteboard' as const, modelId: row.prepared.modelId, signal, system: instruction + sourceInstruction, context: row.prepared.context, history: [], message: text };
   }
   private async execute() {
     await this.settle(); const task = await this.store.tasks.claim([topicWhiteboardTaskKind]); if (!task) return false;
@@ -111,7 +112,7 @@ export class TopicWhiteboardWorkerService implements OnApplicationBootstrap, OnM
       }, true);
       return true;
     } catch (error) {
-      await this.store.tasks.fail(task.id, task.leaseToken!, this.stopping ? 'worker_stopped' : abort.signal.aborted ? 'topic_whiteboard_cancelled' :
+      await failGenerationTask(this.store.tasks, task, error, this.stopping ? 'worker_stopped' : abort.signal.aborted ? 'topic_whiteboard_cancelled' :
         error instanceof Error && error.message.startsWith('topic_whiteboard_') ? error.message : 'topic_whiteboard_generation_failed', this.stopping).catch(() => {});
       await this.settle().catch(() => {}); this.logger.warn('Topic whiteboard did not complete: ' + task.id); return true;
     } finally { clearInterval(heartbeat); this.abort = undefined; }

@@ -12,7 +12,7 @@ import { sourceDigest, type SourceCourseRecord } from './source-course-content';
 import { materialVersion } from './source-course-selection';
 import { craftTaskKind, courseCraftPublic, type CourseCraftRecord } from './course-craft-record';
 import { DiagnosticsService } from '../diagnostics/diagnostics.service';
-import { readCraftDiagnosis, learnerResults } from './course-craft-diagnosis';
+import { craftDiagnosisCurrent, readCraftDiagnosis, learnerResults } from './course-craft-diagnosis';
 
 export function craftAuthority(store:InMemoryStoreService,students:StudentsService,row:CourseCraftRecord) {
   const user=store.find('users',{id:row.ownerUserId,status:'active',role:row.authorization.role}),session=store.find('sessions',{userId:row.ownerUserId,tokenHash:row.authorization.sessionTokenHash});
@@ -26,10 +26,39 @@ export class CourseCraftService {
   private record(user:InMemoryUserAccount,id:string){const row=this.store.find('courseCraftRuns',{id,ownerUserId:user.id});if(!row)throw new NotFoundException('这次课程生成不存在或无法访问');if(row.studentId)this.students.assertCanAccessStudent(user,row.studentId);return row;}
   private async view(row:CourseCraftRecord):Promise<CourseCraftView>{const result=courseCraftPublic(row),task=await this.store.tasks.get(row.taskId);
     if(!['building','completed','cancelled'].includes(row.status)&&task&&['failed','cancelled'].includes(task.state)) {result.status=task.state==='failed'?'failed':'cancelled';result.error=task.state==='failed'?'这次生成未完成，已保存来源和进度。可以重试。':null;}
-    if(row.courseId){const course=this.store.find('sourceCourses',{id:row.courseId,ownerUserId:row.ownerUserId});if(course){const work=course.taskId?await this.store.tasks.get(course.taskId):null;result.status=['ready','active','archived'].includes(course.status)?'completed':course.status==='cancelled'||work?.state==='cancelled'?'cancelled':work?.state==='failed'?'failed':'building';if(course.craft&&!course.craft.outlineConfirmed&&course.generation?.outline&&result.status!=='cancelled'&&result.status!=='failed'){result.status='awaiting_blueprint';result.blueprint={...course.generation.outline,fingerprint:generationDigest(course.generation.outline),lessons:course.generation.outline.lessons.map(({title,objective})=>({title,objective})),
-        ...learnerResults(course.craft.diagnosis)};}if(result.status==='failed')result.error='课程编写暂未完成，已写课时保留。可以从断点重试。';}}
-    return result;}
-  async list(user:InMemoryUserAccount){return Promise.all(this.store.select('courseCraftRuns',{ownerUserId:user.id}).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,30).map(row=>this.view(row)));}
+    if (row.courseId) {
+      const course = this.store.find('sourceCourses', { id: row.courseId, ownerUserId: row.ownerUserId });
+      if (course && course.studentId === row.studentId && course.subject === row.subject && course.craft?.runId === row.id) {
+        const work = course.taskId ? await this.store.tasks.get(course.taskId) : null;
+        result.status = ['ready','active','archived'].includes(course.status) ? 'completed' :
+          course.status === 'cancelled' || work?.state === 'cancelled' ? 'cancelled' : work?.state === 'failed' ? 'failed' : 'building';
+        const outline = course.generation?.outline;
+        if (!course.craft.outlineConfirmed && outline && result.status !== 'cancelled' && result.status !== 'failed') {
+          result.status = 'awaiting_blueprint';
+          const fingerprint = generationDigest(outline);
+          result.blueprint = craftDiagnosisCurrent(this.store, course)
+            ? { ...outline, fingerprint, lessons: outline.lessons.map(({ title, objective }) => ({ title, objective })), ...learnerResults(course.craft.diagnosis) }
+            : { fingerprint, needsReplan: true, title: '需要重新规划', overview: '原蓝图参考的学习范围已变化或无法核对。', scopeNote: '', lessons: [] };
+        }
+        if (result.status === 'failed') result.error = '课程编写暂未完成，已写课时保留。可以从断点重试。';
+      }
+    }
+    return result;
+  }
+  async list(user: InMemoryUserAccount, input: unknown = {}) {
+    const query = validate(z.object({ studentId: z.string().min(1).max(180).optional(),
+      subject: z.enum(['math','chinese','english','chemistry']).optional(), audience: z.literal('self').optional() })
+      .strict().refine(v => Boolean(v.studentId) === Boolean(v.subject) && !(v.studentId && v.audience)), input);
+    if (query.studentId) this.students.assertCanAccessStudent(user, query.studentId);
+    const rows = this.store.select('courseCraftRuns', { ownerUserId: user.id }).filter(row => {
+      if (query.studentId) return row.studentId === query.studentId && row.subject === query.subject;
+      if (!row.studentId) return user.role !== 'student';
+      if (query.audience) return false;
+      try { this.students.assertCanAccessStudent(user, row.studentId); return true; }
+      catch (error) { if (error instanceof ForbiddenException) return false; throw error; }
+    });
+    return Promise.all(rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 30).map(row => this.view(row)));
+  }
   async get(user:InMemoryUserAccount,id:string){return this.view(this.record(user,id));}
   async start(user:InMemoryUserAccount,input:unknown,session:InMemoryAuthSession){const command=validate(courseCraftStartSchema,input),hash=generationDigest({...command,requestKey:undefined});
     return this.store.transaction(async()=>{const previous=this.store.find('courseCraftRuns',{ownerUserId:user.id,requestKey:command.requestKey});if(previous){this.record(user,previous.id);if(previous.requestHash!==hash)throw new ConflictException('这个请求已用于其他主题或模型');return this.view(previous);}
@@ -67,6 +96,7 @@ export class CourseCraftService {
       const old=course.taskId?await this.store.tasks.get(course.taskId):null;if(old?.state!=='succeeded')throw new ConflictException('请等待当前蓝图保存完成');
       if((course.craft.adjustments?.length??0)>=5)throw new BadRequestException('本次已调整五轮，请明确另开学习主题以保留完整调整记录。');
       course.edits.push({at:new Date().toISOString(),changes:{kind:'craft-outline',outline:structuredClone(course.generation.outline),instruction:command.instruction}});
+      course.craft.diagnosis = readCraftDiagnosis(this.diagnostics, user, row.studentId, row.subject);
       course.craft.adjustments=[...(course.craft.adjustments??[]),command.instruction];course.craft.authorization=structuredClone(row.authorization);course.generation=newCourseGeneration(course,'creation');course.taskId=this.store.nextId('task');course.status='queued';const now=new Date().toISOString();
       await this.store.enqueueTask({id:course.taskId,kind:'learning.source-course.generate',ownerUserId:user.id,requestKey:'craft-outline:'+row.id+':'+course.craft.adjustments.length,payloadHash:sourceDigest({courseId:course.id}),payload:{courseId:course.id},createdAt:now,maxAttempts:2});row.revision++;row.status='building';row.updatedAt=now;row.commands.push({key:command.requestKey,hash,kind:'revise-outline'});return this.view(row);
     });}
@@ -75,6 +105,8 @@ export class CourseCraftService {
       row.authorization=captureWhiteboardActorAuthorization(this.store,this.students,user,row.studentId,session);craftAuthority(this.store,this.students,row);const course=row.courseId?this.store.find('sourceCourses',{id:row.courseId,ownerUserId:user.id}):null;
       if(row.revision!==command.expectedRevision||!course?.craft||course.status==='cancelled'||course.craft.outlineConfirmed||!course.generation?.outline||generationDigest(course.generation.outline)!==command.fingerprint)throw new ConflictException('课程蓝图已更新，请重新读取后确认');
       const task=course.taskId?await this.store.tasks.get(course.taskId):null;if(task?.state!=='succeeded')throw new ConflictException('请等待蓝图保存完成');
+      if (!craftDiagnosisCurrent(this.store, course))
+        throw new ConflictException('原蓝图参考的学习范围已变化，请按当前范围重新规划');
       course.craft.outlineConfirmed=true;course.craft.authorization=structuredClone(row.authorization);course.taskId=this.store.nextId('task');course.status='queued';const now=new Date().toISOString();
       await this.store.enqueueTask({id:course.taskId,kind:'learning.source-course.generate',ownerUserId:user.id,requestKey:'craft-details:'+row.id,payloadHash:sourceDigest({courseId:course.id}),payload:{courseId:course.id},createdAt:now,maxAttempts:2});
       row.revision++;row.status='building';row.updatedAt=now;row.commands.push({key:command.requestKey,hash,kind:'outline'});return this.view(row);
@@ -85,7 +117,13 @@ export class CourseCraftService {
       if(action==='retry'){if(task.state==='succeeded'&&course?.status==='cancelled'&&course.craft&&!course.craft.outlineConfirmed){row.authorization=captureWhiteboardActorAuthorization(this.store,this.students,user,row.studentId,session);craftAuthority(this.store,this.students,row);course.status='queued';course.craft.authorization=structuredClone(row.authorization);row.status='building';row.revision++;row.updatedAt=new Date().toISOString();row.commands.push({key:command.requestKey,hash,kind:action});return this.view(row);}
         if(!['failed','cancelled'].includes(task.state))throw new ConflictException('只有失败或取消的任务可以重试');if(!this.chat.enabled)throw new ServiceUnavailableException('请先连接模型');row.authorization=captureWhiteboardActorAuthorization(this.store,this.students,user,row.studentId,session);if(course?.craft){course.craft.authorization=structuredClone(row.authorization);course.status='queued';}row.status=course?'building':'queued';}
       else{if(course&&['ready','active','archived'].includes(course.status))throw new ConflictException('课程已完成，请打开结果');if(['queued','running','retry_wait','cancel_requested'].includes(task.state))await this.store.controlTask({id:task.id,action,expectedVersion:task.version,actorId:user.id});if(course)course.status='cancelled';row.status='cancelled';}
-      if(action==='retry'){craftAuthority(this.store,this.students,row);}
+      if (action === 'retry') {
+        craftAuthority(this.store, this.students, row);
+        if (course?.craft && !course.craft.outlineConfirmed && !craftDiagnosisCurrent(this.store, course)) {
+          course.craft.diagnosis = readCraftDiagnosis(this.diagnostics, user, row.studentId, row.subject);
+          course.generation = newCourseGeneration(course, 'creation');
+        }
+      }
       if(action==='retry')await this.store.controlTask({id:task.id,action,expectedVersion:task.version,actorId:user.id});row.revision++;row.updatedAt=new Date().toISOString();row.commands.push({key:command.requestKey,hash,kind:action});return this.view(row);
     });}
 }

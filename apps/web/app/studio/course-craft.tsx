@@ -3,7 +3,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { CourseCraftAnswer, CourseCraftView, SourceCourseView, StudioSubject, XiaojiuModelCatalog } from '@study-agent/contracts';
-import { apiRequest } from '../../lib/api';
+import { ApiRequestError, apiRequest } from '../../lib/api';
 import { craftCommandRun, craftPath, readCraftCommand, refusedCourseWrite, type CraftCommand } from '../../lib/course-craft-recovery';
 import { XiaojiuModelPicker } from '../../components/xiaojiu-model-picker';
 import './course-craft.css';
@@ -36,16 +36,37 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
     if(saved?.path===craftPath&&!prompt)setPrompt(String(saved.body.prompt));
     const instruction=saved&&craftCommandRun(saved)===linked?saved.body.instruction:null;
     setAdjustment(typeof instruction==='string'?instruction:'');setEditingBlueprint(Boolean(instruction));
-    void apiRequest<CourseCraftView[]>('/learning/course-craft',{signal:controller.signal}).then(list=>{if(epoch!==generation.current)return;setHistory(list.filter(v=>v.studentId===(studentId||null)&&(!studentId||v.subject===subject)));}).catch(caught=>{if(!controller.signal.aborted)setError(caught.message);});
+    const historyScope = new URLSearchParams(studentId ? { studentId, subject } : { audience: 'self' });
+    void apiRequest<CourseCraftView[]>('/learning/course-craft?' + historyScope, { signal: controller.signal }).then(list => {
+      if (epoch !== generation.current) return;
+      setHistory(list.filter(v => v.studentId === (studentId || null) && (!studentId || v.subject === subject)));
+    }).catch(caught => { if (!controller.signal.aborted) setError(caught.message); });
     if(linked)void apiRequest<CourseCraftView>('/learning/course-craft/'+encodeURIComponent(linked),{signal:controller.signal}).then(value=>{if(epoch!==generation.current)return;if(value.studentId!==(studentId||null)||studentId&&value.subject!==subject)throw Error('这次生成属于另一个学习范围，请从原范围打开。');accept(value);setScale(value.scale??'standard');if(value.answers)setAnswers(Object.fromEntries(value.answers.map(a=>[a.questionId,a])));}).catch(caught=>{if(!controller.signal.aborted)setError(caught.message);});
     return()=>{controller.abort();operation.current?.abort();generation.current++;};
   },[linked,actorId,studentId,subject,storageKey]);
+  React.useEffect(() => {
+    if (!studentId || run?.status !== 'awaiting_blueprint') return;
+    const restore = () => {
+      if (document.visibilityState === 'visible' && !operation.current) {
+        setRun(current => current ? { ...current, blueprint: undefined } : null);
+        setRefresh(v => v + 1);
+      }
+    };
+    document.addEventListener('visibilitychange', restore);
+    return () => document.removeEventListener('visibilitychange', restore);
+  }, [studentId, run?.status]);
   React.useEffect(()=>{if(run?.id)document.querySelector('.sa-craft-conversation')?.scrollIntoView({block:'start',behavior:'smooth'});},[run?.id]);
   React.useEffect(()=>{if(!run?.id)return;const id=run.id,controller=new AbortController(),epoch=generation.current;let timer:ReturnType<typeof setTimeout>;
     const poll=async()=>{try{const current=await apiRequest<CourseCraftView>('/learning/course-craft/'+encodeURIComponent(id),{signal:controller.signal});if(epoch!==generation.current||runId.current!==id)return;accept(current);
       if(current.courseId){const result=await apiRequest<SourceCourseView>('/learning/source-courses/'+encodeURIComponent(current.courseId)+(current.status==='completed'?'':'/progress'),{signal:controller.signal});if(epoch===generation.current&&runId.current===id)setCourse(result);}
       if(pendingStates.includes(current.status))timer=setTimeout(()=>void poll(),1500);
-    }catch(caught){if(!controller.signal.aborted&&epoch===generation.current)setError((caught as Error).message);}};void poll();return()=>{controller.abort();clearTimeout(timer);};
+    } catch (caught) {
+      if (controller.signal.aborted || epoch !== generation.current) return;
+      if (caught instanceof ApiRequestError && [401,403,404].includes(caught.status)) {
+        setRun(null); setCourse(null); setHistory([]);
+      }
+      setError((caught as Error).message);
+    }};void poll();return()=>{controller.abort();clearTimeout(timer);};
   },[run?.id,run?.status,refresh]);
   function remember(command:CraftCommand|null){
     setPending(command);
@@ -74,6 +95,11 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
       if(epoch!==generation.current)return;
       if(refusedCourseWrite(caught,path)){
         remember(null);
+        if (caught instanceof ApiRequestError && [401,403,404].includes(caught.status)) {
+          setRun(null); setCourse(null); setHistory([]);
+        } else if (caught instanceof ApiRequestError && caught.status === 409 && run?.blueprint) {
+          setRun({ ...run, blueprint: undefined }); setRefresh(v => v + 1);
+        }
         const reason=(caught as Error).message;
         setError(path===craftPath?'建课请求未受理，主题已保留。请检查模型连接或修改主题后重新提交。'+reason:reason);
       }else{
@@ -112,17 +138,71 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
       <p>将按原主题「{String(pending.body.prompt)}」恢复，当前编辑的主题不会随这次请求发送。</p>}
     {run&&<section className="sa-craft-conversation" aria-label="AI课程生成会话"><p className="sa-craft-user">{run.prompt}</p><header><div><small>{run.modelName}</small><h2>{run.title??'正在理解你的学习目标'}</h2></div><span role="status">{stateNames[run.status]}</span></header>
       <ol className="sa-craft-stages" aria-label="课程生成进度"><li data-done={run.sources.length>0}>检索课程依据</li><li data-done={run.questions.length>0}>确认基础与偏好</li><li data-done={Boolean(run.courseId)}>编排课程</li><li data-done={run.status==='completed'}>逐课编写与复核</li></ol>
-      {run.sources.length>0&&<details className="sa-craft-sources"><summary>网络检索 · {run.sources.length} 个来源</summary><p>下面为本次检索摘要，可打开来源核对。</p>{run.sources.map(source=><article key={source.url}><a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}<small>{new URL(source.url).hostname}</small></a><p>{source.content}</p></article>)}</details>}
+      {run.sources.length > 0 && <details className="sa-craft-sources">
+        <summary>网络检索 · {run.sources.length} 个来源</summary><p>下面为本次检索摘要，可打开来源核对。</p>
+        {run.sources.map(source => <article key={source.url}>
+          <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}
+            <small>{new URL(source.url).hostname} · 检索于 {new Date(source.retrievedAt).toLocaleString('zh-CN')}</small>
+          </a><p>{source.content}</p>
+        </article>)}
+      </details>}
       {run.overview&&<p>{run.overview}</p>}
       {run.status==='awaiting_answers'&&<form onSubmit={event=>{event.preventDefault();submitAnswers();}}><p className="sa-craft-intro">确认几个偏好，我就开始编写课程。也可以跳过，使用默认安排。</p>{run.questions.map(question=><fieldset key={question.id} disabled={blocked}><legend>{question.title}<small>{question.kind==='multiple'?'可多选':question.kind==='single'?'单选':'补充说明'}</small></legend><div className="sa-craft-options">{question.options.map(option=><label key={option.id} data-selected={answers[question.id]?.selected.includes(option.id)??false}><input type={question.kind==='single'?'radio':'checkbox'} name={question.id} checked={answers[question.id]?.selected.includes(option.id)??false} onChange={()=>choice(question.id,option.id,question.kind==='single')}/>{option.label}</label>)}</div><input className="sa-craft-other" aria-label={'补充：'+question.title} placeholder="其他情况，也可以直接告诉我" maxLength={1000} value={answers[question.id]?.text??''} onChange={event=>setAnswers(current=>({...current,[question.id]:{selected:current[question.id]?.selected??[],text:event.target.value,skipped:false}}))}/><button type="button" aria-pressed={answers[question.id]?.skipped??false} onClick={()=>setAnswers(current=>({...current,[question.id]:{selected:[],text:'',skipped:true}}))}>跳过这一项</button></fieldset>)}
         <fieldset disabled={blocked}><legend>你希望这门课的规模是怎样的？</legend><div className="sa-craft-options">{([['brief','轻量概览','约12～20节课'],['standard','标准','约30～50节课'],['deep','系统学习','约50～60节课']] as const).map(([value,label,note])=><label key={value} data-selected={scale===value}><input type="radio" name="course-scale" checked={scale===value} onChange={()=>setScale(value)}/><span>{label}<small>{note}</small></span></label>)}</div></fieldset><footer><button type="button" disabled={blocked} onClick={()=>submitAnswers(true)}>跳过，用默认答案</button><button className="sa-craft-primary" type="submit" disabled={blocked}>{busy?'正在发送…':'开始生成课程'}</button></footer>
       </form>}
-      {run.status==='awaiting_blueprint'&&run.blueprint&&<section className="sa-craft-blueprint" aria-label="模型生成的课程蓝图"><h3>{run.blueprint.title}</h3><p>{run.blueprint.overview}</p><p>{run.blueprint.scopeNote}</p>{run.blueprint.learnerResults&&<details className="sa-craft-results"><summary>这份蓝图参考了已有的正式测量结果</summary><p>{run.blueprint.learnerResults.notice}</p>{([['稳固',run.blueprint.learnerResults.secure],['不稳固',run.blueprint.learnerResults.fragile],['学习中',run.blueprint.learnerResults.learning]] as const).filter(([,names])=>names.length).map(([label,names])=><p key={label}><b>{label}：</b>{names.join('、')}</p>)}<small>测量时间：{new Date(run.blueprint.learnerResults.measuredAt).toLocaleString('zh-CN')}</small></details>}<div className="sa-craft-map">{(run.blueprint.units??[{title:'学习路线',objective:run.blueprint.overview,lessonIndices:run.blueprint.lessons.map((_,index)=>index)}]).map((unit,index)=><article key={index}><header><small>单元 {String(index+1).padStart(2,'0')}</small><h4>{unit.title}</h4><p>{unit.objective}</p></header><ol>{unit.lessonIndices.map(i=><li key={i}><strong>{run.blueprint!.lessons[i]?.title}</strong><p>{run.blueprint!.lessons[i]?.objective}</p></li>)}</ol></article>)}</div><p>课程结构已由模型整理，你可以直接确认，也可以告诉 AI 怎么调整。</p><button type="button" onClick={()=>setEditingBlueprint(value=>!value)}>我想调整课程蓝图</button>{editingBlueprint&&<div className="sa-craft-adjustment"><textarea aria-label="告诉AI如何调整课程蓝图" maxLength={1000} value={adjustment} onChange={event=>setAdjustment(event.target.value)} placeholder="例如：分数乘法讲慢一点，多举生活中的例子"/><button disabled={blocked||adjustment.trim().length<3} onClick={()=>void send('/learning/course-craft/'+run.id+'/outline-revision',{expectedRevision:run.revision,fingerprint:run.blueprint!.fingerprint,instruction:adjustment.trim(),requestKey:crypto.randomUUID()})}>让 AI 调整蓝图</button></div>}<button className="sa-craft-primary" disabled={blocked} onClick={()=>void send('/learning/course-craft/'+run.id+'/outline',{expectedRevision:run.revision,fingerprint:run.blueprint!.fingerprint,requestKey:crypto.randomUUID()})}>看起来不错，继续生成详情</button></section>}
+      {run.status === 'awaiting_blueprint' && run.blueprint?.needsReplan && <section className="sa-craft-blueprint" aria-label="核对学习范围">
+        <h3>{run.blueprint.title}</h3><p>{run.blueprint.overview}请按现在的已学范围再生成一份蓝图，再决定是否开始编写。</p>
+        <button disabled={blocked} onClick={() => void send('/learning/course-craft/' + run.id + '/outline-revision', {
+          expectedRevision: run.revision, fingerprint: run.blueprint!.fingerprint, instruction: '按当前确认的学习范围重新安排课程。', requestKey: crypto.randomUUID()
+        })}>按当前范围重新规划</button>
+      </section>}
+      {run.status === 'awaiting_blueprint' && run.blueprint && !run.blueprint.needsReplan &&
+        <section className="sa-craft-blueprint" aria-label="模型生成的课程蓝图">
+          <h3>{run.blueprint.title}</h3><p>{run.blueprint.overview}</p><p>{run.blueprint.scopeNote}</p>
+          {!run.blueprint.learnerResults ? <p>{studentId
+            ? '当前档案的本学科已学范围内暂无可参考的正式测量。按你的回答和目标规划，未测内容不会算作薄弱。'
+            : '这份蓝图只参考你的目标、回答和检索资料，没有使用孩子的测量结果。'}</p>
+            : <details className="sa-craft-results">
+              <summary>这份蓝图参考了已有的正式测量结果</summary><p>{run.blueprint.learnerResults.notice}</p>
+              {([['稳固',run.blueprint.learnerResults.secure],['不稳固',run.blueprint.learnerResults.fragile],['学习中',run.blueprint.learnerResults.learning]] as const)
+                .filter(([,names]) => names.length).map(([label,names]) => <p key={label}><b>{label}：</b>{names.join('、')}</p>)}
+              <p>本次只在规划蓝图时提供知识点名称与分组。可在下方调整学习目标，不会改动原测量记录。</p>
+              <small>纳入的最近一次测量时间为 {new Date(run.blueprint.learnerResults.measuredAt).toLocaleString('zh-CN')}。</small>
+              {!!run.blueprint.learnerResults.insufficientCount && <p>还有 {run.blueprint.learnerResults.insufficientCount} 个知识点证据不足，未纳入规划。</p>}
+              {!!run.blueprint.learnerResults.omittedCount && <p>为控制蓝图长度，另有 {run.blueprint.learnerResults.omittedCount} 个已测知识点未列出。</p>}
+            </details>}
+          <div className="sa-craft-map">
+            {(run.blueprint.units ?? [{ title:'学习路线', objective:run.blueprint.overview, lessonIndices:run.blueprint.lessons.map((_,index) => index) }]).map((unit,index) =>
+              <article key={index}>
+                <header><small>单元 {String(index + 1).padStart(2,'0')}</small><h4>{unit.title}</h4><p>{unit.objective}</p></header>
+                <ol>{unit.lessonIndices.map(i => <li key={i}><strong>{run.blueprint!.lessons[i]?.title}</strong><p>{run.blueprint!.lessons[i]?.objective}</p></li>)}</ol>
+              </article>)}
+          </div>
+          <p>课程结构已由模型整理，你可以直接确认，也可以告诉 AI 怎么调整。</p>
+          <button type="button" onClick={() => setEditingBlueprint(value => !value)}>我想调整课程蓝图</button>
+          {editingBlueprint && <div className="sa-craft-adjustment">
+            <textarea aria-label="告诉AI如何调整课程蓝图" maxLength={1000} value={adjustment} onChange={event => setAdjustment(event.target.value)}
+              placeholder="例如：分数乘法讲慢一点，多举生活中的例子"/>
+            <button disabled={blocked || adjustment.trim().length < 3} onClick={() => void send('/learning/course-craft/' + run.id + '/outline-revision', {
+              expectedRevision:run.revision, fingerprint:run.blueprint!.fingerprint, instruction:adjustment.trim(), requestKey:crypto.randomUUID()
+            })}>让 AI 调整蓝图</button>
+          </div>}
+          <button className="sa-craft-primary" disabled={blocked} onClick={() => void send('/learning/course-craft/' + run.id + '/outline', {
+            expectedRevision:run.revision, fingerprint:run.blueprint!.fingerprint, requestKey:crypto.randomUUID()
+          })}>看起来不错，继续生成详情</button>
+        </section>}
       {run.status==='building'&&<div className="sa-craft-writing" role="status"><strong>{remaining?.stage==='planning'?'正在规划学习路线':remaining?.stage==='reviewing'?'正在复核讲解与练习':'正在逐课编写'}</strong>{remaining&&<p>已编写 {remaining.draftedLessons} / {remaining.plannedLessons??'—'} 节 · 已复核 {remaining.reviewedLessons} 节</p>}<p>你可以离开页面，稍后从生成记录接着查看。</p></div>}
       {run.status==='failed'&&<p role="alert">{run.error}</p>}
       {run.status==='completed'&&course&&<div className="sa-craft-result"><h3>{course.title}</h3><p>{course.lessonCount} 节课已生成，可以直接审阅后开始学习。</p><ol>{course.lessons.map(lesson=><li key={lesson.id}>{lesson.title}</li>)}</ol><Link className="sa-craft-primary" href={'/studio/source-courses?'+new URLSearchParams({course:course.id,...scope})}>打开课程 →</Link></div>}
       <footer className="sa-craft-controls">{(['failed','cancelled'].includes(run.status))&&<button disabled={blocked} onClick={()=>control('retry')}>从已保存进度重试</button>}{([...pendingStates,'awaiting_answers','awaiting_blueprint'].includes(run.status))&&<button disabled={blocked} onClick={()=>control('cancel')}>停止生成</button>}<button disabled={blocked} onClick={()=>{route(null);setRun(null);setCourse(null);setAnswers({});}}>另起一个学习主题</button></footer>
     </section>}
-    {history.length>0&&<details className="sa-craft-history"><summary>最近30条课程生成记录</summary>{history.map(item=><button key={item.id} type="button" disabled={busy} onClick={()=>{route(item.id);accept(item);setAnswers(item.answers?Object.fromEntries(item.answers.map(a=>[a.questionId,a])):{});setScale(item.scale??'standard');setRefresh(v=>v+1);}}><span>{item.title??item.prompt}</span><small>{stateNames[item.status]}</small></button>)}</details>}
+    {history.length > 0 && <details className="sa-craft-history">
+      <summary>最近30条课程生成记录</summary>
+      {history.map(item => <button key={item.id} type="button" disabled={busy} onClick={() => {
+        route(item.id); accept({ ...item, blueprint:undefined });
+        setAnswers(item.answers ? Object.fromEntries(item.answers.map(a => [a.questionId,a])) : {});
+        setScale(item.scale ?? 'standard'); setRefresh(v => v + 1);
+      }}><span>{item.title ?? item.prompt}</span><small>{stateNames[item.status]}</small></button>)}
+    </details>}
   </div>;
 }

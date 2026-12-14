@@ -12,6 +12,7 @@ import { assistantDigest, assistantTurnPort, type AssistantChatCommand, type Ass
 import { assistantLectureReference, assistantLectureSummary, freezeAssistantLecture, readAssistantLecture, type AssistantLectureSnapshot } from './assistant-lecture-context';
 import { assistantTeachingInstructions } from './assistant-teaching-instructions';
 import { isPersonal, personalReply, personalSelection, providerHistory } from './assistant-connections';
+import { DirectApiError } from './direct-api';
 import type { RenderedAssistantReply } from './assistant-turn-record';
 import { assistantCourseDescriptor as describeAssistantCourse, assistantCourseReference, assistantCourseSummary as summarizeAssistantCourse,
   assertCourseAssessmentAvailable, courseAssessmentBlock, courseAssistantContext, freezeAssistantCourse, previewAssistantCourse, readAssistantCourse,
@@ -95,6 +96,7 @@ export class AiService {
   }
   assistantModelAvailable() { return this.xiaojiu.enabled; }
   modelStatus() { return this.xiaojiu.status(); }
+  modelUsage() { return this.xiaojiu.modelUsage(); }
 
   async analyzeAssessment(command: AnalyzeAssessmentCommand): Promise<AIAnalysisResponse> {
     const client = this.requireClient('AI 评估分析');
@@ -626,8 +628,10 @@ export class AiService {
     if (isPersonal(prepared.modelId)) {
       if (!context.independentStudy || !this.independentStudioContext(session)) throw new ForbiddenException();
       const result = await personalReply(owner, prepared, system, signal);
-      if (!guardTeachingOutput({ reply: result.reply }, learnerAudience(this.store, null)).allowed)
+      if (!guardTeachingOutput({ reply: result.reply }, learnerAudience(this.store, null)).allowed) {
+        if (result.source === 'direct-api') throw new DirectApiError('invalid-output');
         throw new ServiceUnavailableException('个人模型回答未通过教学输出检查');
+      }
       return result;
     }
     if (prepared.execution === 'xiaojiu' || prepared.execution === 'direct-api') {
@@ -638,8 +642,10 @@ export class AiService {
         const reveals = session.userRole === 'student' && withheldAnswer !== undefined &&
           ['string', 'number'].includes(typeof withheldAnswer) && result.reply.includes(String(withheldAnswer));
         if (result.evidenceIds.some(id => !context.evidenceIds.includes(id)) || reveals ||
-            !guardTeachingOutput({ reply: result.reply }, learnerAudience(this.store, session.studentId)).allowed)
+            !guardTeachingOutput({ reply: result.reply }, learnerAudience(this.store, session.studentId)).allowed) {
+          if (prepared.execution === 'direct-api') throw new DirectApiError('invalid-output');
           throw new ServiceUnavailableException('所选模型返回了不符合证据边界的回答，请重试或切换模型');
+        }
         reply = result.reply;
         citations = result.evidenceIds;
         sourceReferences = trustedAssistantSources(session, teaching, result.sourceKeys);
@@ -648,8 +654,12 @@ export class AiService {
         source = prepared.execution;
       } catch (error) {
         if (command.signal?.aborted) throw new BadRequestException('本次对话已取消');
+        if (prepared.execution === 'direct-api') {
+          if (error instanceof DirectApiError) throw error;
+          throw new DirectApiError(error instanceof BadRequestException ? 'configuration' : 'unavailable');
+        }
         if (error instanceof ServiceUnavailableException) throw error;
-        throw new ServiceUnavailableException(error instanceof Error ? error.message : '所选模型暂时不可用');
+        throw new ServiceUnavailableException('所选模型暂时不可用');
       }
     } else if (prepared.execution === 'openai' && this.client) {
       try {
@@ -679,18 +689,23 @@ export class AiService {
 
   publishAssistant(prepared: AssistantPreparation, result: AssistantReply, requestKey: string) {
     const session=prepared.session, message=prepared.message, context=JSON.parse(prepared.contextJson) as ReturnType<AiService['assistantContext']>;
-    const bound=context.bound, {reply,source,evidenceIds:citations,modelId:selectedModelId,modelName:selectedModelName}=result;
+    const bound=context.bound, {reply,source,evidenceIds:citations,modelId:selectedModelId}=result;
+    if (source !== prepared.execution || selectedModelId !== prepared.modelId) throw new ConflictException('回答与原模型不一致');
+    const selectedModelName = source === 'direct-api' ? prepared.modelName : result.modelName;
+    const attribution = { source, modelId: selectedModelId, modelName: selectedModelName };
+    const providerKey = isPersonal(selectedModelId) ? 'personal' : source === 'direct-api' ? 'api' : source;
     const sourceReferences = validateAssistantSourceReferences(session, assistantTeachingSources(context), result.sourceReferences);
     const userMessageId = this.store.nextId('assistant_message'), assistantMessageId = this.store.nextId('assistant_message');
     const assistanceRecorded = this.recordAssistance(context, assistantMessageId, session.studentId);
-    this.store.append('assistantMessages', { id: userMessageId, sessionId: session.id, sender: 'user', content: message, requestKey, createdAt: new Date().toISOString() },
-      { id: assistantMessageId, sessionId: session.id, sender: 'assistant', content: reply, inReplyTo: userMessageId, source,
-        modelId: selectedModelId, modelName: selectedModelName, evidenceIds: citations,
+    this.store.append('assistantMessages',
+      { id: userMessageId, sessionId: session.id, sender: 'user', content: message, requestKey, ...attribution, createdAt: new Date().toISOString() },
+      { id: assistantMessageId, sessionId: session.id, sender: 'assistant', content: reply, inReplyTo: userMessageId,
+        ...attribution, evidenceIds: citations,
         ...(sourceReferences.length ? { sourceReferences } : {}),
         assistanceRecorded, createdAt: new Date().toISOString() });
     this.recordInsight('assistant', session.id, session.studentId, reply, { summary: reply,
       structuredResult: { pageContext: session.pageContext, model: selectedModelId ?? 'local-guidance',
-        modelName: selectedModelName,
+        modelName: selectedModelName, providerKey, userMessageId, assistantMessageId,
         ...(source !== 'rules' ? { outputPolicyVersion: TEACHING_OUTPUT_POLICY_VERSION } : {}),
         promptVersion: context.course || context.lecture?.protocol === 'classroom-lecture-v2' ? 'teaching-sources-v1' : context.independentStudy ? 'independent-coach-v1' : 'evidence-coach-v2',
         evidenceIds: citations, usedLocalContext: Boolean(context.course || context.lecture || context.scope || context.report || context.plan || bound),

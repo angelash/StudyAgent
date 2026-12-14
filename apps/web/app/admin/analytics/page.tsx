@@ -209,6 +209,19 @@ export default function AdminAnalyticsPage() {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
             <Link href="/admin/reviews">处理量规与反馈</Link><Link href="/admin/imports">查看导入任务</Link><Link href="/admin/curriculum">检查课程覆盖</Link>
           </div>
+          {operations.tasks.generation?.length ? <details style={{ marginTop: 20 }}>
+            <summary style={{ cursor: 'pointer', padding: '10px 0' }}>文本生成任务与排队时间</summary>
+            <p style={{ fontSize: 13, color: '#64748b' }}>
+              等待从任务可领取时算起，排队数包含待重试。重复领取统计当前代次的额外领取次数，实际模型请求以调用统计为准。
+            </p>
+            <ul style={{ paddingLeft: 20, display: 'grid', gap: 12 }}>
+              {operations.tasks.generation.map(queue => <li key={queue.kind} style={{ lineHeight: 1.6 }}>
+                <strong>{queue.label}</strong> · 排队 {queue.pending} · 运行 {queue.running} · 完成 {queue.succeeded} · 失败 {queue.failed}<br />
+                最长等待 {queue.readySince ? Math.max(0, Math.floor((Date.parse(operations.at) - Date.parse(queue.readySince)) / 1000)) : 0} 秒
+                · 人工重试 {queue.manualRetries} · 重复领取 {queue.repeatClaims}
+              </li>)}
+            </ul>
+          </details> : null}
           <details style={{ marginTop: 20 }}>
             <summary style={{ cursor: 'pointer', padding: '10px 0' }}>请求延迟明细</summary>
             <p style={{ fontSize: 13, color: '#64748b' }}>p95显示直方图区间上限；超过10秒单独提示。仅保存路由模板和汇总计数。</p>

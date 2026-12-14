@@ -77,6 +77,11 @@ export function assistantConnectionNotice(turn: AssistantTurnView) {
     case 'assistant_plugin_offline': return '小九 AI 插件已离线。请重新打开「StudyAgent 对话」插件并刷新连接状态。';
     case 'assistant_connection_failed': return '模型连接失败。请检查连接与授权状态后重试。';
     case 'assistant_api_rejected': return '模型 API 拒绝了请求。请检查密钥、模型权限和剩余额度。';
+    case 'assistant_api_rate_limited': return '模型 API 已达到调用频率限制，请稍后再试。';
+    case 'assistant_api_timeout': return '等待模型 API 回答超时。请稍后重试或缩短问题。';
+    case 'assistant_api_unavailable': return '模型 API 暂时无法连接，请稍后重试或切换模型。';
+    case 'assistant_api_invalid_output': return '模型 API 回答不完整或未通过校验。请调整问题或切换模型。';
+    case 'assistant_api_configuration': return '模型 API 配置不可用。请刷新模型列表并重新选择。';
     default: return null;
   }
 }

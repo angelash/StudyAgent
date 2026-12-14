@@ -160,8 +160,15 @@ export function verifyTextResponse(bytes: Buffer) {
 
 /** Only the original configured provider receives credentials. No tool event is released to the CLI. */
 export async function startTextTransport(options: { upstream: string; modelId: string; timeoutMs: number; signal?: AbortSignal;
+  onSend?: () => void; onResponse?: (status: number) => void;
   onText?: (text: string) => void; onFailure?: (failure: GatewayFailure, delay?: number) => void }) {
-  let denied = false;
+  let denied = false, remaining = 1, inFlight = false, corrected = false;
+  let failure: GatewayFailure | undefined;
+  function refuseFurther(reason: GatewayFailure, delay?: number) {
+    denied = true;
+    failure = reason;
+    options.onFailure?.(reason, delay);
+  }
   const route = '/' + randomBytes(24).toString('hex') + '/responses', controllers = new Set<AbortController>();
   const server = createServer(async (request: IncomingMessage, response) => {
     if (request.method !== 'POST' || request.url !== route) { response.writeHead(404).end(); return; }
@@ -174,7 +181,8 @@ export async function startTextTransport(options: { upstream: string; modelId: s
     const cancel = () => { controller.abort(); if (!request.complete) request.destroy(); };
     options.signal?.addEventListener('abort', cancel, { once: true });
     request.once('aborted', cancel);
-    const timeout = setTimeout(cancel, options.timeoutMs); timeout.unref();
+    let forwarded = false, timedOut = false;
+    const timeout = setTimeout(() => { timedOut = true; cancel(); }, options.timeoutMs); timeout.unref();
     response.once('close', () => { if (!response.writableEnded) cancel(); });
     try {
       if (options.signal?.aborted) throw Error('text_transport_cancelled');
@@ -187,7 +195,14 @@ export async function startTextTransport(options: { upstream: string; modelId: s
         headers.set(key, Array.isArray(value) ? value.join(', ') : value);
       }
       headers.set('Content-Type', 'application/json'); headers.set('Accept', 'text/event-stream');
+      // A CLI reconnect cannot spend the separate application-level JSON correction.
+      if (denied || inFlight || !remaining || controller.signal.aborted) { refuse(); return; }
+      remaining--;
+      inFlight = true;
+      forwarded = true;
+      options.onSend?.();
       const upstream = await fetch(options.upstream, { method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal, redirect: 'error' });
+      options.onResponse?.(upstream.status);
       if (upstream.status === 401 || upstream.status === 403) {
         denied = true;
         let reason: GatewayFailure = 'client';
@@ -197,13 +212,20 @@ export async function startTextTransport(options: { upstream: string; modelId: s
             if (['model_access_denied', 'model_not_allowed', 'model_permission_denied'].includes(error?.code)) reason = 'model';
           } catch { /* A generic refusal pauses this gateway. Raw error text stays private. */ }
         } else void upstream.body?.cancel().catch(() => undefined);
-        options.onFailure?.(reason);
+        refuseFurther(reason);
         refuse();
         return;
       }
       if (upstream.status === 429) {
-        denied = true;
-        options.onFailure?.('rate', retryDelay(upstream.headers.get('retry-after')));
+        refuseFurther('rate', retryDelay(upstream.headers.get('retry-after')));
+        void upstream.body?.cancel().catch(() => undefined);
+        refuse();
+        return;
+      }
+      if (!upstream.ok) {
+        const wait = upstream.headers.get('retry-after');
+        if (wait && upstream.status === 503) refuseFurther('rate', retryDelay(wait));
+        else refuseFurther([408,504].includes(upstream.status) ? 'timeout' : 'upstream');
         void upstream.body?.cancel().catch(() => undefined);
         refuse();
         return;
@@ -220,16 +242,25 @@ export async function startTextTransport(options: { upstream: string; modelId: s
       response.writeHead(upstream.status, { 'Content-Type': upstream.ok ? 'text/event-stream' : 'application/json', 'Cache-Control': 'no-store' });
       response.end(safeBytes);
     } catch {
+      if (forwarded && !denied && !options.signal?.aborted) refuseFurther(timedOut ? 'timeout' : 'upstream');
       // Error details and bodies may contain private prompts/auth; the caller receives a stable bounded error only.
       if (!response.headersSent) response.writeHead(502, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       response.end(JSON.stringify({ error: { message: '小九纯文本响应被拒绝或连接中断', type: 'text_transport_rejected' } }));
-    } finally { clearTimeout(timeout); controllers.delete(controller); options.signal?.removeEventListener('abort', cancel); }
+    } finally {
+      if (forwarded) inFlight = false;
+      clearTimeout(timeout); controllers.delete(controller); options.signal?.removeEventListener('abort', cancel);
+    }
   });
   server.requestTimeout = options.timeoutMs; server.headersTimeout = Math.min(options.timeoutMs, 10000);
   await new Promise<void>((resolvePromise, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', () => { server.off('error', reject); resolvePromise(); }); });
   const address = server.address();
   if (!address || typeof address === 'string') { server.close(); throw Error('text_transport_no_address'); }
   return { baseUrl: 'http://127.0.0.1:' + address.port + route.slice(0, -'/responses'.length),
-    denied: () => denied,
+    denied: () => denied, failure: () => failure,
+    allowCorrection: () => {
+      if (denied || inFlight || corrected || remaining) return;
+      corrected = true;
+      remaining = 1;
+    },
     close: async () => { for (const controller of controllers) controller.abort(); server.closeAllConnections(); await new Promise<void>((resolvePromise, reject) => server.close(error => error ? reject(error) : resolvePromise())); } };
 }

@@ -39,9 +39,13 @@ export function sourceCourseVersioningView(row:Pick<SourceCourseRecord,'ownerUse
   return value;
 }
 export const sourceDigest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-export function sourceCourseModelContext(row:SourceCourseRecord){return JSON.stringify({goal:row.input.goal,title:row.input.title,language:row.input.language,minutesPerSession:row.input.minutesPerSession,
+export function sourceCourseModelContext(row:SourceCourseRecord, planning = false){
+  const summary = planning && row.craft?.diagnosis;
+  const learnerResults = summary && summary.scopeFingerprint && row.studentId && summary.subject === row.subject
+    ? { subject: summary.subject, secure: summary.secure, fragile: summary.fragile, learning: summary.learning } : null;
+  return JSON.stringify({goal:row.input.goal,title:row.input.title,language:row.input.language,minutesPerSession:row.input.minutesPerSession,
   ...(row.craft?{topic:row.craft.prompt,preferences:{questions:row.craft.questions,answers:row.craft.answers,scale:row.craft.scale,maxLessons:row.craft.maxLessons,adjustments:row.craft.adjustments??[]},sourceNotice:"网络检索摘要，不是完整教材正文。按主题指定年级，不改变学习档案。",
-    ...(row.craft.diagnosis?{learnerResults:row.craft.diagnosis}:{})}:{}),
+    ...(learnerResults ? { learnerResults } : {})}:{}),
   audience:row.audience,targetGoals:row.targetGoals,sources:row.sources.map(source=>({sourceKey:source.key,title:source.title,page:source.page,text:source.text}))});}
 const normalized = (value: string) => value.replace(/\s+/gu,' ').trim();
 export function checkGeneratedCourse(raw: unknown, sources: CourseSourceSnapshot[],maximum:number=6): GeneratedSourceCourse {

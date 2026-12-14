@@ -13,7 +13,8 @@ const mock = vi.hoisted(() => ({
 vi.mock('node:os', async importOriginal => ({ ...await importOriginal<typeof import('node:os')>(), homedir: mock.home }));
 vi.mock('node:timers/promises', () => ({ setTimeout: mock.poll }));
 vi.mock('./codex-web', () => ({ codexWebStatus: mock.status, runCodexWeb: mock.codex }));
-vi.mock('./direct-api', () => ({ runDirectApi: mock.api }));
+vi.mock('./direct-api', async original => ({ ...await original<typeof import('./direct-api')>(), runDirectApi: mock.api }));
+import { DirectApiError } from './direct-api';
 import { assertPersonalVersion, configureDeepSeek, isPersonal, personalConnections, personalReply, personalSelection, providerHistory } from './assistant-connections';
 import { desktopBinding, desktopPairCode, pluginReady, projectReply } from './xiaojiu-project';
 
@@ -127,7 +128,7 @@ describe('personal assistant connections', () => {
 
   it('reports sanitized failures without sending the question to another channel', async () => {
     configureDeepSeek(owner, { key });
-    mock.api.mockRejectedValue(new ServiceUnavailableException('Key rejected ' + key));
+    mock.api.mockRejectedValue(new DirectApiError('rejected'));
     await expect(personalReply(owner, prepare('personal-deepseek'), 'instructions')).rejects.toMatchObject({
       taskCode: 'assistant_api_rejected', message: '请核对 API 密钥、调用权限和额度',
     });
@@ -138,6 +139,21 @@ describe('personal assistant connections', () => {
     await expect(personalReply(owner, task, 'instructions')).rejects.toMatchObject({ taskCode: 'assistant_connection_failed' });
     expect(await personalReply(owner, task, 'instructions')).toMatchObject({ source: 'codex-web', reply: '42', modelId: 'personal-codex' });
     expect(mock.api).toHaveBeenCalledTimes(1);
+  });
+
+  it('classifies personal API failures by type, never by private provider text or arbitrary key phrases', async () => {
+    configureDeepSeek(owner, { key });
+    const task = prepare('personal-deepseek');
+    mock.api.mockRejectedValueOnce(new ServiceUnavailableException('Key rejected ' + key))
+      .mockRejectedValueOnce(new DirectApiError('rate-limited'))
+      .mockResolvedValueOnce('{"reply":"private","unexpected":"private"}');
+    await expect(personalReply(owner, task, 'instructions')).rejects.toMatchObject({
+      taskCode: 'assistant_connection_failed', message: '个人模型未正常完成本次回答，请检查连接与授权',
+    });
+    await expect(personalReply(owner, task, 'instructions')).rejects.toMatchObject({ taskCode: 'assistant_api_rate_limited' });
+    await expect(personalReply(owner, task, 'instructions')).rejects.toMatchObject({ taskCode: 'assistant_api_invalid_output' });
+    expect(mock.api).toHaveBeenCalledTimes(3);
+    expect(mock.codex).not.toHaveBeenCalled();
   });
 
   it('matches out-of-order answers by reply id and never replays history across personal, server API and legacy channels', () => {

@@ -64,15 +64,55 @@ describe('direct model API with synthetic credentials', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it.each([[401, '验证失败'], [402, '余额不足'], [403, '拒绝访问'], [429, '限额'], [503, '暂时不可用']] as const)(
-    'classifies %i and does not retry or leak a private response', async (status, known) => {
+  it.each([[401, '验证失败', 'rejected'], [402, '余额不足', 'rejected'], [403, '拒绝访问', 'rejected'],
+    [429, '限额', 'rate-limited'], [400, '未被接受', 'configuration'], [408, '超时', 'timeout'], [504, '超时', 'timeout']] as const)(
+    'classifies %i and does not retry or leak a private response', async (status, known, kind) => {
       const fetcher = vi.fn(async () => Response.json({ error: { message: 'private synthetic-key' } }, { status }));
       vi.stubGlobal('fetch', fetcher);
       const call = runDirectApi(input, deepSeek);
       await expect(call).rejects.toThrow(known);
+      await expect(call).rejects.toMatchObject({ kind });
       await expect(call).rejects.not.toThrow(/private|synthetic-key/);
       expect(fetcher).toHaveBeenCalledTimes(1);
     });
+
+  it('uses the same request, connection and deadline for one retry, with only safe usage events', async () => {
+    const onSend = vi.fn(), onResponse = vi.fn();
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ error: 'private' }, { status: 503 }))
+      .mockResolvedValueOnce(success());
+    vi.stubGlobal('fetch', fetcher);
+    expect(await runDirectApi({ ...input, onSend, onResponse }, deepSeek)).toBe(result);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls[0]).toEqual(fetcher.mock.calls[1]);
+    expect(fetcher.mock.calls[0][1]?.signal).toBe(fetcher.mock.calls[1][1]?.signal);
+    expect(onSend.mock.calls).toEqual([[], []]);
+    expect(onResponse.mock.calls).toEqual([[503], [200]]);
+  });
+
+  it('stops after two attempts, refuses excess backoff and does not mask a terminal response', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ error: 'private' }, { status: 502 }));
+    vi.stubGlobal('fetch', fetcher);
+    await expect(runDirectApi(input, deepSeek)).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    fetcher.mockResolvedValueOnce(Response.json({}, { status: 503, headers: { 'Retry-After': '100' } }));
+    await expect(runDirectApi(input, deepSeek)).rejects.toMatchObject({ taskCode: 'assistant_api_unavailable' });
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    fetcher.mockRejectedValueOnce(new Error('private', { cause: { code: 'EAI_AGAIN' } }))
+      .mockResolvedValueOnce(Response.json({ error: 'private' }, { status: 403 }));
+    await expect(runDirectApi(input, deepSeek)).rejects.toMatchObject({ taskCode: 'assistant_api_rejected' });
+    expect(fetcher).toHaveBeenCalledTimes(5);
+  });
+
+  it('interrupts the retry delay on cancellation or credential revocation without a second send', async () => {
+    const abort = new AbortController();
+    const fetcher = vi.fn(async () => Response.json({}, { status: 503 }));
+    vi.stubGlobal('fetch', fetcher);
+    const pending = runDirectApi({ ...input, signal: abort.signal }, deepSeek);
+    setTimeout(() => abort.abort(new Error('private')), 10);
+    await expect(pending).rejects.toMatchObject({ kind: 'cancelled', message: '本次对话已取消' });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
 
   it('suppresses provider exceptions, invalid output, oversized bodies, tool calls and incomplete replies', async () => {
     const fetcher = vi.fn().mockRejectedValueOnce(Error('private synthetic-key'));
@@ -86,7 +126,7 @@ describe('direct model API with synthetic credentials', () => {
       { error: { message: 'private' }, choices: [choice] },
     ]) {
       fetcher.mockResolvedValueOnce(Response.json(invalid));
-      await expect(runDirectApi(input, deepSeek)).rejects.toThrow(/^模型 API 未返回完整的有效文本$/);
+      await expect(runDirectApi(input, deepSeek)).rejects.toThrow(/^模型 API 未返回完整的有效文本，回答未通过校验$/);
     }
   });
 

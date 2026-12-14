@@ -1,4 +1,5 @@
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const deepSeekBase = 'https://api.deepseek.com';
 const deepSeekModel = 'deepseek-flash';
@@ -11,6 +12,8 @@ type DirectApiInput = {
   timeoutMs: number;
   signal?: AbortSignal;
   onText?: (raw: string) => void;
+  onSend?: () => void;
+  onResponse?: (status: number) => void;
 };
 
 /** Only server configuration determines the destination. Never inherit the speech or CLI provider's credentials. */
@@ -37,15 +40,42 @@ export function directApiSettings(env: NodeJS.ProcessEnv = process.env) {
   return { model: config?.model ?? '', label: config?.label ?? '', configured: Boolean(config?.key) };
 }
 
-function statusMessage(status: number) {
+const errors = {
+  rejected: ['assistant_api_rejected', '请核对 API 密钥、调用权限和额度'],
+  'rate-limited': ['assistant_api_rate_limited', '模型 API 调用已达限额，请稍后再试'],
+  timeout: ['assistant_api_timeout', '模型 API 请求超时'],
+  unavailable: ['assistant_api_unavailable', '模型 API 服务暂时不可用，请稍后再试'],
+  'invalid-output': ['assistant_api_invalid_output', '模型 API 未返回完整的有效文本，回答未通过校验'],
+  cancelled: ['assistant_turn_stopped', '本次对话已取消'],
+  configuration: ['assistant_api_configuration', '模型 API 未配置或配置无效'],
+} as const;
+
+/** Only fixed descriptions and task codes cross the provider boundary. */
+export class DirectApiError extends ServiceUnavailableException {
+  readonly taskCode: string;
+  constructor(readonly kind: keyof typeof errors, detail?: 'key' | 'balance' | 'access' | 'format' | 'changed' | 'network') {
+    const descriptions = {
+      key: '模型 API Key 验证失败，请检查密钥',
+      balance: '模型 API 余额不足，请检查账户额度',
+      access: '模型 API 拒绝访问，请检查调用权限',
+      format: '模型 API 请求未被接受，请检查服务地址、模型及输出格式',
+      changed: '模型 API 配置已变化，请重新选择模型',
+      network: '无法连接模型 API，请检查网络和服务地址',
+    };
+    super(detail ? descriptions[detail] : errors[kind][1]);
+    this.taskCode = errors[kind][0];
+  }
+}
+
+function statusError(status: number) {
   switch (status) {
-    case 401: return '模型 API Key 验证失败，请检查密钥';
-    case 402: return '模型 API 余额不足，请检查账户额度';
-    case 403: return '模型 API 拒绝访问，请检查调用权限';
-    case 408: case 504: return '模型 API 请求超时';
-    case 429: return '模型 API 调用已达限额，请稍后再试';
-    case 400: case 404: case 422: return '模型 API 请求未被接受，请检查服务地址、模型及输出格式';
-    default: return '模型 API 服务暂时不可用，请稍后再试';
+    case 401: return new DirectApiError('rejected', 'key');
+    case 402: return new DirectApiError('rejected', 'balance');
+    case 403: return new DirectApiError('rejected', 'access');
+    case 408: case 504: return new DirectApiError('timeout');
+    case 429: return new DirectApiError('rate-limited');
+    case 400: case 404: case 422: return new DirectApiError('configuration', 'format');
+    default: return new DirectApiError('unavailable');
   }
 }
 
@@ -118,36 +148,68 @@ async function readReply(body: ReadableStream<Uint8Array>, stream: boolean, onTe
   return reply;
 }
 
-/** One Chat Completions request. The caller validates the returned text against its own frozen application schema. */
+// A disconnected stream or an ambiguous POST failure can represent a completed generation.
+// Retry only an explicit temporary status or a failure to establish a connection.
+function retryDelay(response: Response | undefined, error: unknown) {
+  if (!response) {
+    const cause = error instanceof Error ? error.cause : null;
+    const code = cause && typeof cause === 'object' && 'code' in cause ? cause.code : null;
+    return code === 'ECONNREFUSED' || code === 'EAI_AGAIN' || code === 'UND_ERR_CONNECT_TIMEOUT' ? 200 : null;
+  }
+  if (![500, 502, 503].includes(response.status)) return null;
+  const wait = response.headers.get('retry-after');
+  if (!wait) return 200;
+  const ms = /^\d+$/.test(wait) ? Number(wait) * 1000 : Date.parse(wait) - Date.now();
+  return Number.isFinite(ms) ? Math.max(200, ms) : null;
+}
+
+/** The request and its one optional retry share a single deadline, model and credential. */
 export async function runDirectApi(input: DirectApiInput, env: NodeJS.ProcessEnv = process.env): Promise<string> {
   const config = connection(env);
-  if (!config?.key) throw new ServiceUnavailableException('模型 API 未配置或配置无效');
+  if (!config?.key) throw new DirectApiError('configuration');
   if (input.expectedModel !== undefined && input.expectedModel !== config.model)
-    throw new ServiceUnavailableException('模型 API 配置已变化，请重新选择模型');
-  if (input.signal?.aborted) throw new ServiceUnavailableException('本次对话已取消');
-  const body = requestBody(input, config.model, config.deepSeek);
-  if (Buffer.byteLength(body) > maxRequestBytes) throw new BadRequestException('本次模型请求过大，请缩减内容后重试');
+    throw new DirectApiError('configuration', 'changed');
+  if (input.signal?.aborted) throw new DirectApiError('cancelled');
+  if (!Number.isSafeInteger(input.timeoutMs) || input.timeoutMs <= 0 || input.timeoutMs > 2_147_483_647)
+    throw new DirectApiError('timeout');
+  const deadline = performance.now() + input.timeoutMs;
   const timeout = AbortSignal.timeout(input.timeoutMs);
   const signal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout;
-  let response: Response | undefined;
-  try {
-    response = await fetch(config.endpoint, {
-      method: 'POST', redirect: 'error', signal, body,
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + config.key },
-    });
-    const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
-    const stream = type === 'text/event-stream' && Boolean(input.onText);
-    if (!response.ok || !response.body || !stream && type !== 'application/json') {
-      void response.body?.cancel().catch(() => undefined);
-      throw Error();
+  function checkBudget() {
+    if (input.signal?.aborted) throw new DirectApiError('cancelled');
+    if (timeout.aborted || performance.now() >= deadline) throw new DirectApiError('timeout');
+  }
+  const body = requestBody(input, config.model, config.deepSeek);
+  if (Buffer.byteLength(body) > maxRequestBytes) throw new BadRequestException('本次模型请求过大，请缩减内容后重试');
+  for (let attempt = 0; ; attempt++) {
+    checkBudget();
+    let response: Response | undefined;
+    try {
+      try { input.onSend?.(); } catch { /* Statistics are optional. */ }
+      response = await fetch(config.endpoint, {
+        method: 'POST', redirect: 'error', signal, body,
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + config.key },
+      });
+      try { input.onResponse?.(response.status); } catch { /* Statistics are optional. */ }
+      const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+      const stream = type === 'text/event-stream' && Boolean(input.onText);
+      if (!response.ok || !response.body || !stream && type !== 'application/json') {
+        void response.body?.cancel().catch(() => undefined);
+        throw Error();
+      }
+      const result = await readReply(response.body, stream, input.onText);
+      checkBudget();
+      return result;
+    } catch (error) {
+      checkBudget();
+      const wait = attempt === 0 ? retryDelay(response, error) : null;
+      if (wait !== null && wait < deadline - performance.now()) {
+        try { await delay(wait, undefined, { signal }); }
+        catch { checkBudget(); throw new DirectApiError('unavailable'); }
+        continue;
+      }
+      if (!response) throw new DirectApiError('unavailable', 'network');
+      throw response.ok ? new DirectApiError('invalid-output') : statusError(response.status);
     }
-    const result = await readReply(response.body, stream, input.onText);
-    signal.throwIfAborted();
-    return result;
-  } catch {
-    if (input.signal?.aborted) throw new ServiceUnavailableException('本次对话已取消');
-    if (timeout.aborted) throw new ServiceUnavailableException('模型 API 请求超时');
-    if (!response) throw new ServiceUnavailableException('无法连接模型 API，请检查网络和服务地址');
-    throw new ServiceUnavailableException(response.ok ? '模型 API 未返回完整的有效文本' : statusMessage(response.status));
   }
 }

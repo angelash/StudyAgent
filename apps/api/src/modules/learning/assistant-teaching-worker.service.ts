@@ -1,3 +1,4 @@
+import { failGenerationTask } from '../ai/gateway-error';
 import { Injectable,Logger,type OnApplicationBootstrap,type OnModuleDestroy } from '@nestjs/common';
 import { InMemoryStoreService } from '../../infrastructure/in-memory-store.service';
 import { DomainWriteConflict } from '../../infrastructure/domain-write-conflict';
@@ -25,7 +26,8 @@ export class AssistantTeachingWorkerService implements OnApplicationBootstrap,On
    if(!row||row.taskHash!==task.payloadHash||row.generation!==task.generation||!['queued','generating'].includes(row.status))throw Error('assistant_teaching_no_longer_available');this.source.authority(row);change(row);row.revision++;row.updatedAt=new Date().toISOString();return structuredClone(row);
   },complete?{id:task.id,token:task.leaseToken!,result:{draftId:task.payload.draftId}}:{id:task.id,token:task.leaseToken!,mode:'checkpoint',progress:{stage:'assistant-teaching-practice'}});}catch(error){if(!(error instanceof DomainWriteConflict)||attempt===2)throw error;}throw Error('assistant_teaching_checkpoint_failed');
  }
- private request(row:TeachingDraftRecord,signal:AbortSignal,message:object){if(signal.aborted)throw Error('assistant_teaching_cancelled');const text=JSON.stringify(message);if(text.length>30000||row.prepared.context.length>18000)throw Error('assistant_teaching_context_over_budget');return{modelId:row.prepared.modelId,signal,system:instruction,context:row.prepared.context,history:[],message:text};}
+ private request(row:TeachingDraftRecord,signal:AbortSignal,message:object){if(signal.aborted)throw Error('assistant_teaching_cancelled');const text=JSON.stringify(message);if(text.length>30000||row.prepared.context.length>18000)throw Error('assistant_teaching_context_over_budget');
+    return{purpose:'check' as const,modelId:row.prepared.modelId,signal,system:instruction,context:row.prepared.context,history:[],message:text};}
  private async execute(){
   await this.settle();const task=await this.store.tasks.claim([assistantTeachingTaskKind]);if(!task)return false;const abort=new AbortController();this.abort=abort;
   const heartbeat=setInterval(()=>void this.store.tasks.heartbeat(task.id,task.leaseToken!).then(async valid=>{if(!valid){abort.abort();return;}await this.store.requestContext(()=>{const row=this.store.find('assistantTeachingPracticeDrafts',{id:String(task.payload.draftId),taskId:task.id});if(!row||row.generation!==task.generation||!['queued','generating'].includes(row.status))throw Error('assistant_teaching_cancelled');this.source.authority(row);});}).catch(()=>abort.abort()),2000);heartbeat.unref();
@@ -43,6 +45,10 @@ export class AssistantTeachingWorkerService implements OnApplicationBootstrap,On
    }
    await this.persist(task,abort.signal,row=>{if(!row.content||!row.review||row.review.outputFingerprint!==digest(validateAssistantPracticeContent(row.prepared,row.content)))throw Error('assistant_teaching_checkpoint_changed');
      assertTeachingOutput(row.content,learnerAudience(this.store,row.studentId),'assistant_teaching_output_withheld');row.status='ready';row.stage='completed';},true);return true;
-  }catch(error){await this.store.tasks.fail(task.id,task.leaseToken!,this.stopping?'worker_stopped':abort.signal.aborted?'assistant_teaching_cancelled':error instanceof Error&&error.message.startsWith('assistant_teaching_')?error.message:'assistant_teaching_generation_failed',this.stopping).catch(()=>{});await this.settle().catch(()=>{});this.logger.warn('Teaching practice did not complete: '+task.id);return true;}finally{clearInterval(heartbeat);this.abort=undefined;}
+  } catch (error) {
+    await failGenerationTask(this.store.tasks, task, error, this.stopping?'worker_stopped':abort.signal.aborted?'assistant_teaching_cancelled':
+      error instanceof Error&&error.message.startsWith('assistant_teaching_')?error.message:'assistant_teaching_generation_failed',this.stopping).catch(()=>{});
+    await this.settle().catch(()=>{});this.logger.warn('Teaching practice did not complete: '+task.id);return true;
+  }finally{clearInterval(heartbeat);this.abort=undefined;}
  }
 }

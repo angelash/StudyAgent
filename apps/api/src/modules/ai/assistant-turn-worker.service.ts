@@ -1,3 +1,4 @@
+import { failGenerationTask } from './gateway-error';
 import { ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { InMemoryStoreService } from '../../infrastructure/in-memory-store.service';
 import { StudentsService } from '../students/students.service';
@@ -53,7 +54,7 @@ export class AssistantTurnWorkerService implements OnApplicationBootstrap,OnModu
       const contextChanged=authorityLost||error instanceof ForbiddenException||error instanceof ConflictException||error instanceof NotFoundException;
       const code = contextChanged ? 'assistant_context_changed' : abort.signal.aborted ? 'assistant_turn_stopped'
         : error instanceof ConnectionError ? error.taskCode : 'assistant_turn_failed';
-      await this.store.tasks.fail(task.id,task.leaseToken!,code,this.stopping).catch(()=>{});
+      await failGenerationTask(this.store.tasks, task, error, code,this.stopping).catch(()=>{});
     }finally{clearInterval(heartbeat);if(this.abort===abort)this.abort=undefined;}
     return true;
   }

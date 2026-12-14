@@ -3,6 +3,16 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import type { Pool, PoolClient } from 'pg';
 import { serializeSqlite } from './sqlite-serialization';
+import type { GenerationQueue } from '@study-agent/contracts';
+
+// Explicit allow-list. No task payload, error text, request key or user identity is projected.
+const textTasks = new Map([
+  ['assistant.turn.reply', '助教对话'], ['classroom.turn.reply', '课堂插问'], ['learning.course-craft.prepare', '建课追问'],
+  ['learning.source-course.generate', '课程生成'], ['learning.source-check.generate', '课程短测'],
+  ['assistant.teaching-practice.generate', '助教练习'], ['studio.topic-whiteboard.generate', '主题白板'],
+  ['studio.whiteboard.question', '白板提问'], ['guidance.model.suggest', '指导建议'],
+  ['ai.teaching.analysis', '评测分析'], ['ai.teaching.hint', '学习提示'],
+]);
 
 export type TaskIntent = { id: string; kind: string; ownerUserId: string; requestKey: string; payloadHash: string;
   payload: Record<string, unknown>; createdAt: string; maxAttempts: number };
@@ -73,14 +83,37 @@ export class TaskRepository {
 
   async get(id: string) { return this.one('SELECT * FROM durable_tasks WHERE id=?', [id]); }
   async summary() {
-    const rows = await this.query('SELECT state,COUNT(*) AS count,MIN(created_at) AS oldest FROM durable_tasks GROUP BY state');
+    const rows = await this.query(`SELECT kind,state,COUNT(*) AS count,MIN(created_at) AS oldest,MIN(available_at) AS ready,
+      SUM(generation - 1) AS replays,SUM(CASE WHEN attempts > 1 THEN attempts - 1 ELSE 0 END) AS repeats,
+      CASE WHEN state='failed' AND error_code IN ('gateway_client','gateway_model','gateway_rate','gateway_timeout','gateway_upstream','gateway_invalid_output')
+        THEN error_code ELSE '' END AS failure
+      FROM durable_tasks GROUP BY kind,state,failure ORDER BY kind`);
+    const queues = new Map<string, GenerationQueue>();
     const counts = Object.fromEntries(['queued', 'running', 'retry_wait', 'cancel_requested', 'cancelled', 'succeeded', 'failed'].map(state => [state, 0]));
     let oldestPendingAt: string | null = null;
     for (const item of rows) {
-      counts[item.state] = Number(item.count);
+      const total = Number(item.count);
+      counts[item.state] += total;
       if (['queued', 'retry_wait'].includes(item.state) && (!oldestPendingAt || item.oldest < oldestPendingAt)) oldestPendingAt = item.oldest;
+      const label = textTasks.get(item.kind);
+      if (!label) continue;
+      const queue: GenerationQueue = queues.get(item.kind) ?? { kind: item.kind, label, pending: 0, running: 0, succeeded: 0,
+        failed: 0, readySince: null, manualRetries: 0, repeatClaims: 0, gatewayFailures: {} };
+      if (item.state === 'queued' || item.state === 'retry_wait') {
+        queue.pending += total;
+        const ready = Number(item.ready);
+        if (ready <= this.now() && (!queue.readySince || ready < Date.parse(queue.readySince))) queue.readySince = new Date(ready).toISOString();
+      }
+      if (item.state === 'running') queue.running += total;
+      if (item.state === 'succeeded') queue.succeeded += total;
+      if (item.state === 'failed') queue.failed += total;
+      if (item.failure) queue.gatewayFailures[item.failure] = total;
+      queue.manualRetries += Number(item.replays);
+      queue.repeatClaims += Number(item.repeats);
+      queues.set(item.kind, queue);
     }
-    return { counts, oldestPendingAt, pendingAgeSeconds: oldestPendingAt ? Math.max(0, Math.floor((this.now() - Date.parse(oldestPendingAt)) / 1000)) : 0 };
+    return { counts, oldestPendingAt, pendingAgeSeconds: oldestPendingAt ? Math.max(0, Math.floor((this.now() - Date.parse(oldestPendingAt)) / 1000)) : 0,
+      generation: [...queues.values()] };
   }
   async history(id: string) {
     return (await this.query('SELECT action,actor_id,at,detail FROM durable_task_history WHERE task_id=? ORDER BY at,id LIMIT 200', [id]))
@@ -114,7 +147,10 @@ export class TaskRepository {
       const token = randomUUID(), id = selected[0].id;
       await query(`UPDATE durable_tasks SET state='running',attempts=attempts+1,version=version+1,lease_token=?,lease_until=?,updated_at=?,error_code=NULL WHERE id=?`,
         [token, now + leaseMs, at, id]);
-      await this.auditWith(query, id, 'claimed', 'worker', { attempt: selected[0].attempts + 1, generation: selected[0].generation });
+      const recoveredLease = selected[0].state === 'running';
+      const ready = Number(recoveredLease ? selected[0].lease_until : selected[0].available_at);
+      await this.auditWith(query, id, 'claimed', 'worker', { attempt: selected[0].attempts + 1, generation: selected[0].generation,
+        ...(textTasks.has(selected[0].kind) ? { queueWaitMs: Math.max(0, now - ready), recoveredLease } : {}) });
       return row((await query('SELECT * FROM durable_tasks WHERE id=?', [id]))[0]);
     });
   }

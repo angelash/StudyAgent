@@ -54,10 +54,12 @@ export function SourceCourseBaselinePanel({ row, children }: { row: SourceCourse
     <header><small>BASELINE · 摸底</small><h2>摸底：从哪里讲起</h2></header>
     {planned ? <div className="sc-loop-block"><h3>蓝图参考的正式测量</h3><p>{planned.notice}</p>
       {groups.filter(([, items]) => items.length).map(([label, items]) => <p key={label}><b>{label}：</b>{items.join('、')}</p>)}
-      <small>测量时间：{new Date(planned.measuredAt).toLocaleString('zh-CN')}</small></div>
+      <small>蓝图纳入的最近一次测量时间为 {new Date(planned.measuredAt).toLocaleString('zh-CN')}。</small>
+      {!!planned.insufficientCount && <p>另有 {planned.insufficientCount} 个知识点证据不足，未纳入蓝图。</p>}
+      {!!planned.omittedCount && <p>另有 {planned.omittedCount} 个已测知识点因长度限制未纳入蓝图。</p>}</div>
       : <p className="sc-loop-empty">{!row.studentId ? '这门课没有绑定学习档案，生成时没有正式测量可参考，蓝图按课程目标从头编排。'
         : !row.permissions.manage ? '蓝图参考的测量结果只对课程创建者显示。'
-          : '生成这门课时还没有可参考的正式测量结果，蓝图按课程目标从头编排。'}</p>}
+          : '暂无与当前已学范围一致的蓝图测量记录。未测内容不算薄弱，可以先做课前短测。'}</p>}
     {children}
     {current && current.activity.practice.summary.answered > 0 && <section className="sc-loop-block" aria-label="开课前短测结果"><h3>开课前短测结果（估计）</h3>
       <p>按课时目标汇总这组短测的首次作答。一个目标作答少于 3 题时显示「证据不足」。</p>

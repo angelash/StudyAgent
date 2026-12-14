@@ -7,7 +7,7 @@ import type { AssistantPreparation, RenderedAssistantReply } from './assistant-t
 import { isPortal, portalAnswer, portalProject, portalReply, portalState, portalVersion } from './xiaojiu-portal';
 import { ConnectionError, desktopBinding, desktopPairCode, pluginReady, projectReply } from './xiaojiu-project';
 import { codexWebStatus, runCodexWeb } from './codex-web';
-import { runDirectApi } from './direct-api';
+import { DirectApiError, runDirectApi } from './direct-api';
 
 const personal = {
   [portalAnswer]: { label: '小九工作台 · 单轮', source: 'xiaojiu', note: '只发送当前问题，不会创建项目会话。' },
@@ -125,15 +125,19 @@ export async function personalReply(owner: string, prepared: AssistantPreparatio
         const abort = signal ? AbortSignal.any([signal, entry.revoke.signal]) : entry.revoke.signal;
         text = await runDirectApi({ prompt, schema, signal: abort, timeoutMs }, { DEEPSEEK_API_KEY: entry.key });
       }
-      reply = z.object({ reply: z.string().trim().min(1).max(4000) }).strict().parse(JSON.parse(text)).reply;
+      try {
+        reply = z.object({ reply: z.string().trim().min(1).max(4000) }).strict().parse(JSON.parse(text)).reply;
+      } catch {
+        if (modelId === 'personal-deepseek') throw new DirectApiError('invalid-output');
+        throw new ConnectionError('assistant_connection_failed', '个人模型未返回有效回答');
+      }
     }
     assertPersonalVersion(owner, prepared);
     if (signal?.aborted) throw new ServiceUnavailableException();
     return { reply, source, modelId, modelName, evidenceIds: [] };
   } catch (error) {
     if (error instanceof ConnectionError) throw error;
-    if (modelId === 'personal-deepseek' && error instanceof ServiceUnavailableException && /Key|拒绝|余额/.test(error.message))
-      throw new ConnectionError('assistant_api_rejected', '请核对 API 密钥、调用权限和额度');
+    if (modelId === 'personal-deepseek' && error instanceof DirectApiError) throw error;
     throw new ConnectionError('assistant_connection_failed', '个人模型未正常完成本次回答，请检查连接与授权');
   }
 }

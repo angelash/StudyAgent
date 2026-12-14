@@ -1,3 +1,4 @@
+import { failGenerationTask } from '../ai/gateway-error';
 import { ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { InMemoryStoreService } from '../../infrastructure/in-memory-store.service';
 import { XiaojiuChatService } from '../ai/xiaojiu-chat.service';
@@ -47,7 +48,7 @@ export class GuidanceModelWorkerService implements OnApplicationBootstrap,OnModu
       },{...fence,result:{suggestionId:id}});
     } catch(error) {
       const changed=authorityLost||error instanceof ForbiddenException||error instanceof ConflictException||error instanceof NotFoundException;
-      await this.store.tasks.fail(task.id,task.leaseToken!,changed?'guidance_context_changed':abort.signal.aborted?'guidance_model_stopped':'guidance_model_failed',this.stopping).catch(()=>{});
+      await failGenerationTask(this.store.tasks, task, error, changed?'guidance_context_changed':abort.signal.aborted?'guidance_model_stopped':'guidance_model_failed',this.stopping).catch(()=>{});
     } finally {clearInterval(heartbeat);if(this.abort===abort)this.abort=undefined;}
     return true;
   }

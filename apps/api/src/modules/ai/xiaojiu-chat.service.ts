@@ -10,7 +10,9 @@ import readline from 'node:readline';
 import { z } from 'zod';
 import { resolveCodexInvocation } from './codex-command';
 import { codexIsolationArgs } from './codex-isolation';
-import { directApiSettings, runDirectApi } from './direct-api';
+import { GatewayError } from './gateway-error';
+import { GatewayUsage, type ModelPurpose, type ModelOperation } from './gateway-usage';
+import { directApiSettings, runDirectApi, DirectApiError } from './direct-api';
 import { GatewayAvailability } from './gateway-availability';
 import { XiaojiuModelsService } from './xiaojiu-models.service';
 import { startTextTransport, textProviderConfiguration } from './xiaojiu-text-transport';
@@ -49,6 +51,7 @@ const classroomChatSchema = { ...chatSchema, properties: { ...chatSchema.propert
   required: ['title', 'points', 'diagram'], additionalProperties: false } }, required: ['reply', 'evidenceIds', 'board'] };
 
 export type XiaojiuChatRequest = {
+  purpose?: ModelPurpose;
   modelId: string;
   system: string;
   context: string;
@@ -81,6 +84,8 @@ export type XiaojiuModelAttempt = {
 export class XiaojiuChatService {
   private readonly env = loadApiEnv();
   private readonly availability = new GatewayAvailability();
+  private readonly usage = new GatewayUsage();
+  modelUsage() { return this.usage.snapshot(); }
 
   status() { return this.availability.status(this.env.XIAOJIU_CHAT_ENABLED === 'true', directApiSettings().configured); }
 
@@ -108,11 +113,29 @@ export class XiaojiuChatService {
       throw new BadRequestException('本次历史消息超过10条，请明确选择对话范围后重试；消息不会被静默省略');
     if (input.signal?.aborted) throw new ServiceUnavailableException('本次对话已取消');
     const model = this.models.resolve(input.modelId);
+    const purpose = input.purpose ?? (custom ? 'structured' : input.courseSources ? 'course-chat'
+      : input.classroomBoard || input.classroomPresentation ? 'classroom' : 'assistant');
+    const operation = this.usage.begin(model.providerKey === 'api' ? 'api' : 'gateway', model.id, purpose);
+    try {
+      const result = await this.generate(input, schema, check, custom, model, operation, observe);
+      operation.finish();
+      return result;
+    } catch (error) {
+      const direct = error instanceof DirectApiError ? error.kind : undefined;
+      operation.finish(input.signal?.aborted || direct === 'cancelled' ? 'cancelled' : error instanceof GatewayError ? error.failure
+        : direct === 'timeout' || direct === 'invalid-output' ? direct : direct === 'rejected' ? 'client' : direct === 'rate-limited' ? 'rate' : 'upstream');
+      throw error;
+    }
+  }
+
+  private async generate<T extends object>(input: XiaojiuChatRequest, schema: object, check: (value: unknown) => T, custom: boolean,
+    model: ReturnType<XiaojiuModelsService['resolve']>, operation: ModelOperation, observe?: (event: XiaojiuModelAttempt) => void) {
     if (model.providerKey === 'api') {
       const output = await runDirectApi({ prompt: this.prompt(input, custom, schema), schema, expectedModel: model.catalogLabel,
-        signal: input.signal, onText: input.onText, timeoutMs: this.env.XIAOJIU_CHAT_TIMEOUT_MS });
+        signal: input.signal, onText: input.onText, timeoutMs: this.env.XIAOJIU_CHAT_TIMEOUT_MS,
+        onSend: operation.sent, onResponse: operation.response });
       try { return { ...check(this.parse(output)), modelId: model.id, modelName: model.label }; }
-      catch { throw new ServiceUnavailableException('模型 API 回答未通过学习内容校验'); }
+      catch { throw new DirectApiError('invalid-output'); }
     }
     if (this.env.XIAOJIU_CHAT_ENABLED !== 'true') throw new ServiceUnavailableException('小九网关已关闭，请重新选择模型 API');
     this.availability.assertAllowed(model.id);
@@ -127,10 +150,13 @@ export class XiaojiuChatService {
     let transport: Awaited<ReturnType<typeof startTextTransport>> | undefined;
     try {
       if (input.signal?.aborted) throw new ServiceUnavailableException('本次对话已取消');
+      const deadline = AbortSignal.timeout(this.env.XIAOJIU_CHAT_TIMEOUT_MS);
+      const signal = input.signal ? AbortSignal.any([input.signal, deadline]) : deadline;
       const connection = textProviderConfiguration();
       transport = await startTextTransport({ upstream: connection.upstream, modelId: model.id,
         onFailure: (reason, wait) => this.availability.record(model.id, reason, wait),
-        timeoutMs: this.env.XIAOJIU_CHAT_TIMEOUT_MS, signal: input.signal, onText: input.onText });
+        timeoutMs: this.env.XIAOJIU_CHAT_TIMEOUT_MS, signal, onText: input.onText,
+        onSend: operation.sent, onResponse: operation.response });
       const catalogOverride = this.models.writeCompatibleCatalog(catalogPath, { textOnly: true });
       if (catalogOverride) args.push('-c', catalogOverride);
       args.push('-c', 'model_providers.' + connection.provider + '.base_url=' + JSON.stringify(transport.baseUrl),
@@ -138,17 +164,21 @@ export class XiaojiuChatService {
       for (const setting of connection.disabledMcp) args.push('-c', setting);
       args.push('--output-schema', schemaPath, '-');
       const prompt = this.prompt(input, custom, schema);
-      let lastError: unknown;
       let correction = '';
       const notify = (event: XiaojiuModelAttempt) => { try { observe?.(event); } catch { /* Diagnostics cannot change a model result. */ } };
       for (let attempt = 0; attempt < 2; attempt += 1) {
+        this.availability.assertAllowed(model.id);
+        if (deadline.aborted) throw new GatewayError('timeout');
+        if (attempt) { operation.correction(); transport.allowCorrection(); }
         let checking = false;
         const started = Date.now();
         notify({ attempt: attempt + 1, status: 'started', elapsedMs: 0 });
         try {
           const finalMessage = await this.run(args,
             attempt ? prompt + '\n上一次输出不符合结构。本次必须返回完整 JSON，修正这些问题：' + correction : prompt,
-            workDirectory, connection.environment, input.signal);
+            workDirectory, connection.environment, signal);
+          signal.throwIfAborted();
+          if (transport.failure()) throw new GatewayError(transport.failure()!);
           checking = true;
           const checked = check(this.parse(finalMessage));
           this.availability.record(model.id);
@@ -157,23 +187,16 @@ export class XiaojiuChatService {
         } catch (error) {
           notify({ attempt: attempt + 1, status: 'failed', elapsedMs: Date.now() - started,
             failureKind: input.signal?.aborted ? 'cancelled' : checking ? 'invalid-output' : 'provider-error' });
-          lastError = error;
+          if (input.signal?.aborted) throw new ServiceUnavailableException('本次对话已取消');
+          const kind = transport.failure() ?? (deadline.aborted ? 'timeout' : checking ? 'invalid-output' : 'upstream');
+          if (!transport.failure()) this.availability.record(model.id, kind);
+          if (kind !== 'invalid-output') throw new GatewayError(kind);
           correction = error instanceof z.ZodError
-            ? JSON.stringify(error.issues.slice(0, 12).map(issue => ({ path: issue.path, code: issue.code,
-              message: issue.message })))
-            : checking && error instanceof Error ? error.message.slice(0, 400)
+            ? JSON.stringify(error.issues.slice(0, 12).map(issue => ({ path: issue.path, code: issue.code })))
             : '严格遵循完整 schema，包含全部必需字段，遵守字符串长度和数组条数，引用必须来自所选来源。';
-          if (transport.denied()) {
-            this.availability.assertAllowed(model.id);
-            throw new ServiceUnavailableException('小九网关拒绝当前客户端，请核对工作台或网关授权');
-          }
-          if (input.signal?.aborted) throw error;
-          this.availability.record(model.id, checking ? 'invalid-output' : 'upstream');
-          this.availability.assertAllowed(model.id);
         }
       }
-      throw new ServiceUnavailableException(model.label + ' 连续两次未返回有效的学习建议' +
-        (lastError instanceof Error ? '：' + lastError.message.slice(0, 120) : ''));
+      throw new GatewayError('invalid-output', model.label + ' 连续两次未返回有效的学习建议');
     } finally {
       try { await transport?.close(); } finally { rmSync(directory, { recursive: true, force: true }); }
     }
@@ -206,8 +229,7 @@ export class XiaojiuChatService {
       const grouped = process.platform !== 'win32';
       const child = spawn(invocation.command, args, { cwd: workDirectory, env: environment,
         windowsHide: true, shell: invocation.shell, detached: grouped });
-      let finalMessage = '', structuredError = '', finished = false;
-      const errors: string[] = [];
+      let finalMessage = '', finished = false, failed = false;
       const abort = () => stop(new ServiceUnavailableException('本次对话已取消'));
       const timeout = setTimeout(() => stop(new ServiceUnavailableException('小九AI模型对话超时')),
         this.env.XIAOJIU_CHAT_TIMEOUT_MS);
@@ -233,14 +255,12 @@ export class XiaojiuChatService {
               finalMessage = item.text.trim();
           }
           if (event.type === 'error' || event.type === 'turn.failed') {
-            const error = event.error && typeof event.error === 'object'
-              ? event.error as Record<string, unknown> : null;
-            structuredError = typeof error?.message === 'string' ? error.message : structuredError;
+            failed = true;
           }
         } catch { /* Ignore non-JSON progress output from the CLI. */ }
       });
       const stderr = readline.createInterface({ input: child.stderr });
-      stderr.on('line', line => { if (line.trim()) errors.push(line.trim()); });
+      stderr.on('line', () => { /* Drain only. Never store CLI diagnostics or forward them to a user. */ });
       child.once('close', code => {
         if (finished) return;
         finished = true;
@@ -248,9 +268,8 @@ export class XiaojiuChatService {
         signal?.removeEventListener('abort', abort);
         stdout.close();
         stderr.close();
-        if (code !== 0) {
-          reject(new ServiceUnavailableException(structuredError || errors.slice(-5).join(' | ') ||
-            '小九AI模型调用失败'));
+        if (code !== 0 || failed) {
+          reject(new GatewayError('upstream'));
         } else if (!finalMessage) {
           reject(new ServiceUnavailableException('小九AI模型没有返回学习建议'));
         } else {

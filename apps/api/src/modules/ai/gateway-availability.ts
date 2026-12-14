@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { GatewayError } from './gateway-error';
 
 export type GatewayFailure = 'client' | 'model' | 'rate' | 'timeout' | 'upstream' | 'invalid-output';
 type State = 'disabled' | 'unknown' | 'blocked' | 'rate-limited' | 'unavailable' | 'ready';
@@ -31,9 +31,9 @@ export class GatewayAvailability {
   }
   assertAllowed(model: string) {
     this.prune();
-    if (this.recent?.state === 'blocked') throw new ServiceUnavailableException('小九网关授权受阻，请核对客户端授权后稍后再试');
-    if (this.blocked.has(model)) throw new ServiceUnavailableException('当前模型未获授权，请改选其他模型');
-    if (this.recent?.state === 'rate-limited') throw new ServiceUnavailableException('模型服务限流，请稍后再试');
+    if (this.recent?.state === 'blocked') throw new GatewayError('client','小九网关授权受阻，请核对客户端授权后稍后再试');
+    if (this.blocked.has(model)) throw new GatewayError('model','当前模型未获授权，请改选其他模型');
+    if (this.recent?.state === 'rate-limited') throw new GatewayError('rate','模型服务限流，请稍后再试');
   }
   record(model: string, failure?: GatewayFailure, waitMs = 30_000) {
     this.prune();

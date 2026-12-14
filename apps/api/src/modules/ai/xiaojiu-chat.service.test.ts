@@ -31,6 +31,25 @@ describe('XiaojiuChatService', () => {
     else process.env.XIAOJIU_MODEL_CATALOG = previousCatalog;
   });
 
+  it('never resends a failed CLI turn as a schema correction or publishes raw model diagnostics',async ()=>{
+    spawnMock.mockImplementation(()=>{
+      const child = new MockChildProcess();
+      child.stdin.on('finish',()=>queueMicrotask(()=>{
+        child.stderr.write('private-fixture-detail\\n');
+        child.stdout.end(); child.stderr.end(); child.emit('close',1);
+      }));
+      return child;
+    });
+    const service = new XiaojiuChatService(new XiaojiuModelsService());
+    const pending = service.reply({ modelId:'deepseek-v4-flash',system:'',context:'',history:[],message:'synthetic-question' });
+    await expect(pending).rejects.toMatchObject({failure:'upstream'});
+    await expect(pending).rejects.not.toThrow('private-fixture-detail');
+    expect(spawnMock).toHaveBeenCalledTimes(1);
+    const snapshot = service.modelUsage();
+    expect(snapshot.entries).toMatchObject([{purpose:'assistant',submitted:1,finished:1,corrected:0,failures:{upstream:1}}]);
+    expect(JSON.stringify(snapshot)).not.toContain('synthetic-question');
+  });
+
   const board = { title: '个人行动与社会条件', points: ['先比较岗位变化，再核查个人条件。'],
     diagram: { kind: 'flow', title: '可核查的分析路线', labels: ['观察处境', '比较条件', '核对证据'] } };
 

@@ -1,3 +1,4 @@
+import { failGenerationTask } from '../ai/gateway-error';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { RetentionService } from '../diagnostics/retention.service';
 import { InMemoryStoreService } from '../../infrastructure/in-memory-store.service';
@@ -92,9 +93,9 @@ export class ClassroomTurnWorkerService implements OnApplicationBootstrap, OnMod
         session.revision++; session.updatedAt = now;
         Object.assign(turn, { status: 'completed', userMessageId, assistantMessageId, revision: turn.revision + 1, updatedAt: now });
       }, { ...fence, result: { turnId: id } });
-    } catch {
+    } catch (error) {
       // Provider failure needs an explicit retry. Shutdown/expired lease may be recovered by the durable queue.
-      await this.store.tasks.fail(task.id, task.leaseToken!, abort.signal.aborted ? 'classroom_turn_stopped' : 'classroom_turn_failed', this.stopping).catch(() => {});
+      await failGenerationTask(this.store.tasks, task, error, abort.signal.aborted ? 'classroom_turn_stopped' : 'classroom_turn_failed', this.stopping).catch(() => {});
     } finally { clearInterval(heartbeat); this.drafts.clear(id); if (this.abort === abort) this.abort = undefined; }
     return true;
   }

@@ -39,24 +39,75 @@ describe('model course crafting with real SQLite transactions and source-course 
   it('retains search checkpoints when question generation fails and retries without searching again',async()=>{const run=await start();(chat.structured as any).mockRejectedValueOnce(Error('synthetic provider failure'));await worker.runNext();const row=await call('get',base+'/'+run.id);expect(row.status).toBe('failed');expect(row.sources).toHaveLength(1);const before=(research.search as any).mock.calls.length;await call('post',base+'/'+run.id+'/retry',{expectedRevision:row.revision,requestKey:randomUUID()});await worker.runNext();expect((research.search as any).mock.calls.length).toBe(before);expect((await call('get',base+'/'+run.id)).status).toBe('awaiting_answers');});
   it('plans a learner course from their measured results, and leaves them out when nothing was measured',async()=>{
     const diagnostics=app.get(require('../../../dist/apps/api/src/modules/diagnostics/diagnostics.service.js').DiagnosticsService);
-    const estimate=(atomName:string,status:string,grade=4)=>({atomId:'core:math:'+atomName,atomName,grade,status,mastery:0.5,evidenceIds:['private-evidence']});
+    const estimate=(atomName:string,status:string,grade=4)=>({atomId:'core:math:'+atomName,atomName,grade,status,mastery:0.5,
+      scoredCount: 3, lastMeasuredAt: '2026-11-11T00:00:00.000Z', evidenceIds:['private-evidence']});
+    const scope = { id: randomUUID(), studentId, subject: 'math', version: 1, grade: 5, term: 'upper', textbookVolumeId: null, textbookVersion: '研究样本',
+      currentAtomId: null, learnedAtomIds: ['core:math:分数加法','core:math:乘法','core:math:比例'], minutesPerSession: 15, confirmedAt: new Date().toISOString(),
+      progressMode: 'knowledge', selectedLessonIds: [] };
+    await store.transaction(() => { store.append('learningScopes', scope); });
     const contexts:any[]=[];const original=(chat.structured as any).getMockImplementation();
     const stage=(message:string)=>{try{return JSON.parse(message).stage;}catch{return null;}};
     (chat.structured as any).mockImplementation(async(input:any,schema:any,check:any)=>{if(stage(input.message)==='outline')contexts.push({system:input.system,context:JSON.parse(input.context)});return original(input,schema,check);});
-    const profile=vi.spyOn(diagnostics,'profile').mockReturnValueOnce({estimates:[estimate('分数加法','fragile',5),estimate('乘法','secure',3),estimate('比例','unknown',6)]});
+    const measuredProfile = { studentId, subject: 'math', scope,
+      estimates: [estimate('分数加法','fragile',5),estimate('乘法','secure',3),estimate('比例','unknown'),estimate('超出范围','fragile')] };
+    const profile=vi.spyOn(diagnostics,'profile').mockReturnValueOnce(measuredProfile);
     try{
     const measured=await prepared('分数加法复习',{studentId,subject:'math'});await call('post',base+'/'+measured.id+'/answers',answer(measured));await sourceWorker.runNext();
     expect(profile).toHaveBeenCalledWith(expect.objectContaining({id:parent.user.id}),studentId,'math');
     const results=contexts[0].context.learnerResults;expect(results).toMatchObject({subject:'math',secure:['乘法'],fragile:['分数加法'],learning:[]});
-    expect(JSON.stringify(results)).not.toMatch(/比例|private-evidence|0\.5/);expect(contexts[0].system).toContain('learnerResults');
+    expect(JSON.stringify(results)).not.toMatch(/超出范围|比例|private-evidence|0\.5|scopeFingerprint|measuredAt/);expect(contexts[0].system).toContain('learnerResults');
     const measuredRun=await call('get',base+'/'+measured.id),blueprint=measuredRun.blueprint;expect(blueprint.learnerResults).toMatchObject({secure:['乘法'],fragile:['分数加法']});
     // 232 §4.2 摸底 tab: the course page shows the same starting point to its owner.
     expect((await call('get','/learning/source-courses/'+measuredRun.courseId)).plannedFrom).toMatchObject({secure:['乘法'],fragile:['分数加法'],learning:[]});
-    profile.mockReturnValueOnce({estimates:[estimate('比例','unknown')]});
+    expect(blueprint.learnerResults).toMatchObject({ measuredAt: '2026-11-11T00:00:00.000Z', insufficientCount: 1 });
+    expect(blueprint.learnerResults).not.toHaveProperty('scopeFingerprint');
+    await store.requestContext(() => {
+      const { generationFingerprint } = require('../../../dist/apps/api/src/modules/learning/source-course-pipeline.js');
+      const { sourceCourseModelContext } = require('../../../dist/apps/api/src/modules/learning/source-course-content.js');
+      const legacy = structuredClone(store.find('sourceCourses', { id: measuredRun.courseId }));
+      delete legacy.craft.diagnosis.scopeFingerprint;
+      const hash = generationFingerprint(legacy, legacy.generation.input);
+      expect(JSON.parse(sourceCourseModelContext(legacy, true))).not.toHaveProperty('learnerResults');
+      expect(generationFingerprint(legacy, legacy.generation.input)).toBe(hash);
+    });
+    profile.mockReturnValueOnce({studentId, subject: 'math', scope, estimates:[estimate('比例','unknown')]});
     const empty=await prepared('另一个主题',{studentId,subject:'math'});await call('post',base+'/'+empty.id+'/answers',answer(empty));await sourceWorker.runNext();
     expect(contexts[1].context).not.toHaveProperty('learnerResults');expect(contexts[1].system).not.toContain('learnerResults');
     const emptyRun=await call('get',base+'/'+empty.id);expect(emptyRun.blueprint).not.toHaveProperty('learnerResults');
     expect(await call('get','/learning/source-courses/'+emptyRun.courseId)).not.toHaveProperty('plannedFrom');
+    expect(await call('get',base+'?studentId='+studentId+'&subject=english')).toHaveLength(0);
+    expect((await call('get',base+'?audience=self')).every((row:any) => !row.studentId)).toBe(true);
+    const access = (status: string) => store.transaction(() => {
+      store.find('bindings', { parentUserId: parent.user.id, studentId }).status = status;
+    });
+    await access('inactive');
+    try {
+      expect((await call('get',base)).every((row:any) => row.studentId !== studentId)).toBe(true);
+      await call('get',base+'?studentId='+studentId+'&subject=math',undefined,parent,403);
+      await call('get',base+'/'+measured.id,undefined,parent,403);
+      await call('get','/learning/source-courses/'+measuredRun.courseId,undefined,parent,403);
+    } finally { await access('active'); }
+    const revised = { ...scope, id: randomUUID(), version: 2, learnedAtomIds: ['core:math:乘法'] };
+    await store.transaction(() => { store.append('learningScopes', revised); });
+    const stale = await call('get',base+'/'+measured.id);
+    expect(stale.blueprint).toMatchObject({ needsReplan: true, lessons: [] });
+    expect(stale.blueprint).not.toHaveProperty('learnerResults');
+    const hidden = await call('get','/learning/source-courses/'+measuredRun.courseId);
+    expect(hidden).not.toHaveProperty('plannedFrom');
+    expect(hidden.generation.scopeNote).toBeNull();
+    const command = {expectedRevision:stale.revision, fingerprint:blueprint.fingerprint, requestKey:randomUUID()};
+    await call('post',base+'/'+measured.id+'/outline',command,parent,409);
+    profile.mockReturnValueOnce({ ...measuredProfile, scope: revised });
+    await call('post',base+'/'+measured.id+'/outline-revision',{ ...command, instruction:'重新确认学习范围', requestKey:randomUUID() });
+    await sourceWorker.runNext();
+    expect(contexts[2].context.learnerResults).toMatchObject({ secure:['乘法'], fragile:[] });
+    const refreshed = await call('get',base+'/'+measured.id);
+    const callCount = (chat.structured as any).mock.calls.length;
+    await call('post',base+'/'+measured.id+'/outline',{ expectedRevision:refreshed.revision, fingerprint:refreshed.blueprint.fingerprint, requestKey:randomUUID() });
+    await sourceWorker.runNext();
+    const writing = (chat.structured as any).mock.calls.slice(callCount);
+    expect(writing.length).toBeGreaterThan(0);
+    for (const [input] of writing) expect(JSON.parse(input.context)).not.toHaveProperty('learnerResults');
     const adult=await prepared('没有档案的自由主题');const before=profile.mock.calls.length;await call('post',base+'/'+adult.id+'/answers',answer(adult));expect(profile.mock.calls.length).toBe(before);
     }finally{profile.mockRestore();(chat.structured as any).mockImplementation(original);}
   });

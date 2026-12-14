@@ -42,6 +42,32 @@ describe('text-only model transport boundary', () => {
       expect(count).toBe(1);
       expect(reasons).toEqual([[expected, status === 429 ? 23000 : undefined]]);
     });
+  it('limits concurrent and sequential CLI retries to a separate, explicit correction budget', async () => {
+    let calls = 0;
+    const upstream = await fixture((_req, res) => {
+      calls++; res.writeHead(200, {'Content-Type':'text/event-stream'}).end(complete());
+    });
+    const channel = await transport(upstream);
+    expect((await Promise.all([command(channel), command(channel)])).map(r=>r.status).sort()).toEqual([200,403]);
+    expect((await command(channel)).status).toBe(403);
+    channel.allowCorrection();
+    expect((await command(channel)).status).toBe(200);
+    channel.allowCorrection();
+    expect((await command(channel)).status).toBe(403);
+    expect(calls).toBe(2);
+  });
+
+  it.each([[503,'upstream'], [504,'timeout'], [400,'upstream']] as const)('stops after HTTP %s without showing the raw body',async (status,kind)=>{
+    let calls = 0;
+    const upstream = await fixture((_req,res)=>{ calls++; res.writeHead(status).end('private-fixture-detail'); });
+    const channel = await transport(upstream);
+    expect(await (await command(channel)).text()).not.toContain('private-fixture-detail');
+    channel.allowCorrection();
+    await command(channel);
+    expect(calls).toBe(1);
+    expect(channel.failure()).toEqual(kind);
+  });
+
   it('sends no tools to the same upstream and preserves the chosen model, reasoning and synthetic auth', async () => {
     let received: any, authorization: string | undefined, cookie: string | undefined;
     const upstream = await fixture(async (req, res) => {
