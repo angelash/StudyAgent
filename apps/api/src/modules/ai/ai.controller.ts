@@ -13,6 +13,9 @@ export class AiController {
   @Get('models')
   models() { return this.aiService.modelCatalog(); }
 
+  @Get('model-status')
+  modelStatus() { return this.aiService.modelStatus(); }
+
   @Post('assessment/analyze')
   async analyzeAssessment(@Req() req: AuthenticatedRequest, @Body() body: unknown, @Res({ passthrough: true }) response: Response) {
     if (req.user.role !== 'admin') throw new ForbiddenException('该工具仅供教研使用');

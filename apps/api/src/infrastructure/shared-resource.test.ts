@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiRequest } from '../../../web/lib/api';
+import { apiRequest, setAuthToken } from '../../../web/lib/api';
 import { loadLearners } from '../../../web/lib/learners';
 import { resetSharedResources, sharedRequest } from '../../../web/lib/shared-resource';
 
@@ -13,6 +13,18 @@ function stubFetch(answer: (url: string, call: number) => Response | Promise<Res
   const fetcher = vi.fn(async (input: unknown, _init?: RequestInit) => answer(String(input), call++));
   vi.stubGlobal('fetch', fetcher);
   return fetcher;
+}
+
+function delayedResponse() {
+  let finish!: (value: Response) => void;
+  const response = new Promise<Response>(resolve => { finish = resolve; });
+  return { response, finish };
+}
+
+function browser(search = '') {
+  const host = Object.assign(new EventTarget(), { location: { search }, localStorage: { removeItem: vi.fn() } });
+  vi.stubGlobal('window', host);
+  return host;
 }
 
 describe('shared read cache for workspace lists', () => {
@@ -88,5 +100,117 @@ describe('shared read cache for workspace lists', () => {
     await refreshSessionUser();
     await loadLearners();
     expect(fetcher.mock.calls.map(call => String(call[0]).replace(/^.*\/api/, ''))).toEqual(['/learning/students', '/auth/me', '/learning/students']);
+  });
+
+  it('isolates explicit owners, learners, subjects and grant versions on the same endpoint', async () => {
+    const fetcher = stubFetch(() => reply(rows));
+    const scope = { actorId: 'a', studentId: 'one', subject: 'math', accessVersion: 1 };
+    await Promise.all([loadLearners(undefined, scope), loadLearners(undefined, { ...scope })]);
+    for (const change of [{ actorId: 'b' }, { studentId: 'two' }, { subject: 'english' }, { accessVersion: 2 }]) {
+      await loadLearners(undefined, { ...scope, ...change });
+    }
+    expect(fetcher).toHaveBeenCalledTimes(5);
+  });
+
+  it('discards a late response on a learner switch, subject switch and return, without resetting account lists', async () => {
+    const host = browser('?student=one&subject=math');
+    const slow = delayedResponse();
+    const fetcher = stubFetch((_url, call) => call === 0 ? slow.response : reply(call));
+    const path = '/diagnostics/sessions?studentId=one&subject=math';
+    const pending = sharedRequest(path);
+    const globalPaths = ['/ai/models', '/ai/model-status', '/learning/students', '/learning/classroom/catalog'];
+    const catalogs = globalPaths.map(url => sharedRequest(url));
+    host.location.search = '?student=two&subject=math';
+    expect(await sharedRequest(path)).toBe(5);
+    host.location.search = '?studentId=two&subject=english';
+    expect(await sharedRequest(path)).toBe(6);
+    host.location.search = '?studentId=one&subject=math';
+    expect(await sharedRequest(path)).toBe(7);
+    host.location.search = '?student=one&subject=math&panel=checks';
+    slow.finish(reply('old'));
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(await sharedRequest(path)).toBe(7);
+    expect(await Promise.all(globalPaths.map(url => sharedRequest(url)))).toEqual(await Promise.all(catalogs));
+    expect(fetcher).toHaveBeenCalledTimes(8);
+  });
+
+  it('never delivers a slow learner list across sign out or account re-confirmation', async () => {
+    browser();
+    const first = delayedResponse(), second = delayedResponse();
+    const { refreshSessionUser } = await import('../../../web/lib/session-user');
+    stubFetch((url, call) => url.endsWith('/auth/me') ? reply({ id: 'user-b', role: 'parent', displayName: 'B', principal: 'b' })
+      : call === 0 ? first.response : call === 1 ? second.response : reply([]));
+    const signedOut = loadLearners();
+    setAuthToken('');
+    const previous = loadLearners();
+    await refreshSessionUser();
+    await expect(loadLearners()).resolves.toEqual([]);
+    first.finish(reply(rows));
+    second.finish(reply(rows));
+    await expect(signedOut).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(previous).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(loadLearners()).resolves.toEqual([]);
+  });
+
+  it.each([
+    ['/students/one/reviewers/grant/revoke', 201],
+    ['/students/one/learning-access/sessions/device/revoke', 201],
+    ['/privacy/students/one/delete', 201],
+    ['/diagnostics/sessions?studentId=one', 403],
+    ['/learning/students', 401],
+  ] as const)('invalidates outstanding private reads on %s', async (url, status) => {
+    const slow = delayedResponse();
+    stubFetch((_url, call) => call === 0 ? slow.response : call === 1 ? reply(null, status) : reply([]));
+    const pending = loadLearners();
+    if (status === 201) await apiRequest(url, { method: 'POST' });
+    else await expect(apiRequest(url)).rejects.toMatchObject({ status });
+    slow.finish(reply(rows));
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(loadLearners()).resolves.toEqual([]);
+  });
+
+  it('allows concurrent reads to finish on ordinary saves and unrelated denied AI actions', async () => {
+    const slow = delayedResponse();
+    stubFetch((_url, call) => call === 0 ? slow.response : call === 2 ? reply(null, 403) : reply([]));
+    const pending = loadLearners();
+    await apiRequest('/learning/classroom/sessions/example', { method: 'PATCH' });
+    await expect(apiRequest('/learning/course-craft', { method: 'POST' })).rejects.toMatchObject({ status: 403 });
+    await expect(loadLearners()).resolves.toEqual([]);
+    slow.finish(reply(rows));
+    await expect(pending).resolves.toEqual(rows);
+    await expect(loadLearners()).resolves.toEqual([]);
+  });
+
+  it('does not invalidate the new account when an earlier session gets a late denial', async () => {
+    browser();
+    const previous = delayedResponse(), current = delayedResponse();
+    const fetcher = stubFetch((_url, call) => call === 0 ? previous.response : current.response);
+    const denied = apiRequest('/diagnostics/sessions?studentId=one');
+    setAuthToken('');
+    const fresh = loadLearners();
+    previous.finish(reply(null, 403));
+    await expect(denied).rejects.toMatchObject({ status: 403 });
+    current.finish(reply(rows));
+    await expect(fresh).resolves.toEqual(rows);
+    await expect(loadLearners()).resolves.toEqual(rows);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('checks identity on restored pages and refreshes reads on reconnect without probing the model', async () => {
+    const host = browser();
+    vi.resetModules();
+    await import('../../../web/lib/session-user');
+    const { loadLearners: load } = await import('../../../web/lib/learners');
+    const fetcher = stubFetch((url, call) => url.endsWith('/auth/me') ? reply({ id: 'user-b', role: 'parent', displayName: 'B', principal: 'b' }) : reply(call));
+    expect(await load()).toBe(0);
+    host.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }));
+    expect(await load()).toBe(0);
+    host.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    expect(String(fetcher.mock.calls[1][0])).toMatch(/\/auth\/me$/);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(await load()).toBe(2);
+    host.dispatchEvent(new Event('online'));
+    expect(await load()).toBe(3);
+    expect(fetcher).toHaveBeenCalledTimes(4);
   });
 });

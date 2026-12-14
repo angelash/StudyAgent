@@ -12,7 +12,7 @@ import { AssistantWhiteboardOrigin } from '../app/studio/whiteboards/assistant-s
 import { assistantWhiteboardCommandMatches } from '../app/studio/whiteboards/command-digest';
 import { downloadTopicJson } from '../app/studio/whiteboards/download';
 import { topicCopies, topicStorage } from '../app/studio/whiteboards/local-copies';
-import { XiaojiuModelPicker, useXiaojiuModels, XIAOJIU_MODEL_STORAGE_KEY } from './xiaojiu-model-picker';
+import { XiaojiuModelPicker, useXiaojiuModels, xiaojiuModelStorageKey } from './xiaojiu-model-picker';
 import './assistant-notes.css';
 import './assistant-whiteboards.css';
 
@@ -60,7 +60,7 @@ export function AssistantWhiteboardsPanel(props: Props) {
     try { setCopies(topicCopies(local, decode, 100000)); } catch { setStorage('本机副本暂时无法读取，当前全文继续保留。'); }
   }
   function fresh(): Cache {
-    let modelId = 'deepseek-v4-flash'; try { modelId = localStorage.getItem(XIAOJIU_MODEL_STORAGE_KEY) || modelId; } catch {}
+    let modelId = 'deepseek-v4-flash'; try { modelId = localStorage.getItem(xiaojiuModelStorageKey(props.ownerId)) || modelId; } catch {}
     return { version: 1, ownerId: props.ownerId, sessionId: props.sessionId, form: { selection: { messageIds: props.initialIds, includeLinkedQuestions: false },
       objective: '把这些解释整理为简练板书，并留下独立检查问题', modelId, acknowledgeHistoricalSource: false }, pending: null, archived: [], draftId: null };
   }

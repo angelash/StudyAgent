@@ -94,6 +94,7 @@ export class AiService {
     return this.models.withPlatformApi(readModelQualification(catalog, { file, connectionFingerprint }));
   }
   assistantModelAvailable() { return this.xiaojiu.enabled; }
+  modelStatus() { return this.xiaojiu.status(); }
 
   async analyzeAssessment(command: AnalyzeAssessmentCommand): Promise<AIAnalysisResponse> {
     const client = this.requireClient('AI 评估分析');

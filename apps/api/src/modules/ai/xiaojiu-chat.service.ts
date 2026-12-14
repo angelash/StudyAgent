@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { resolveCodexInvocation } from './codex-command';
 import { codexIsolationArgs } from './codex-isolation';
 import { directApiSettings, runDirectApi } from './direct-api';
+import { GatewayAvailability } from './gateway-availability';
 import { XiaojiuModelsService } from './xiaojiu-models.service';
 import { startTextTransport, textProviderConfiguration } from './xiaojiu-text-transport';
 import { terminateChildProcess } from '../../common/terminate-child-process';
@@ -79,6 +80,9 @@ export type XiaojiuModelAttempt = {
 @Injectable()
 export class XiaojiuChatService {
   private readonly env = loadApiEnv();
+  private readonly availability = new GatewayAvailability();
+
+  status() { return this.availability.status(this.env.XIAOJIU_CHAT_ENABLED === 'true', directApiSettings().configured); }
 
   constructor(private readonly models: XiaojiuModelsService) {}
 
@@ -111,6 +115,7 @@ export class XiaojiuChatService {
       catch { throw new ServiceUnavailableException('模型 API 回答未通过学习内容校验'); }
     }
     if (this.env.XIAOJIU_CHAT_ENABLED !== 'true') throw new ServiceUnavailableException('小九网关已关闭，请重新选择模型 API');
+    this.availability.assertAllowed(model.id);
     const directory = mkdtempSync(resolve(tmpdir(), 'study-agent-chat-'));
     const workDirectory = resolve(directory, 'empty-work');
     mkdirSync(workDirectory);
@@ -124,6 +129,7 @@ export class XiaojiuChatService {
       if (input.signal?.aborted) throw new ServiceUnavailableException('本次对话已取消');
       const connection = textProviderConfiguration();
       transport = await startTextTransport({ upstream: connection.upstream, modelId: model.id,
+        onFailure: (reason, wait) => this.availability.record(model.id, reason, wait),
         timeoutMs: this.env.XIAOJIU_CHAT_TIMEOUT_MS, signal: input.signal, onText: input.onText });
       const catalogOverride = this.models.writeCompatibleCatalog(catalogPath, { textOnly: true });
       if (catalogOverride) args.push('-c', catalogOverride);
@@ -145,6 +151,7 @@ export class XiaojiuChatService {
             workDirectory, connection.environment, input.signal);
           checking = true;
           const checked = check(this.parse(finalMessage));
+          this.availability.record(model.id);
           notify({ attempt: attempt + 1, status: 'succeeded', elapsedMs: Date.now() - started });
           return { ...checked, modelId: model.id, modelName: model.label };
         } catch (error) {
@@ -156,8 +163,13 @@ export class XiaojiuChatService {
               message: issue.message })))
             : checking && error instanceof Error ? error.message.slice(0, 400)
             : '严格遵循完整 schema，包含全部必需字段，遵守字符串长度和数组条数，引用必须来自所选来源。';
-          if (transport.denied()) throw new ServiceUnavailableException('小九网关拒绝当前客户端，请使用个人连接中的小九 AI 对话插件或核对授权');
+          if (transport.denied()) {
+            this.availability.assertAllowed(model.id);
+            throw new ServiceUnavailableException('小九网关拒绝当前客户端，请核对工作台或网关授权');
+          }
           if (input.signal?.aborted) throw error;
+          this.availability.record(model.id, checking ? 'invalid-output' : 'upstream');
+          this.availability.assertAllowed(model.id);
         }
       }
       throw new ServiceUnavailableException(model.label + ' 连续两次未返回有效的学习建议' +

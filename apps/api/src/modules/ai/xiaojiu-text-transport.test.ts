@@ -27,6 +27,21 @@ describe('text-only model transport boundary', () => {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer SYNTHETIC_ONLY' },
     body: JSON.stringify({ model: 'deepseek-v4-flash', stream: true, input: '匿名合成问题', ...body }),
   });
+  it.each([[401, '', 'client'], [403, 'model_access_denied', 'model'], [403, '', 'client'], [429, '', 'rate']] as const)(
+    'isolates a terminal HTTP %i refusal and suppresses nested attempts %s', async (status, code, expected) => {
+      let count = 0;
+      const upstream = await fixture((_req, res) => {
+        count++;
+        res.writeHead(status, { 'Retry-After': '23' }).end(JSON.stringify({ error: { code, message: 'synthetic-raw-error' } }));
+      });
+      const reasons: unknown[] = [];
+      const value = await startTextTransport({ upstream, modelId: 'deepseek-v4-flash', timeoutMs: 1000,
+        onFailure: (reason, wait) => reasons.push([reason, wait]) });
+      transports.push(value);
+      for (let i=0;i<2;i++) expect(await (await command(value)).text()).not.toContain('synthetic-raw-error');
+      expect(count).toBe(1);
+      expect(reasons).toEqual([[expected, status === 429 ? 23000 : undefined]]);
+    });
   it('sends no tools to the same upstream and preserves the chosen model, reasoning and synthetic auth', async () => {
     let received: any, authorization: string | undefined, cookie: string | undefined;
     const upstream = await fixture(async (req, res) => {

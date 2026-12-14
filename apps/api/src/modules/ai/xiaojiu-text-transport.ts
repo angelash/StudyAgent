@@ -1,4 +1,5 @@
 import { ServiceUnavailableException } from '@nestjs/common';
+import { retryDelay, type GatewayFailure } from './gateway-availability';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
@@ -158,7 +159,8 @@ export function verifyTextResponse(bytes: Buffer) {
 }
 
 /** Only the original configured provider receives credentials. No tool event is released to the CLI. */
-export async function startTextTransport(options: { upstream: string; modelId: string; timeoutMs: number; signal?: AbortSignal; onText?: (text: string) => void }) {
+export async function startTextTransport(options: { upstream: string; modelId: string; timeoutMs: number; signal?: AbortSignal;
+  onText?: (text: string) => void; onFailure?: (failure: GatewayFailure, delay?: number) => void }) {
   let denied = false;
   const route = '/' + randomBytes(24).toString('hex') + '/responses', controllers = new Set<AbortController>();
   const server = createServer(async (request: IncomingMessage, response) => {
@@ -188,6 +190,20 @@ export async function startTextTransport(options: { upstream: string; modelId: s
       const upstream = await fetch(options.upstream, { method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal, redirect: 'error' });
       if (upstream.status === 401 || upstream.status === 403) {
         denied = true;
+        let reason: GatewayFailure = 'client';
+        if (upstream.status === 403 && upstream.body) {
+          try {
+            const error = JSON.parse((await boundedBody(upstream.body as unknown as AsyncIterable<Uint8Array>, 8192)).toString('utf8')).error;
+            if (['model_access_denied', 'model_not_allowed', 'model_permission_denied'].includes(error?.code)) reason = 'model';
+          } catch { /* A generic refusal pauses this gateway. Raw error text stays private. */ }
+        } else void upstream.body?.cancel().catch(() => undefined);
+        options.onFailure?.(reason);
+        refuse();
+        return;
+      }
+      if (upstream.status === 429) {
+        denied = true;
+        options.onFailure?.('rate', retryDelay(upstream.headers.get('retry-after')));
         void upstream.body?.cancel().catch(() => undefined);
         refuse();
         return;

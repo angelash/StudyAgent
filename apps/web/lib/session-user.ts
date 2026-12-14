@@ -1,7 +1,7 @@
 'use client';
 import { useSyncExternalStore } from 'react';
 import { ApiRequestError, apiRequest } from './api';
-import { resetSharedResources } from './shared-resource';
+import { resetSharedResources, setSharedIdentity } from './shared-resource';
 export type SessionUser = { id: string; role: string; displayName: string; principal: string; studentId?: string };
 type SessionSnapshot = {
   status: 'initial' | 'checking' | 'authenticated' | 'anonymous' | 'unavailable';
@@ -21,7 +21,7 @@ export function refreshSessionUser() {
   controller = request;
   // Re-confirmation unloads private workspaces. Never restore cached identity.
   snapshot = { status: 'checking', user: undefined };
-  resetSharedResources();
+  setSharedIdentity(null);
   pending = (async () => {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -41,11 +41,24 @@ export function refreshSessionUser() {
       }
     }
   })().finally(() => {
-    if (revision === generation) { pending = undefined; controller = undefined; notify(); }
+    if (revision === generation) {
+      setSharedIdentity(snapshot.user ?? null);
+      pending = undefined; controller = undefined; notify();
+    }
   });
   notify();
   return pending;
 }
+
+// Returning from the browser's back-forward cache restores a frozen JS heap.
+// Reconfirm the account before reusing a private workspace in that heap.
+if (typeof window !== 'undefined') {
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) void refreshSessionUser();
+  });
+  window.addEventListener('online', resetSharedResources);
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   // Mounting a consumer must not restart an exhausted connection retry loop.

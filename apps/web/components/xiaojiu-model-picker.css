@@ -17,5 +17,55 @@
 .xiaojiu-model-picker[data-presentation=inline] select{font:inherit;font-size:13px;font-weight:400;line-height:1.5;min-height:33px;max-width:100%;width:100%;padding:0;color:#7a869c;background:transparent}
 .xiaojiu-model-check-popover{flex:none;position:relative;color:#7a869c;font-size:13px}
 .xiaojiu-model-check-popover>summary{cursor:pointer;list-style:none;padding:6px 2px}.xiaojiu-model-check-popover>summary::-webkit-details-marker{display:none}
-.xiaojiu-model-check-popover>.xiaojiu-model-check{position:absolute;right:0;bottom:100%;z-index:40;min-width:220px;max-width:280px;padding:11px 13px;border:1px solid #e1e6ef;border-radius:10px;background:#fff;box-shadow:0 10px 24px #1b24331a;color:#65738a;font:400 12px/1.6 sans-serif}
-.xiaojiu-model-check-popover[data-status=failed]>summary{color:#9c681f}
+.xiaojiu-model-check-popover>.xiaojiu-model-check {
+  position:absolute;
+  right:0;
+  bottom:100%;
+  z-index:40;
+  box-sizing:border-box;
+  width:min(285px,calc(100vw - 104px));
+  max-height:min(55dvh,310px);
+  overflow:auto;
+  padding:11px 13px;
+  border:1px solid #e1e6ef;
+  border-radius:10px;
+  background:#fff;
+  box-shadow:0 10px 24px #1b24331a;
+  color:#536481;
+  font:400 12px/1.6 var(--study-font,system-ui,sans-serif);
+}
+.xiaojiu-model-check-popover>summary {
+  min-width:24px;
+  min-height:24px;
+  display:grid;
+  place-items:center;
+  border-radius:6px;
+}
+.xiaojiu-model-check-popover[data-status=failed]>summary{color:var(--study-warning,#85551d);font-weight:700}
+.xiaojiu-model-picker :is(select,summary,button):focus-visible{outline:2px solid var(--study-info,#3b5c92);outline-offset:2px}
+.xiaojiu-service-state {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:3px 8px;
+  color:var(--study-info,#3b5c92);
+  font-weight:500;
+}
+.xiaojiu-service-state[data-tone=success]{color:var(--study-success,#246348)}
+.xiaojiu-service-state[data-tone=warning]{color:var(--study-warning,#85551d)}
+.xiaojiu-service-state[data-tone=danger]{color:var(--study-danger,#983f32)}
+.xiaojiu-model-picker .xiaojiu-service-state button {
+  margin:0;
+  background:none;
+  border:0;
+  border-radius:4px;
+  padding:3px 2px;
+  min-height:24px;
+  font:inherit;
+  color:var(--study-info,#3b5c92);
+  text-decoration:underline;
+  text-underline-offset:3px;
+  cursor:pointer;
+}
+.xiaojiu-model-picker .xiaojiu-service-state button:disabled{opacity:.6;cursor:wait}
