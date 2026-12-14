@@ -40,8 +40,11 @@ async function screenshot(page: Page, label: string) {
 test('chemistry: normal course cards, seven-unit outline and native classroom preserve the library on three viewports', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const { studentId, library, call } = await fixture(page);
-  await expect(page.getByRole('link', { name: '打开课程：社会学概论', exact: true })).toBeVisible();
-  await expect(page.locator('.ws-course-ticket')).toHaveCount(2);
+  await expect(page.getByRole('link', { name: '打开课程：社会学概论', exact: true })).toHaveCount(0);
+  await expect(page.locator('.ws-course-ticket')).toHaveCount(1);
+  await expect(page.locator('.ws-course-ticket')).toHaveAttribute('data-course-type', 'primary');
+  await expect(page.locator('.ws-course-ticket')).toContainText('9年级 · 化学');
+  await expect(page.getByLabel('课程类型').locator('option[value="adult"]')).toHaveCount(0);
   expect((await call('/learning/studio/overview?' + new URLSearchParams({ studentId, subject: 'chemistry' }))).courses).toHaveLength(0);
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 960 });
@@ -50,6 +53,8 @@ test('chemistry: normal course cards, seven-unit outline and native classroom pr
   }
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.getByLabel('课程类型').selectOption('primary'); await expect(page.locator('.ws-course-ticket')).toHaveCount(1);
+  await page.getByLabel('课程年级').selectOption('8'); await expect(page.locator('.ws-course-ticket')).toHaveCount(0);
+  await page.getByLabel('课程年级').selectOption('9'); await expect(page.locator('.ws-course-ticket')).toHaveCount(1);
   await page.getByLabel('搜索课程').fill('九上化学'); await open(page);
   await expect(page.getByRole('navigation', { name: '课程单元' }).getByRole('button')).toHaveCount(7);
   await page.getByRole('tab', { name: '摸底', exact: true }).click(); await expect(page.getByRole('button', { name: '开始课前诊断', exact: true })).toBeDisabled();
@@ -82,6 +87,7 @@ test('chemistry: normal course cards, seven-unit outline and native classroom pr
   await expect(page.getByRole('heading', { name: courseTitle, exact: true })).toBeVisible();
   await page.getByRole('button', { name: '× 退出课程', exact: true }).click();
   await expect(page.getByLabel('课程类型')).toHaveValue('primary'); await expect(page.getByLabel('搜索课程')).toHaveValue('九上化学');
+  await expect(page.getByLabel('课程年级')).toHaveValue('9');
   await expect(page.locator('.ws-course-ticket')).toHaveCount(1); await page.reload();
   await expect(page.locator('.ws-course-ticket')).toHaveCount(1);
   expect((await call('/learning/studio/overview?' + new URLSearchParams({ studentId, subject: 'chemistry' }))).courses).toHaveLength(1);

@@ -1,8 +1,30 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { courseLibraryHref, readCourseFilters, filterLibraryCourses, type LibraryCourse } from '../../../web/app/studio/course-library-state';
+import { courseOrigin } from '../modules/learning/course-origin';
 import { learningContextIssue, readLearningContext, saveLearningContext } from '../../../web/lib/learning-context';
 import { legacyWorkspaceHref, workspaceArea, workspaceEntries, workspaceHighlight, workspaceHref, workspaceLoginDestination } from '../../../web/lib/workspace-navigation';
 
 describe('workspace learning object and legacy navigation boundaries',()=>{
+  it('keeps grade, query and learner when returning from class and preserves explicit adult scope',()=>{
+    const url = new URL(courseLibraryHref('?returnStudent=c&returnSubject=math&courseQuery=万&courseGrade=4'), 'http://study.test');
+    expect([...url.searchParams.keys()]).toEqual(expect.arrayContaining(['student','subject','courseQuery','courseGrade']));
+    expect(url.searchParams.get('student')).toBe('c');
+    const rows: LibraryCourse[] = [3,4,undefined].map(grade=>({ id:String(grade),grade,title:'万',type:'primary',source:'material',
+      total:1,viewed:0,state:'new',lastStudied:null,added:null,searchText:'万' }));
+    expect(filterLibraryCourses(rows,readCourseFilters(url.search))).toEqual([rows[1]]);
+    expect(filterLibraryCourses(rows,readCourseFilters('?courseGrade=unknown'))).toEqual([rows[2]]);
+    expect(readCourseFilters('?courseGrade=14').grade).toBe('all');
+    expect(courseLibraryHref('?courseScope=adult')).toBe('/studio?view=courses&courseScope=adult');
+  });
+  it('reads genuine book grade from imported provenance and never from a different learner',()=>{
+    const original = {subject:'math' as const,ownerUserId:'a',studentId:'b',requests:[
+      {key:'primary-library-v1:math:4:upper:1',kind:'import-primary-library-v1',hash:'h'}]};
+    expect(courseOrigin(original)).toEqual({grade:4,origin:'primary-library'});
+    expect(courseOrigin({...original,requests:[]},original)).toEqual({grade:4,origin:'primary-library'});
+    expect(courseOrigin({...original,studentId:'c'},original)).toEqual({});
+    expect(courseOrigin({...original,subject:'english'})).toEqual({});
+    expect(courseOrigin({...original,requests:[{...original.requests[0],kind:'create'}]})).toEqual({});
+  });
   afterEach(()=>vi.unstubAllGlobals());
   it('rejects contradictory aliases, mixed adult/child intent and unsupported subjects',()=>{
     expect(learningContextIssue('?student=child-a&studentId=child-b')).toContain('不一致');

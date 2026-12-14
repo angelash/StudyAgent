@@ -38,6 +38,10 @@ for(const legacy of [false,true])test('course library and outline preserve navig
   if(legacy)await page.addInitScript(()=>{Object.defineProperty(window,'navigation',{configurable:true,value:undefined});});
   await page.setViewportSize({width:1645,height:954}); await account(page); await page.goto('/studio?view=courses');
   await expect(page.getByRole('heading',{name:'我的课程'})).toBeVisible();
+  await expect(page.getByLabel('学习对象',{exact:true})).toHaveValue('self');
+  await expect(page.getByLabel('课程类型').locator('option[value="primary"]')).toHaveCount(0);
+  await expect(page.locator('.ws-course-ticket')).toHaveCount(1);
+  await expect(page.locator('.ws-course-ticket')).toHaveAttribute('data-course-type','adult');
   await expect(page.getByRole('link',{name:'打开课程：社会学概论'})).toBeVisible();
   await screenshot(page,'workspace-courses-desktop');
   await page.getByLabel('搜索课程').fill('不存在的课程');await expect(page.getByText('没有匹配的课程')).toBeVisible();

@@ -14,3 +14,17 @@
 .ws-course-ticket>*{min-width:0}
 .ws-course-library .ws-ticket-progress{margin-right:68px}
 .ws-ticket-main h2,.ws-ticket-next b,.ws-tool-link{overflow-wrap:anywhere}
+.ws-learning-for,.ws-first-profile,.ws-add-course>div{display:flex;align-items:center;justify-content:center;gap:10px}
+.ws-learning-for,.ws-first-profile{color:var(--ws-ink);font-size:13px}
+.ws-first-profile{margin:10px auto 0;padding:10px 14px;flex-wrap:wrap;background:var(--ws-selected);border-radius:12px;width:fit-content;max-width:calc(100% - 28px)}
+.ws-first-profile .workspace-button,.ws-add-course button{background:var(--ws-blue);color:white}
+.ws-add-course{grid-column:1/-1}
+.ws-add-course>div{flex-wrap:wrap;gap:12px 20px}
+.ws-add-course a{color:var(--ws-blue);font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.ws-add-course p{color:var(--ws-muted)}
+.ws-app .ws-learning-for select{max-width:min(48vw,225px)}
+@media(max-width:600px){
+  .ws-app .ws-learning-for select{max-width:38vw}
+  .ws-learning-for>span{display:none}
+  .ws-first-profile,.ws-first-profile .workspace-button{font-size:12px}
+}

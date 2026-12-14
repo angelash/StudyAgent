@@ -3,24 +3,52 @@ import * as React from 'react';
 import Link from 'next/link';
 import type { ClassroomCatalog, StudioCourse, StudioSubject,SourceCourseSummary } from '@study-agent/contracts';
 import {sharedRequest} from '../../lib/shared-resource';
+import { workspaceHref } from '../../lib/workspace-navigation';
 import { CourseCover } from './classroom/diagram';
 import { defaultCourseFilters, filterLibraryCourses, libraryCourses, readCourseFilters, writeCourseFilters, type CourseFilters, type LibraryCourse } from './course-library-state';
 import './classroom/classroom.css';
 import './course-library.css';
 
-export function MyCourses({ courses, classroom, studentId, subject, programmingHref, onOpen, onCreate }: { courses: StudioCourse[]; classroom: ClassroomCatalog | null;
-  studentId: string; subject: StudioSubject; programmingHref: string; onOpen: (course: StudioCourse) => void; onCreate: () => void }) {
+export function MyCourses({ courses, classroom, studentId, subject, programmingHref, onOpen, onCreate, onAdd }: {
+  courses: StudioCourse[]; classroom: ClassroomCatalog | null; studentId: string; subject: StudioSubject;
+  programmingHref: string; onOpen: (course: StudioCourse) => void; onCreate: () => void; onAdd: (trigger: HTMLElement) => void;
+}) {
   const [filters, setFilters] = React.useState<CourseFilters>(defaultCourseFilters), [weekOffset, setWeekOffset] = React.useState(0);
   const[sourceCourses,setSourceCourses]=React.useState<SourceCourseSummary[]>([]);
   const[sourceError,setSourceError]=React.useState(''),[sourceRefresh,setSourceRefresh]=React.useState(0);
-  React.useEffect(()=>{const controller=new AbortController();setSourceCourses([]);setSourceError('');void sharedRequest<SourceCourseSummary[]>('/learning/source-courses?'+new URLSearchParams(studentId?{studentId,subject}:{}),{signal:controller.signal}).then(value=>{if(!controller.signal.aborted)setSourceCourses(value);}).catch(caught=>{if(!controller.signal.aborted)setSourceError(caught.message);});return()=>controller.abort();},[studentId,subject,sourceRefresh]);
-  React.useEffect(() => { const restore = () => setFilters(readCourseFilters(window.location.search)); restore(); window.addEventListener('popstate', restore); return () => window.removeEventListener('popstate', restore); }, []);
+  const [readingSources, setReadingSources] = React.useState(true);
+  React.useEffect(() => {
+    const controller = new AbortController();
+    setReadingSources(true); setSourceCourses([]); setSourceError('');
+    const query = new URLSearchParams(studentId ? { studentId, subject } : {});
+    void sharedRequest<SourceCourseSummary[]>('/learning/source-courses?' + query, { signal: controller.signal })
+      .then(value => {
+        if (!controller.signal.aborted) setSourceCourses(value.filter(row =>
+          studentId ? row.studentId === studentId && row.subject === subject : !row.studentId));
+      })
+      .catch(caught => { if (!controller.signal.aborted) setSourceError(caught.message); })
+      .finally(() => { if (!controller.signal.aborted) setReadingSources(false); });
+    return () => controller.abort();
+  }, [studentId, subject, sourceRefresh]);
+  React.useEffect(() => {
+    function restore() {
+      const saved = readCourseFilters(window.location.search);
+      if (saved.type === (studentId ? 'adult' : 'primary')) saved.type = 'all';
+      if (!studentId) saved.grade = 'all';
+      setFilters(saved);
+    }
+    restore();
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, [studentId]);
   function update(patch: Partial<CourseFilters>, replace = false) {
     const next = { ...filters, ...patch }; setFilters(next);
     const params = writeCourseFilters(new URLSearchParams(window.location.search), next);
     window.history[replace ? 'replaceState' : 'pushState'](null, '', '/studio?' + params);
   }
-  const rows = libraryCourses(courses, classroom,sourceCourses), visible = filterLibraryCourses(rows, filters);
+  const rows = libraryCourses(courses, studentId ? null : classroom, sourceCourses);
+  const visible = filterLibraryCourses(rows, filters);
+  const independentCourse = rows.find(row => row.source === 'authored');
   const lessonList = classroom?.course.units.flatMap(unit => unit.lectures.flatMap(lecture => lecture.lessons)) ?? [];
   const reading = classroom?.readingProgress ?? classroom?.progress ?? [];
   const progress = new Map(reading.map(row => [row.lessonId, row]));
@@ -28,8 +56,9 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
   const nextLesson = lessonList.find(lesson => lesson.id === recent?.lessonId && !recent.completed) ?? lessonList.find(lesson => !progress.get(lesson.id)?.completed) ?? lessonList[0];
   function link(base: string) {
     const [pathname, query] = base.split('?'), params = writeCourseFilters(new URLSearchParams(query), filters);
-    if (pathname === '/studio/classroom') { if (studentId) params.set('returnStudent', studentId); params.set('returnSubject', subject); }
-    else { if (studentId) params.set('student', studentId); params.set('subject', subject); }
+    if (!studentId) params.set('courseScope', 'adult');
+    else if (pathname === '/studio/classroom') { params.set('returnStudent', studentId); params.set('returnSubject', subject); }
+    else { params.set('student', studentId); params.set('subject', subject); }
     return pathname + '?' + params;
   }
   function resume(row: LibraryCourse) {
@@ -56,12 +85,20 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
     <div className="ws-course-filters"><div role="tablist" aria-label="课程状态">{(['all', 'new', 'active', 'complete'] as const).map((value, index) => <button key={value} role="tab" aria-selected={filters.state === value} onClick={() => update({ state: value })}>{['全部', '未开始', '进行中', '已完成'][index]}</button>)}</div>
       <label>⌕<input aria-label="搜索课程" maxLength={180} placeholder="搜索名称、目标、教材…" value={filters.query} onChange={event => update({ query: event.target.value }, true)}/></label></div>
     <div className="ws-library-options">
-      <label>课程类型<select aria-label="课程类型" value={filters.type} onChange={event => update({ type: event.target.value as CourseFilters['type'] })}><option value="all">全部类型</option><option value="adult">成人独立课</option><option value="primary">学生学习课</option></select></label>
+      <label>课程类型<select aria-label="课程类型" value={filters.type} onChange={event => update({ type: event.target.value as CourseFilters['type'] })}>
+        <option value="all">全部类型</option>{studentId ? <option value="primary">学生学习课</option> : <option value="adult">成人独立课</option>}
+      </select></label>
+      {studentId && <label>课程年级<select aria-label="课程年级" value={filters.grade} onChange={event => update({ grade: event.target.value })}>
+        <option value="all">全部年级</option>
+        {Array.from({ length: 12 }, (_, index) => <option key={index} value={index + 1}>{index + 1}年级</option>)}
+        <option value="unknown">未标年级</option>
+      </select></label>}
       <label>内容来源<select aria-label="内容来源" value={filters.source} onChange={event => update({ source: event.target.value as CourseFilters['source'] })}><option value="all">全部来源</option><option value="authored">自编主题课程</option><option value="curriculum">教材与学习范围课程</option><option value="material">自己的资料课程</option></select></label>
       <label>最近学习<select aria-label="最近学习" value={filters.recent} onChange={event => update({ recent: event.target.value as CourseFilters['recent'] })}><option value="all">不限时间</option><option value="7">近7天</option><option value="30">近30天</option></select></label>
       <label>排序<select aria-label="课程排序" value={filters.sort} onChange={event => update({ sort: event.target.value as CourseFilters['sort'] })}><option value="recent">最近学习</option><option value="added">最近添加</option><option value="title">课程名称</option></select></label>
     </div>
     <div className="ws-library-result"><p role="status">显示 {visible.length} / {rows.length} 门课程</p>{filtered && <button onClick={() => update(defaultCourseFilters)}>清除筛选</button>}</div>
+    {studentId && <p className="ws-library-meaning">课程年级按教材或课程记录筛选，未标年级的资料课可单独查看。切换年级不会修改学习档案。</p>}
     <p className="ws-library-meaning">“已完成”指本课程讲解已读；课堂练习、项目和独立测量分别保留记录。</p>
     {sourceError&&<p role="alert" className="ws-library-source-error">资料课程暂未读取，尚未计入上面的列表。{sourceError}<button onClick={()=>setSourceRefresh(value=>value+1)}>重试读取资料课程</button></p>}
     <div className="ws-course-library">{visible.map(row => {
@@ -73,11 +110,25 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
         <Link className="ws-ticket-next" href={row.state === 'complete' ? row.sourceCourse?link('/studio/source-courses?course='+row.id):row.course ? link('/studio?view=courses&course=' + encodeURIComponent(row.id)) : link('/studio/classroom?panel=practices') : resume(row)}><small>{row.state === 'complete' ? '接下来' : row.state === 'active' ? '继续断点' : '接下来'}</small><em>{row.state === 'complete' ? '复盘' : '讲座'}</em><b>{row.state === 'complete' ? '核对练习与单元表现' : nextTitle ?? '查看课程'}</b><span>{row.course?.status === 'draft' ? '查看课程与考核 →' : row.state === 'complete' ? '查看课程记录 →' : row.state === 'new' ? '开始学习 →' : '继续学习 →'}</span></Link>
       </article>;
     })}
-      {visible.length === 0 && <div className="ws-empty"><h2>{filters.query ? '没有匹配的课程' : filters.state === 'complete' ? '还没有完成的课程' : '当前条件下没有课程'}</h2><p>清除筛选，或调整类型、来源和学习时间。</p><button onClick={() => update(defaultCourseFilters)}>查看全部课程</button></div>}
+      {!visible.length && readingSources && <p role="status">正在读取资料课程…</p>}
+      {!visible.length && !readingSources && !sourceError && (studentId && !filtered
+        ? <div className="ws-empty ws-add-course"><h2>这门学科还没有课程</h2>
+          <p>先确认教材和已学范围，再选择要学习的课时或知识点。</p>
+          <div>
+            <Link href={workspaceHref('assessment', { studentId, subject })}>确认已学范围</Link>
+            <button type="button" onClick={event => onAdd(event.currentTarget)}>按学习范围添加课程</button>
+          </div>
+        </div>
+        : <div className="ws-empty"><h2>{filters.query ? '没有匹配的课程' : filters.state === 'complete' ? '还没有完成的课程' : '当前条件下没有课程'}</h2>
+          <p>清除筛选，或调整类型、来源和学习时间。</p><button onClick={() => update(defaultCourseFilters)}>查看全部课程</button></div>)}
     </div></div>
-    <aside className="ws-course-summary"><section><header><span>{weekOffset === 0 ? '本周' : reference.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' }) + ' 起'}</span><div><button aria-label="上一周学习记录" onClick={() => setWeekOffset(value => value - 1)}>‹</button><button aria-label="下一周学习记录" disabled={weekOffset >= 0} onClick={() => setWeekOffset(value => value + 1)}>›</button></div></header>
+    <aside className="ws-course-summary">{classroom && independentCourse && <section>
+      <header><span>{weekOffset === 0 ? '本周' : reference.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' }) + ' 起'}</span>
+        <div><button aria-label="上一周学习记录" onClick={() => setWeekOffset(value => value - 1)}>‹</button>
+          <button aria-label="下一周学习记录" disabled={weekOffset >= 0} onClick={() => setWeekOffset(value => value + 1)}>›</button></div></header>
       <h2>已读 {dayCounts.reduce((sum, value) => sum + value, 0)} 个微课</h2><p>成人独立课已读微课的最近学习日期。</p><div className="ws-week-strip">{days.map((day, index) => <div key={index} data-today={day.toDateString() === new Date().toDateString()}><small>{['一', '二', '三', '四', '五', '六', '日'][index]}</small><b>{dayCounts[index]}</b></div>)}</div>
-      {classroom && <Link className="ws-resume-card" href={resume(rows.find(row => row.type === 'adult')!)}><small>继续成人独立课</small><b>{classroom.course.title}</b><span>{nextLesson?.title} →</span></Link>}</section>
+      <Link className="ws-resume-card" href={resume(independentCourse)}><small>继续成人独立课</small><b>{classroom.course.title}</b><span>{nextLesson?.title} →</span></Link>
+    </section>}
       <section><h2>学习工具</h2><p>把资料、安排和复盘接回课程。</p><Link className="ws-tool-link" href={link('/studio?view=materials')}>资料与学案 <span>→</span></Link><Link className="ws-tool-link" href={link('/studio?view=calendar')}>安排学习时间 <span>→</span></Link><Link className="ws-tool-link" href={link('/studio?view=history')}>查看学习历史 <span>→</span></Link>{studentId && <Link className="ws-tool-link" href={programmingHref}><span>GESP C++ · 独立编程轨道<small className="ws-track-note">概念、跟踪、代码实现和保持分别记录</small></span><span>→</span></Link>}</section>
     </aside>
   </section>;

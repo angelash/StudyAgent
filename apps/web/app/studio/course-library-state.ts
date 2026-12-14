@@ -2,15 +2,16 @@ import type { ClassroomCatalog, StudioCourse, SourceCourseSummary } from '@study
 
 export type CourseFilters = {
   query: string;
+  grade: string;
   state: 'all' | 'new' | 'active' | 'complete';
   type: 'all' | 'adult' | 'primary';
   source: 'all' | 'authored' | 'curriculum' | 'material';
   recent: 'all' | '7' | '30';
   sort: 'recent' | 'added' | 'title';
 };
-export const defaultCourseFilters: CourseFilters = { query: '', state: 'all', type: 'all', source: 'all', recent: 'all', sort: 'recent' };
+export const defaultCourseFilters: CourseFilters = { query: '', grade: 'all', state: 'all', type: 'all', source: 'all', recent: 'all', sort: 'recent' };
 const keys: Record<keyof CourseFilters, string> = {
-  query: 'courseQuery', state: 'courseState', type: 'courseType', source: 'courseSource', recent: 'courseRecent', sort: 'courseSort'
+  query: 'courseQuery', grade: 'courseGrade', state: 'courseState', type: 'courseType', source: 'courseSource', recent: 'courseRecent', sort: 'courseSort'
 };
 export function readCourseFilters(search: string): CourseFilters {
   const p = new URLSearchParams(search);
@@ -18,7 +19,8 @@ export function readCourseFilters(search: string): CourseFilters {
     const input = p.get(keys[key]) as CourseFilters[K];
     return options.includes(input) ? input : defaultCourseFilters[key];
   }
-  return { query: (p.get(keys.query) ?? '').slice(0, 180), state: value('state', ['all', 'new', 'active', 'complete']),
+  return { query: (p.get(keys.query) ?? '').slice(0, 180), grade: value('grade',['all','unknown',...Array.from({length:12},(_,i) => String(i+1))]),
+    state: value('state', ['all', 'new', 'active', 'complete']),
     type: value('type', ['all', 'adult', 'primary']), source: value('source', ['all', 'authored', 'curriculum','material']),
     recent: value('recent', ['all', '7', '30']), sort: value('sort', ['recent', 'added', 'title']) };
 }
@@ -32,7 +34,8 @@ export function writeCourseFilters(params: URLSearchParams, filters: CourseFilte
 export function copyCourseFilters(search: string, params: URLSearchParams) { return writeCourseFilters(params, readCourseFilters(search)); }
 export function courseLibraryHref(search: string) {
   const source = new URLSearchParams(search), params = copyCourseFilters(search, new URLSearchParams({ view: 'courses' }));
-  const student = source.get('returnStudent') || source.get('student'), subject = source.get('returnSubject') || source.get('subject');
+  const student = source.get('returnStudent') || source.get('student') || source.get('studentId'), subject = source.get('returnSubject') || source.get('subject');
+  if (!student && (source.get('courseScope') === 'adult' || source.get('audience') === 'independent')) params.set('courseScope', 'adult');
   if (student) params.set('student', student);
   if (subject && ['math', 'chinese', 'english', 'chemistry'].includes(subject)) params.set('subject', subject);
   return '/studio?' + params;
@@ -43,6 +46,7 @@ export type LibraryCourse = {
   total: number; viewed: number; state: Exclude<CourseFilters['state'], 'all'>;
   lastStudied: string | null; added: string | null; searchText: string;
   course?: StudioCourse;
+  grade?: number;
   sourceCourse?:SourceCourseSummary;
 };
 function latest(values: Array<string | null | undefined>) { return values.filter((v): v is string => Boolean(v)).sort().at(-1) ?? null; }
@@ -51,12 +55,12 @@ export function libraryCourses(courses: StudioCourse[], classroom: ClassroomCata
     const lessons = course.units.flatMap(unit => unit.lessons).filter(lesson => lesson.kind === 'learn');
     const viewed = lessons.filter(lesson => course.learningProgress?.viewedLessonIds.includes(lesson.id)).length;
     const lastStudied = course.learningProgress?.updatedAt ?? null;
-    return { id: course.id, title: course.title, type: 'primary', source: 'curriculum', total: lessons.length, viewed,
+    return { id: course.id, grade: course.grade, title: course.title, type: 'primary', source: 'curriculum', total: lessons.length, viewed,
       state: lessons.length > 0 && viewed === lessons.length ? 'complete' : lastStudied ? 'active' : 'new',
       lastStudied, added: course.createdAt, searchText: [course.title, course.objective, course.textbookVersion, course.grade + '年级', course.subject].join(' '), course };
   });
   for(const course of sourceCourses.filter(course=>course.status==='active'))rows.push({id:course.id,title:course.title,type:course.studentId?'primary':'adult',source:'material',
-    total:course.lessonCount,viewed:course.viewed,state:course.lessonCount>0&&course.viewed===course.lessonCount?'complete':course.lastStudied?'active':'new',lastStudied:course.lastStudied,
+    grade:course.grade,total:course.lessonCount,viewed:course.viewed,state:course.lessonCount>0&&course.viewed===course.lessonCount?'complete':course.lastStudied?'active':'new',lastStudied:course.lastStudied,
     added:course.createdAt,searchText:[course.title,course.goal,'资料 PDF 生成课程'].join(' '),sourceCourse:course});
   if (classroom) {
     const lessons = classroom.course.units.flatMap(unit => unit.lectures.flatMap(lecture => lecture.lessons));
@@ -72,6 +76,7 @@ export function libraryCourses(courses: StudioCourse[], classroom: ClassroomCata
 export function filterLibraryCourses(rows: LibraryCourse[], filters: CourseFilters, now = Date.now()) {
   const query = filters.query.trim().toLocaleLowerCase();
   return rows.filter(row => (!query || row.searchText.toLocaleLowerCase().includes(query)) &&
+    (filters.grade === 'all' || filters.grade === String(row.grade ?? 'unknown')) &&
     (filters.state === 'all' || filters.state === row.state) && (filters.type === 'all' || filters.type === row.type) &&
     (filters.source === 'all' || filters.source === row.source) && (filters.recent === 'all' ||
       Boolean(row.lastStudied && Date.parse(row.lastStudied) >= now - Number(filters.recent) * 86400000)))

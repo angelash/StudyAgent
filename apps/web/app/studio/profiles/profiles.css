@@ -1,0 +1,22 @@
+.workspace-profiles .workspace-page-row h2 { overflow-wrap: anywhere; }
+.workspace-profiles .profile-saved { margin-top: 6px; color: var(--study-success); }
+.workspace-profiles .workspace-profile-create h2 { margin-bottom: 6px; }
+.workspace-profiles .workspace-profile-create p { margin: 0; font-size: 14px; }
+.workspace-profiles .workspace-button.profile-primary {
+  color: #fff;
+  background: var(--study-accent);
+  border-color: var(--study-accent);
+  cursor: pointer;
+}
+.workspace-profiles .workspace-button.profile-primary:disabled {
+  color: var(--study-accent);
+  background: var(--study-selected);
+  border-color: transparent;
+  cursor: default;
+}
+.workspace-profiles .profile-primary:not(:disabled):hover { background: var(--study-info); }
+@media (max-width: 600px) {
+  .workspace-profiles .workspace-profile-links { width: 100%; }
+  .workspace-profiles .profile-primary { width: 100%; }
+  .workspace-profiles .workspace-profile-links .workspace-button:not(.profile-primary) { flex: 1 0 40%; }
+}

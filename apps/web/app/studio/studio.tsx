@@ -21,7 +21,7 @@ import './workspace.css';
 import { CourseBuilder } from './course-builder';
 import { CourseWorkspace } from './course-workspace';
 import { upgradeCourseRevision } from '../../lib/course-upgrade-copy';
-import { copyCourseFilters } from './course-library-state';
+import { copyCourseFilters, readCourseFilters, writeCourseFilters, type CourseFilters } from './course-library-state';
 import { StudioInstantAssistant } from './studio-instant-assistant';
 import { copyAssistantContext, assistantNavigationKeys, courseAssistantHref } from '../../lib/assistant-course-navigation';
 import { ChemistryEnrollment, ChemistryCheckpoints, ChemistryReferences } from './chemistry-course-tools';
@@ -59,7 +59,7 @@ function LearningStudioWorkspace({identity}:{identity:ReturnType<typeof useSessi
   const route = useSearchParams();
   const routeKey = JSON.stringify(['view','mode','subject','student','studentId','courseScope','audience','course','whiteboard',...assistantNavigationKeys].map(key=>route.get(key)));
   const { catalog: modelCatalog, modelId, setModelId, error: modelError, reload: reloadModels } = useXiaojiuModels(Boolean(identity));
-  const [classroom,setClassroom] = React.useState<ClassroomCatalog|null>(null);
+  const [adultCatalog,setAdultCatalog] = React.useState<ClassroomCatalog|null>(null);
   const [locationVersion,setLocationVersion] = React.useState(0);
   const loadGeneration = React.useRef(0);
   const [view,setView] = React.useState<View>('home'), [mode,setMode] = React.useState<Mode>('craft');
@@ -67,7 +67,15 @@ function LearningStudioWorkspace({identity}:{identity:ReturnType<typeof useSessi
   const [overview,setOverview] = React.useState<StudioOverview|null>(null), [active,setActive] = React.useState<StudioCourse|null>(null);
   const [chemistryCatalog,setChemistryCatalog] = React.useState<ChemistryCatalog|null>(null);
   const chemistry = subject === 'chemistry' && chemistryCatalog?.studentId === studentId ? chemistryCatalog : null;
-  const [prompt,setPrompt] = React.useState(''), [busy,setBusy] = React.useState(false), [error,setError] = React.useState('');
+  const [topics, setTopics] = React.useState<Record<string, string>>({});
+  const scopeKey = studentId ? JSON.stringify([studentId, subject]) : 'self';
+  const prompt = topics[scopeKey] ?? '';
+  function setPrompt(value: string) { setTopics(current => ({ ...current, [scopeKey]: value })); }
+  const savedFilters = React.useRef(new Map<string, CourseFilters>());
+  const scopeFocus = React.useRef<'learner' | 'subject' | null>(null);
+  const learnerPicker = React.useRef<HTMLSelectElement | null>(null);
+  const subjectPicker = React.useRef<HTMLSelectElement | null>(null);
+  const [busy,setBusy] = React.useState(false), [error,setError] = React.useState('');
   const [tool,setTool] = React.useState('Concept Explanation'), [toolsOpen,setToolsOpen] = React.useState(false);
   const [showBuilder,setShowBuilder] = React.useState(false);
   const builderReturnFocus = React.useRef<HTMLElement | null>(null);
@@ -81,7 +89,37 @@ function LearningStudioWorkspace({identity}:{identity:ReturnType<typeof useSessi
   const [plannerRequest,setPlannerRequest] = React.useState(0);
   function navigate(next:View, course?:StudioCourse, materialTab?:'personal'|'packs') { setView(next);setActive(course??null);const query=new URLSearchParams(window.location.search),params=copyAssistantContext(query,copyCourseFilters(window.location.search,new URLSearchParams({view:next,subject,mode})));if(studentId&&query.get('courseScope')!=='adult')params.set('student',studentId);if(query.get('courseScope')==='adult')params.delete('subject');if(course){params.set('course',course.id);params.set('courseRevision',String(upgradeCourseRevision(course)));}if(next==='materials')params.set('tab',materialTab??'personal');window.history.pushState(null,'','/studio?'+params); }
   function changeScope(id:string,nextSubject:StudioSubject){requestControlledCopyExit(()=>applyScopeChange(id,nextSubject));}
-  function applyScopeChange(id:string, nextSubject:StudioSubject) { const previous=new URLSearchParams(window.location.search),requestedView=previous.get('view');const nextView=Object.keys(labels).includes(requestedView??'')?requestedView as View:view;setView(nextView);if(id!==studentId||nextSubject!==subject){loadGeneration.current++;setOverview(null);setActive(null);setVisual(null);}setStudentId(id);setSubject(nextSubject);setShowBuilder(false);setError('');const params=new URLSearchParams({view:nextView,subject:nextSubject,mode});if(nextView==='materials'){copyMaterialsState(previous,params,false);if(!id&&['files','packs'].includes(params.get('tab')??''))params.set('tab','personal');}if(previous.get('audience')==='course')copyAssistantContext(previous,params);if(id)params.set('student',id);else{params.set('courseScope','adult');params.delete('subject');}window.history.pushState(null,'','/studio?'+params);setLocationVersion(value=>value+1); }
+  function applyScopeChange(id: string, nextSubject: StudioSubject) {
+    const previous = new URLSearchParams(window.location.search), requestedView = previous.get('view');
+    const nextView = Object.keys(labels).includes(requestedView ?? '') ? requestedView as View : view;
+    setView(nextView);
+    if (id !== studentId || nextSubject !== subject) {
+      scopeFocus.current = id !== studentId ? 'learner' : 'subject';
+      loadGeneration.current++; setOverview(null); setActive(null); setVisual(null);
+    }
+    setStudentId(id); setSubject(nextSubject); setShowBuilder(false); setError('');
+    const params = new URLSearchParams({ view: nextView, subject: nextSubject, mode });
+    if (nextView === 'courses') {
+      savedFilters.current.set(scopeKey, readCourseFilters(window.location.search));
+      const saved = savedFilters.current.get(id ? JSON.stringify([id, nextSubject]) : 'self');
+      if (saved) writeCourseFilters(params, saved);
+    }
+    if (nextView === 'materials') {
+      copyMaterialsState(previous, params, false);
+      if (!id && ['files', 'packs'].includes(params.get('tab') ?? '')) params.set('tab', 'personal');
+    }
+    if (previous.get('audience') === 'course' && id && studentId) copyAssistantContext(previous, params);
+    if (id) params.set('student', id);
+    else { params.set('courseScope', 'adult'); params.delete('subject'); }
+    window.history.pushState(null, '', '/studio?' + params);
+    setLocationVersion(value => value + 1);
+  }
+  React.useEffect(() => {
+    if (!overview || !scopeFocus.current) return;
+    const ref = scopeFocus.current === 'subject' ? subjectPicker : learnerPicker;
+    scopeFocus.current = null;
+    if (document.activeElement === document.body) ref.current?.focus();
+  }, [overview]);
   function resetContext() { clearLearningContext(); loadGeneration.current++;window.location.replace('/studio?student=&subject=math'); }
   React.useEffect(()=>{
     const params=new URLSearchParams(window.location.search),nextView=params.get('view'),nextSubject=params.get('subject');
@@ -95,7 +133,16 @@ function LearningStudioWorkspace({identity}:{identity:ReturnType<typeof useSessi
     if(subjects.some(([value])=>value===selected.subject))setSubject(selected.subject);
     setShowBuilder(false);setLocationVersion(value=>value+1);
   },[routeKey]);
-  React.useEffect(()=>{if(identity&&identity.role!=='student')void sharedRequest<ClassroomCatalog>('/learning/classroom/catalog').then(setClassroom).catch(error=>setError(error.message));},[identity]);
+  const adultSelected = Boolean(identity && identity.role !== 'student' && overview && !overview.selected && !studentId);
+  React.useEffect(() => {
+    setAdultCatalog(null);
+    if (!adultSelected) return;
+    const controller = new AbortController();
+    void sharedRequest<ClassroomCatalog>('/learning/classroom/catalog', { signal: controller.signal })
+      .then(value => { if (!controller.signal.aborted) setAdultCatalog(value); })
+      .catch(error => { if (!controller.signal.aborted) setError(error.message); });
+    return () => controller.abort();
+  }, [identity, adultSelected]);
 
   const load = React.useCallback(async () => {
     if (!identity) return;
@@ -183,19 +230,40 @@ function LearningStudioWorkspace({identity}:{identity:ReturnType<typeof useSessi
   if(!identity)return <main className="workspace-entry"><Mark/><h1>进入 StudyAgent 学习工作台</h1><p>用自己的身份继续课程、练习和学习记录。</p><Link className="workspace-button" href={'/student/login?'+new URLSearchParams({returnTo:loginReturn})}>孩子使用学习码进入 →</Link><Link className="workspace-button" href={'/parent/login?'+new URLSearchParams({returnTo:loginReturn})}>家长 / 教师登录 →</Link><Link href="/">了解 StudyAgent</Link></main>;
   const locationQuery=new URLSearchParams(typeof window==='undefined'?'':window.location.search);
   const independentWorkspace=identity.role!=='student'&&(readLearningContext(identity.id,typeof window==='undefined'?'':window.location.search).audience==='self'||!!overview&&!overview.children.length&&!studentId||mode==='instant'&&(locationQuery.has('lectureCourse')||!studentId));
-  const courses=[...(overview?.courses??[]), ...(chemistry?.course && !overview?.courses.some(course=>course.id===chemistry.course!.id) ? [chemistry.course] : [])], feed=overview?.feed??[], activities=overview?.activities??[];
+  const classroom = adultSelected && independentWorkspace ? adultCatalog : null;
+  const currentProfile = overview?.selected?.id === studentId && overview.selected.subject === subject ? overview.selected : null;
+  const libraryReady = independentWorkspace ? adultSelected : Boolean(currentProfile);
+  const courses = currentProfile && !independentWorkspace
+    ? [...(overview?.courses ?? []), ...(chemistry?.course && !overview?.courses.some(course => course.id === chemistry.course!.id) ? [chemistry.course] : [])]
+    : [];
+  const feed = currentProfile && !independentWorkspace ? overview?.feed ?? [] : [];
+  const activities = currentProfile && !independentWorkspace ? overview?.activities ?? [] : [];
   const visualExample = independentWorkspace ? ['把概念之间的关系讲清楚','围绕自己的学习目标展开'] : { math:['用图形解释异分母加法','通分、合并与验算'], chemistry:['比较物理变化与化学变化','观察现象与新物质的证据'], chinese:['比较人物描写的依据','从语句回到人物与情境'], english:['比较一般现在时与过去时','时间线索与动词形式'] }[subject];
   const lastReading = [...(classroom?.readingProgress ?? classroom?.progress ?? [])].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0];
   const lastLesson = classroom?.course.units.flatMap(unit=>unit.lectures.flatMap(lecture=>lecture.lessons)).find(lesson=>lesson.id===lastReading?.lessonId);
   const workspaceContext = { studentId: independentWorkspace ? undefined : studentId || identity.studentId, subject, ...(independentWorkspace ? { audience: 'self' as const } : {}) };
   return <main className="sa-app ws-app" data-view={view}>
     <StudioNavigation context={workspaceContext} active={view} onNavigate={navigate} onCreate={overview ? ()=>openCourseCraft() : undefined} recent={[
-      ...(lastReading && lastLesson ? [{title:lastLesson.title,detail:classroom!.course.title,href:'/studio/classroom?'+new URLSearchParams({lesson:lastReading.lessonId,session:lastReading.sessionId})}] : []),
+      ...(lastReading && lastLesson ? [{title:lastLesson.title,detail:classroom!.course.title,href:'/studio/classroom?'+new URLSearchParams({courseScope:'adult',lesson:lastReading.lessonId,session:lastReading.sessionId})}] : []),
       ...activities.slice(0,3).map(activity=>({title:activity.title,detail:activity.detail,href:activity.href}))]}/>
     <section className="sa-stage"><header className="sa-top"><div><strong>{labels[view]}</strong>
-      {overview && <select aria-label="学习对象" disabled={identity.role==='student'} value={independentWorkspace?'self':studentId} onChange={event=>changeScope(event.target.value==='self'?'':event.target.value,subject)}>{identity.role!=='student'&&<option value="self">我自己 · 独立学习</option>}{overview.children.map(child=><option key={child.id} value={child.id}>{child.nickname} · {child.grade}年级</option>)}</select>}
-      {!independentWorkspace&&<select aria-label="学科" value={subject} onChange={event=>changeScope(studentId,event.target.value as StudioSubject)}>{subjects.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>}
-    </div><div><Link href="/studio/classroom">教学课堂 ↗</Link>{!independentWorkspace&&<Link href={workspaceHref('reports',workspaceContext)}>学习报告</Link>}</div></header>{error&&<div className="sa-error" role="alert"><span>{error}</span><div><button onClick={()=>void load()}>重新读取</button><button onClick={resetContext}>重新选择可用档案</button></div></div>}
+      {overview && <label className="ws-learning-for"><span>{independentWorkspace ? '学习对象' : '正在为'}</span>
+        <select ref={learnerPicker} aria-label="学习对象" disabled={identity.role === 'student'} value={independentWorkspace ? 'self' : studentId}
+          onChange={event => changeScope(event.target.value === 'self' ? '' : event.target.value, subject)}>
+          {identity.role !== 'student' && <option value="self">我自己 · 独立学习</option>}
+          {overview.children.map(child => <option key={child.id} value={child.id}>{child.nickname} · {child.grade}年级</option>)}
+        </select>
+      </label>}
+      {!independentWorkspace&&<select ref={subjectPicker} aria-label="学科" value={subject} onChange={event=>changeScope(studentId,event.target.value as StudioSubject)}>{subjects.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>}
+    </div><div>
+      {adultSelected && <Link href="/studio/classroom?courseScope=adult">教学课堂 ↗</Link>}
+      {!independentWorkspace && <Link href={workspaceHref('reports', workspaceContext)}>学习报告</Link>}
+    </div></header>
+    {error && <div className="sa-error" role="alert"><span>{error}</span><div><button onClick={() => void load()}>重新读取</button>
+      <button onClick={resetContext}>重新选择可用档案</button></div></div>}
+    {adultSelected && identity.role === 'parent' && !overview?.children.length && (view === 'home' || view === 'courses') &&
+      <aside className="ws-first-profile"><span>想陪孩子一起学习？</span>
+        <Link className="workspace-button" href="/studio/profiles">添加孩子档案</Link></aside>}
       {view==='home'&&overview&&<section className={'sa-home'+(mode==='instant'?' sa-reference-assistant':'')}><WorkspaceNextAction actorId={identity.id} context={workspaceContext} classroom={classroom}/>{mode==='craft'&&<nav className="workspace-home-shortcuts" aria-label="今天要做的事"><Link href={workspaceHref('tasks',workspaceContext)}>学习任务</Link>{!independentWorkspace&&<Link href={workspaceHref('profiles',workspaceContext)}>诊断与报告</Link>}</nav>}<div className={'sa-tabs'+(mode==='instant'?' home-mode-tabs':'')}><button className={'home-mode-tab'+(mode==='craft'?' active':'')} data-active={mode==='craft'} onClick={()=>changeMode('craft')}>Craft Courses</button><button className={'home-mode-tab'+(mode==='instant'?' active':'')} data-active={mode==='instant'} onClick={()=>changeMode('instant')}>Instant Assistance</button></div>{mode==='craft'&&<><div className="sa-hero"><h1>今天，想学些什么？</h1><p>创建一门课程，或从一个具体问题开始。</p></div><CourseCraftWorkspace actorId={identity.id} studentId={studentId} subject={subject} prompt={prompt} setPrompt={setPrompt} catalog={modelCatalog} modelId={modelId} setModelId={setModelId} modelError={modelError} reloadModels={reloadModels} onAdvanced={()=>setShowBuilder(true)}/><div className="sa-prompts"><button onClick={()=>{changeMode('instant');setPrompt(visualExample[0]);const a=overview?.selected?.atoms.find(x=>x.teaching?.visual);if(a)setVisual(a);}}><b>可视化</b><span>{visualExample[0]}</span><small>{visualExample[1]}</small></button><button onClick={()=>{if(independentWorkspace)window.location.assign('/studio/source-courses?new=1');else{setPrompt('从已知点生成练习');setShowBuilder(true);}}}><b>{independentWorkspace?'资料课程':'个性化练习'}</b><span>{independentWorkspace?'用自己的资料设计课程':'从我的已知点生成练习'}</span><small>{independentWorkspace?'先核对来源和学习目标':'只覆盖已确认范围'}</small></button><button onClick={()=>independentWorkspace?window.location.assign(workspaceHref('tasks',workspaceContext)):navigate('feed')}><b>{independentWorkspace?'学习任务':'主动学习'}</b><span>{independentWorkspace?'回到自己的课程记录':'看看今天最值得做什么'}</span><small>{independentWorkspace?'接着上次保存的位置':'按教育优先级排序'}</small></button></div>
         </>}
         {mode==='instant'&&<StudioInstantAssistant identity={identity} studentId={studentId} subject={subject} locationVersion={locationVersion} whiteboardBusy={busy} onWhiteboard={text=>void makeWhiteboard(text)} onWorkspace={(target,packs)=>{navigate(target,undefined,packs?'packs':undefined);if(target==='calendar')setPlannerRequest(value=>value+1);}}/>}
@@ -203,13 +271,28 @@ function LearningStudioWorkspace({identity}:{identity:ReturnType<typeof useSessi
         {mode==='craft'&&<><div className="sa-section-head"><h2>{active?'从课程继续':'你的学习路径'}</h2><button onClick={openCourseCraft}>创建课程</button></div>
         {courses.length?<div className="sa-cards">{courses.map(c=><button key={c.id} onClick={()=>navigate('courses',c)}><span>{c.grade}年级</span><h3>{c.title}</h3><p>{c.objective}</p><small>{c.units.length} 单元 · {c.focusAtomIds.length} 目标</small></button>)}</div>:<div className="sa-empty"><h3>还没有课程</h3><p>输入想学的主题，AI 会检索资料、了解偏好并规划课程。</p><button onClick={openCourseCraft}>生成第一门课程</button></div>}
         </>}</section>}
-      {view==='courses'&&<section className="ws-course-page">{active?<CourseWorkspace key={active.id} course={active} actor={identity} selected={overview?.selected??null} enrollmentPreview={Boolean(chemistry?.course?.id===active.id&&!chemistry.courseId)} onChanged={refreshCourse} onConfirmed={course=>{navigate('courses',course);void load();}}>{(course,versionControls,archived)=><CourseView key={course.id+':'+upgradeCourseRevision(course)} course={course} versionControls={versionControls} archived={archived} chemistry={chemistry?.course?.id===course.id&&!archived?chemistry:null} onCourseChanged={refreshCourse} back={()=>navigate('courses')}/>}</CourseWorkspace>:<MyCourses key={studentId+subject} courses={courses} classroom={classroom} studentId={studentId} subject={subject} programmingHref={identity.role==='student'?'/student/gesp':identity.role==='admin'?'/admin/gesp':'/parent/gesp?'+new URLSearchParams({studentId})} onCreate={openCourseCraft} onOpen={course=>navigate('courses',course)}/>}</section>}
+      {view === 'courses' && libraryReady && <section className="ws-course-page">
+        {active && active.studentId === studentId && active.subject === subject
+          ? <CourseWorkspace key={active.id} course={active} actor={identity} selected={currentProfile}
+              enrollmentPreview={Boolean(chemistry?.course?.id === active.id && !chemistry.courseId)}
+              onChanged={refreshCourse} onConfirmed={course => { navigate('courses', course); void load(); }}>
+              {(course, versionControls, archived) => <CourseView key={course.id + ':' + upgradeCourseRevision(course)}
+                course={course} versionControls={versionControls} archived={archived}
+                chemistry={chemistry?.course?.id === course.id && !archived ? chemistry : null}
+                onCourseChanged={refreshCourse} back={() => navigate('courses')}/>}
+            </CourseWorkspace>
+          : <MyCourses key={scopeKey} courses={courses} classroom={classroom} studentId={studentId} subject={subject}
+              programmingHref={identity.role === 'student' ? '/student/gesp' : identity.role === 'admin' ? '/admin/gesp' : '/parent/gesp?' + new URLSearchParams({studentId})}
+              onCreate={openCourseCraft}
+              onAdd={trigger => { builderReturnFocus.current = trigger; setShowBuilder(true); }}
+              onOpen={course => navigate('courses', course)}/>}
+      </section>}
       {view==='feed'&&<section className="sa-page"><div className="sa-page-head"><h1>Learning Feed</h1><small>{overview?.day}</small></div>{feed.map((f,i)=><a className="sa-feed" data-primary={i===0} key={f.id} href={f.href}><b>{String(i+1).padStart(2,'0')}</b><div><small>{f.kind}</small><h2>{f.title}</h2><p>{f.reason}</p></div><span>→</span></a>)}</section>}
       {!overview&&!error&&<p className="ws-loading" role="status">正在加载学习工作台…</p>}
       {view==='calendar'&&overview&&<section className="sa-page"><IntegrationCalendar key={identity.id+studentId+subject} user={identity} studentId={studentId} subject={subject} value={overview.integrations}
         plans={overview.plans} atoms={overview.selected?.atoms??[]} canManage={identity.role!=='student'} openPlanner={plannerRequest}
         onChanged={load} onError={setError} onOpenWhiteboard={setActiveWhiteboard}/></section>}
-      {view==='history'&&<section className="sa-page"><div className="sa-page-head"><h1>学习历史</h1><Link className="workspace-button" href={workspaceHref('whiteboards',workspaceContext)}>AI白板 →</Link></div>{!activities.length&&<div className="ws-empty"><h2>还没有学习活动</h2><p>从课程开始，学习与练习记录会保存在这里。</p><Link href="/studio?view=courses">查看我的课程 →</Link></div>}{activities.map(a=><a className="sa-history" key={a.id} href={a.href}><time>{new Date(a.at).toLocaleString('zh-CN')}</time><div><h2>{a.title}</h2><p>{a.detail}</p></div></a>)}</section>}
+      {view==='history'&&<section className="sa-page"><div className="sa-page-head"><h1>学习历史</h1><Link className="workspace-button" href={workspaceHref('whiteboards',workspaceContext)}>AI白板 →</Link></div>{!activities.length&&<div className="ws-empty"><h2>还没有学习活动</h2><p>从课程开始，学习与练习记录会保存在这里。</p><Link href={workspaceHref('courses', workspaceContext)}>查看我的课程 →</Link></div>}{activities.map(a=><a className="sa-history" key={a.id} href={a.href}><time>{new Date(a.at).toLocaleString('zh-CN')}</time><div><h2>{a.title}</h2><p>{a.detail}</p></div></a>)}</section>}
       {view==='materials'&&overview&&<MaterialsWorkspace identity={identity} context={workspaceContext} overview={overview} onChanged={load} onOpenWhiteboard={setActiveWhiteboard} onError={setError}/>}
     </section>
     {showBuilder&&<CourseBuilder key={studentId+subject} studentId={studentId} subject={subject} selected={overview?.selected??null} initialTitle={prompt} returnFocus={builderReturnFocus.current} onClose={()=>{setShowBuilder(false);builderReturnFocus.current=null;}} onRefresh={load} onCreated={course=>{setShowBuilder(false);builderReturnFocus.current=null;navigate('courses',course);void load();}}/>}

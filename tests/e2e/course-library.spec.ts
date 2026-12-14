@@ -1,10 +1,22 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
+import { syntheticFamilyHeaders } from './synthetic-family';
 
 const api = `http://localhost:${process.env.E2E_API_PORT ?? '4107'}/api`;
+const adultCourse = (page: Page) => page.getByRole('link', { name: '打开课程：社会学概论', exact: true });
+async function expectChildLibrary(page: Page, studentId: string) {
+  await expect(page.getByLabel('学习对象', { exact: true })).toHaveValue(studentId);
+  await expect(page.getByRole('heading', { name: '我的课程', exact: true })).toBeVisible();
+  await expect(page.locator('.ws-course-ticket[data-course-type="adult"]')).toHaveCount(0);
+  await expect(page.getByLabel('课程类型').locator('option[value="adult"]')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '教学课堂 ↗', exact: true })).toHaveCount(0);
+  await expect(adultCourse(page)).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText(/社会学概论|继续成人独立课|成人独立课已读微课/);
+}
+
 async function fixture(page: Page, withCourses = true) {
   const key = `${Date.now()}-${Math.floor(Math.random() * 100000)}`, principal = `library-${key}@local.test`, credential = `Library-${key}`;
-  const registration = await fetch(api + '/auth/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ principal, credential }) });
+  const registration = await fetch(api + '/auth/register', { method: 'POST', headers: await syntheticFamilyHeaders(page), body: JSON.stringify({ principal, credential }) });
   expect(registration.status).toBe(201); const { data } = await registration.json();
   const headers = { 'content-type': 'application/json', authorization: 'Bearer ' + data.token };
   async function call(path: string, body: object) {
@@ -29,7 +41,11 @@ async function fixture(page: Page, withCourses = true) {
   await page.getByRole('button', { name: '登录，查看学习记录 →' }).click(); await expect(page).toHaveURL(/\/studio(?:\?|$)/);
   await page.evaluate(() => localStorage.setItem('studyagent.classroom.tour', 'done'));
   await page.goto('/studio?' + new URLSearchParams({ view: 'courses', ...(studentId ? { student: studentId } : {}), subject: 'math' }));
-  await expect(page.getByRole('link', { name: '打开课程：社会学概论' })).toBeVisible();
+  if (studentId) await expectChildLibrary(page, studentId);
+  else {
+    await expect(page.getByLabel('学习对象', { exact: true })).toHaveValue('self');
+    await expect(adultCourse(page)).toBeVisible();
+  }
   return { studentId, courses };
 }
 async function capture(page: Page, name: string) {
@@ -38,22 +54,104 @@ async function capture(page: Page, name: string) {
   await page.screenshot({ path: `data/qa/course-library/${name}.png`, fullPage: true });
 }
 
+test('a new family switches from profiles to the child library and back to independent courses', async ({ page }) => {
+  test.setTimeout(90000);
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  await fixture(page, false);
+  const profileLink = page.getByLabel('学习工作台导航', { exact: true }).getByRole('link', { name: '学习档案', exact: true });
+  await page.getByRole('link', { name: '添加孩子档案', exact: true }).click();
+  await expect(page).toHaveURL(/\/studio\/profiles(?:\?|$)/);
+  const nickname = '四年级选课验收';
+  await page.getByLabel('孩子昵称', { exact: true }).fill(nickname);
+  await page.getByLabel('当前年级', { exact: true }).selectOption('4');
+  const creating = page.waitForResponse(response => response.url().endsWith('/api/students') && response.request().method() === 'POST');
+  await page.getByRole('button', { name: '保存档案', exact: true }).click();
+  const reply = await creating; expect(reply.status()).toBe(201);
+  const { profile } = (await reply.json()).data;
+  expect(profile).toMatchObject({ nickname, grade: 4 });
+  await expect(page.getByRole('heading', { name: nickname, exact: true })).toBeVisible();
+  const child = page.getByRole('article', { name: nickname, exact: true });
+  await expect(child.getByRole('status').filter({ hasText: '档案已保存' })).toHaveText('档案已保存。选课时先打开数学，可在顶部切换学科。');
+  const switchLink = child.getByRole('link', { name: '切换到孩子并选课', exact: true });
+  await expect(switchLink).toBeFocused();
+  const adultReads: string[] = [];
+  page.on('request', request => {
+    const { pathname } = new URL(request.url());
+    if (pathname === '/api/learning/classroom/catalog') adultReads.push(pathname);
+  });
+  await switchLink.click();
+  await expect(page).toHaveURL(url => url.pathname === '/studio' && url.searchParams.get('view') === 'courses' &&
+    url.searchParams.get('student') === profile.id && url.searchParams.get('subject') === 'math' && !url.searchParams.has('courseScope'));
+  const learner = page.getByLabel('学习对象', { exact: true }), subject = page.getByLabel('学科', { exact: true });
+  const add = page.getByRole('button', { name: '按学习范围添加课程', exact: true });
+  await expectChildLibrary(page, profile.id);
+  await expect(page.getByText('正在为', { exact: true })).toBeVisible();
+  await expect(learner.locator('option:checked')).toHaveText(nickname + ' · 4年级');
+  await expect(subject).toHaveValue('math');
+  await expect(page.locator('.ws-course-ticket')).toHaveCount(0);
+  await expect(add).toBeEnabled();
+  const scope = page.getByRole('link', { name: '确认已学范围', exact: true });
+  await expect(scope).toBeVisible();
+  await expect(scope).toHaveAttribute('href', '/studio/assessment?' + new URLSearchParams({ studentId: profile.id, subject: 'math' }));
+  await subject.selectOption('english');
+  await expect(subject).toHaveValue('english'); await expectChildLibrary(page, profile.id);
+  await subject.selectOption('math');
+  await expect(subject).toHaveValue('math'); await expectChildLibrary(page, profile.id);
+  await page.getByLabel('课程类型').selectOption('primary');
+  await page.getByLabel('课程年级').selectOption('4');
+  await page.getByLabel('搜索课程').fill('社会学概论');
+  await expect(page.getByRole('heading', { name: '没有匹配的课程', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('课程年级')).toHaveValue('4');
+  await expect(page.getByLabel('搜索课程')).toHaveValue('社会学概论');
+  await expectChildLibrary(page, profile.id);
+  await page.getByRole('button', { name: '查看全部课程', exact: true }).click();
+  await expect(page.getByLabel('课程年级')).toHaveValue('all');
+  await expect(page.getByLabel('搜索课程')).toHaveValue('');
+  await expect(add).toBeEnabled();
+  await capture(page, 'new-family-child');
+  expect(adultReads).toEqual([]);
+  await learner.selectOption('self');
+  await expect(learner.locator('option:checked')).toHaveText('我自己 · 独立学习');
+  await expect(subject).toHaveCount(0);
+  await expect(adultCourse(page)).toBeVisible();
+  await expect(page.getByRole('link', { name: '教学课堂 ↗', exact: true })).toBeVisible();
+  await expect(page.getByText('继续成人独立课', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('课程类型').locator('option[value="primary"]')).toHaveCount(0);
+  await expect(page.locator('.ws-course-ticket[data-course-type="primary"]')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '添加孩子档案', exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(learner).toHaveValue('self'); await expect(adultCourse(page)).toBeVisible();
+  await profileLink.click();
+  await switchLink.click();
+  await expectChildLibrary(page, profile.id); await expect(subject).toHaveValue('math');
+  await expect(add).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
 test('course filters use actual reading states, combine and restore through reload and browser history', async ({ page }) => {
   test.setTimeout(90000); const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
-  await fixture(page); const cards = page.locator('.ws-course-ticket'); await expect(cards).toHaveCount(4);
-  await page.getByRole('tab', { name: '未开始', exact: true }).click(); await expect(cards).toHaveCount(2);
+  const { studentId } = await fixture(page); const cards = page.locator('.ws-course-ticket'); await expect(cards).toHaveCount(3);
+  await expect(page.locator('.ws-course-ticket[data-course-type="primary"]')).toHaveCount(3);
+  await page.getByRole('tab', { name: '未开始', exact: true }).click(); await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText('A待学分数');
   await expect(page.getByRole('button', { name: '打开课程：B在读分数' })).toHaveCount(0);
   await page.getByRole('tab', { name: '进行中', exact: true }).click(); await expect(cards).toHaveCount(1); await expect(cards.first()).toContainText('B在读分数');
-  await page.goBack(); await expect(page.getByRole('tab', { name: '未开始', exact: true })).toHaveAttribute('aria-selected', 'true'); await expect(cards).toHaveCount(2);
-  await page.goForward(); await expect(cards).toHaveCount(1);
+  await page.goBack(); await expect(page.getByRole('tab', { name: '未开始', exact: true })).toHaveAttribute('aria-selected', 'true'); await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText('A待学分数');
+  await page.goForward(); await expect(cards).toHaveCount(1); await expect(cards.first()).toContainText('B在读分数');
   await page.getByRole('tab', { name: '已完成', exact: true }).click(); await expect(cards).toHaveCount(1); await expect(cards.first()).toContainText('C读完分数'); await expect(cards.first()).toContainText('讲解已读');
-  await page.getByRole('button', { name: '清除筛选' }).click(); await page.getByLabel('内容来源').selectOption('authored'); await expect(cards).toHaveCount(1);
+  await page.getByRole('button', { name: '清除筛选' }).click(); await page.getByLabel('内容来源').selectOption('authored'); await expect(cards).toHaveCount(0);
   await page.getByLabel('课程类型').selectOption('primary'); await expect(cards).toHaveCount(0); await page.getByRole('button', { name: '查看全部课程' }).click();
+  await page.getByLabel('内容来源').selectOption('curriculum'); await expect(cards).toHaveCount(3);
   await page.getByLabel('最近学习', { exact: true }).selectOption('7'); await expect(cards).toHaveCount(2);
   await page.getByRole('button', { name: '清除筛选' }).click(); await page.getByLabel('课程类型').selectOption('primary');
+  await page.getByLabel('课程年级').selectOption('4'); await expect(cards).toHaveCount(0);
+  await page.getByLabel('课程年级').selectOption('5'); await expect(cards).toHaveCount(3);
   await page.getByLabel('课程排序').selectOption('title'); await expect(cards).toHaveCount(3); await expect(cards.first()).toContainText('A待学分数');
   await page.getByLabel('搜索课程').fill('知识点验收教材'); await expect(cards).toHaveCount(3); await page.reload();
   await expect(page.getByLabel('搜索课程')).toHaveValue('知识点验收教材'); await expect(page.getByLabel('课程类型')).toHaveValue('primary'); await expect(page.getByLabel('课程排序')).toHaveValue('title'); await expect(cards).toHaveCount(3);
+  await expect(page.getByLabel('课程年级')).toHaveValue('5'); await expectChildLibrary(page, studentId);
   await expect(page.getByRole('link', { name: /GESP C\+\+/ })).toHaveAttribute('href', /\/parent\/gesp\?studentId=/);
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 1000 }); await capture(page, String(width));
@@ -64,7 +162,15 @@ test('course filters use actual reading states, combine and restore through relo
 });
 
 test('adult outline, unit controls and classroom exit retain course-library conditions', async ({ page }) => {
-  await fixture(page, false); await page.getByLabel('课程类型').selectOption('adult'); await page.getByLabel('搜索课程').fill('社会学');
+  await fixture(page, false);
+  await page.goto('/studio?view=courses&courseScope=adult&courseGrade=4&courseType=primary');
+  await expect(adultCourse(page)).toBeVisible();
+  await expect(page.getByLabel('课程类型')).toHaveValue('all');
+  await expect(page.getByLabel('课程年级')).toHaveCount(0);
+  await page.getByLabel('内容来源').selectOption('authored');
+  await expect(page.locator('.ws-course-ticket')).toHaveCount(1);
+  await expect(adultCourse(page)).toBeVisible();
+  await page.getByLabel('课程类型').selectOption('adult'); await page.getByLabel('搜索课程').fill('社会学');
   await page.getByRole('link', { name: '打开课程：社会学概论' }).click();
   await page.locator('.cl-unit-nav button').nth(1).click(); await page.getByRole('tab', { name: '练习', exact: true }).click();
   await expect(page.locator('.cl-exam')).toContainText('12 道新情境题');
@@ -72,6 +178,7 @@ test('adult outline, unit controls and classroom exit retain course-library cond
   await page.getByRole('button', { name: '离开课堂', exact: true }).click(); await page.getByRole('button', { name: '保存并离开' }).click();
   await expect(page.locator('.cl-unit-nav button').nth(1)).toHaveAttribute('data-active', 'true');
   await page.getByRole('link', { name: '× 退出课程', exact: true }).click();
+  await expect(page.getByLabel('内容来源')).toHaveValue('authored');
   await expect(page.getByLabel('课程类型')).toHaveValue('adult'); await expect(page.getByLabel('搜索课程')).toHaveValue('社会学');
   await expect(page.locator('.ws-course-ticket')).toHaveCount(1); await expect(page.locator('.ws-course-ticket').first()).toHaveAttribute('data-course-state', 'active');
 });

@@ -5,6 +5,7 @@ import { sourceCourseContentSchema, sourceCourseLessonContentSchema, compiledSou
 import type { CourseSourceSnapshot, SourceCourseSummary, SourceCourseView, StudioSourceMaterial,SourceCourseLessonContent,SourceCourseEstimateSummary } from '@study-agent/contracts';
 import { InMemoryStoreService, InMemoryUserAccount } from '../../infrastructure/in-memory-store.service';
 import { validate } from '../../common/validation';
+import { courseOrigin } from './course-origin';
 import { StudentsService } from '../students/students.service';
 import { assertMaterialAccess, studioMaterialView,materialTaskStatus } from './studio-material-access';
 import { SOURCE_COURSE_PIPELINE, generationDigest,generationFingerprint, generationView, newCourseGeneration } from './source-course-pipeline';
@@ -78,7 +79,9 @@ export class SourceCourseService {
     const recent=sessions.filter(session=>!session.sourceCheckId).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0];
     const next=lessonList.find(lesson=>lesson.id===recent?.lessonId&&!viewed.has(lesson.id))??lessonList.find(lesson=>!viewed.has(lesson.id))??lessonList[0];
     return{id:row.id,studentId:row.studentId,subject:row.subject,title:row.result?.title??row.input.title,goal:row.input.goal,...(row.versioning?{versioning:sourceCourseVersioningView(row,viewerId,new Set(this.store.inspect('sourceCourses').filter(candidate=>candidate.confirmedAt&&['active','archived'].includes(candidate.status)).map(candidate=>candidate.id)))}:{}),status:status as SourceCourseView['status'],
-      lessonCount:lessonList.length,viewed:lessonList.filter(lesson=>viewed.has(lesson.id)).length,lastLessonId:recent?.lessonId??null,lastSessionId:recent?.id??null,nextLessonId:next?.id??null,nextLessonTitle:next?.title??null,lastStudied:recent?.updatedAt??null,
+      ...courseOrigin(row, row.versioning && row.versioning.familyId !== row.id ? this.store.find('sourceCourses',{id:row.versioning.familyId}) : row),
+      lessonCount:lessonList.length,viewed:lessonList.filter(lesson=>viewed.has(lesson.id)).length,lastLessonId:recent?.lessonId??null,lastSessionId:recent?.id??null,
+      nextLessonId:next?.id??null,nextLessonTitle:next?.title??null,lastStudied:recent?.updatedAt??null,
       revision:row.revision,...(row.compilation?{compilation:compact?{...compilationView(row,viewerId)!,coverage:[]}:compilationView(row,viewerId)}:{}),generation:generationView(row),generationInput:viewerId===row.ownerUserId?structuredClone(row.compilation?.input??row.generation?.input??null):null,overview:row.result?.overview??null,input:structuredClone(row.input),sources:compact?[]:structuredClone(row.compilation?row.sources.map(source=>({...source,text:'',blocks:[],textCharacters:source.text.length})):row.sources),permissions:{manage:viewerId===row.ownerUserId},contentReview:'pending',formalMeasurementEligible:false,
       sourceStatus:this.sourceStatus(row),fingerprint:row.fingerprint,modelName:row.modelName,lessons,
       ...(!compact&&viewerId===row.ownerUserId&&row.craft?.diagnosis?{plannedFrom:learnerResults(row.craft.diagnosis).learnerResults}:{}),

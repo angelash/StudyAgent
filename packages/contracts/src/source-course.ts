@@ -31,6 +31,7 @@ export type CourseSourceSnapshot = { key: string; materialId: string; page: numb
 export type SourceCourseInput = { title: string; goal: string; language: 'source' | 'zh-CN' | 'en'; minutesPerSession: number;
   modelId: string; targetAtomIds: string[] };
 export type SourceCourseSummary = { id: string; studentId: string | null; subject: StudioSubject | null; title: string;
+  grade?: number; origin?: 'primary-library';
   goal: string; versioning?: SourceCourseVersioning; status: 'queued' | 'generating' | 'ready' | 'failed' | 'cancelled' | 'active' | 'archived';
   lessonCount: number; viewed: number; lastLessonId: string | null; lastSessionId?: string | null; nextLessonId?: string | null; nextLessonTitle?: string | null; lastStudied: string | null; createdAt: string; updatedAt: string };
 export type SourceCourseView = SourceCourseSummary & { revision: number; input: SourceCourseInput; sources: CourseSourceSnapshot[];
