@@ -48,9 +48,16 @@ test('family pages: authorization keeps the requested child and completes learni
   const row = (await call('/admin/accounts?search=' + encodeURIComponent(teacher.principal), undefined, headers, adminToken)).rows.find((item: any) => item.id === teacher.actor.user.id);
   await call('/admin/accounts/' + row.id, { role: 'teacher', status: 'active', expectedVersion: row.version, reason: '合成档案页教师身份核查', adminCredential: admin.credential }, headers, adminToken, 'PATCH');
   await signIn(page, parent);
-  for (const [query, message] of [[[['student', first], ['studentId', second]], '链接中的学习档案不一致'], [[['studentId', 'student_not-accessible']], '所选学习档案不可访问']] as const) {
+  for (const [query, message] of [
+    [[['student', first], ['studentId', second]], '链接中的学习档案不一致'],
+    [[['studentId', first], ['studentId', second]], '链接中有重复且不一致的学习对象或学科'],
+    [[['studentId', second], ['courseScope', 'adult']], '本人独立学习不能同时选择孩子档案'],
+    [[['studentId', 'student_not-accessible']], '所选学习档案不可访问'],
+  ] as const) {
     const reads = await observe(page, () => page.goto('/parent/access?' + new URLSearchParams(query as unknown as string[][])));
     await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible(); expect(reviewerReads(reads), 'no child is substituted').toEqual([]);
+    await expect(page.getByLabel('孩子的档案')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: '教师复核授权' })).toHaveCount(0);
   }
   const reads = await observe(page, () => page.goto('/parent/access?' + new URLSearchParams({ studentId: second })));
   await expect(page.getByRole('heading', { name: '授权与学习码', level: 1 })).toBeVisible(); await expect(page.getByRole('link', { name: '← 返回学习档案' })).toHaveAttribute('href', '/studio/profiles');
