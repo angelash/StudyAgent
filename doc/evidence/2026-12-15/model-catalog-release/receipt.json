@@ -1,0 +1,188 @@
+{
+  "date": "2026-12-15",
+  "scope": "按连接来源读取模型目录，小九启动、配对及页面刷新，建课、课堂与独立助教",
+  "revision": "ab19384b639eb9ca855d35bf8f1302ed21a176b5",
+  "ci": {
+    "url": "https://github.com/angelash/StudyAgent/actions/runs/49488905435",
+    "verify": "6/6 success",
+    "mainMatchedBeforeSwitch": true
+  },
+  "production": {
+    "origin": "https://study-agent.iepose.cn",
+    "apiPort": 4217,
+    "webPort": 3217,
+    "previousWebBuildId": "KEcFwvhMUvT0ruwodW3N0",
+    "webBuildId": "_LNCs7ootSbL3CAkp0ZjO",
+    "reverifiedCi": "2026-12-15T16:04:37.7642315+08:00",
+    "oldServiceAbsentChecks": 3,
+    "stopWeb": "2026-12-15T16:03:57.3831882+08:00",
+    "backupVerified": "2026-12-15T16:05:09.6545265+08:00",
+    "ready": "2026-12-15T16:05:30.6453356+08:00",
+    "teachingPaired": false,
+    "configuration": "沿用现有小九运行目录，原配置已备份，仅为无终端继承的冷启动显式指定 CODEX_HOME。未变更授权、默认模型或服务地址。",
+    "verification": "本机和公网就绪、静态版本和匿名权限检查。登录、绑定及课堂选择器使用线上页面和字节相同的隔离后端，未代配对。"
+  },
+  "backups": {
+    "online": {
+      "manifestSha256": "c13805220a3b67b137e0243bf277eea4f0bfd6da1be83a7eda2eef4e40750512",
+      "deletionLedgerVerified": 6,
+      "materialIssues": 0
+    },
+    "offline": {
+      "manifestSha256": "b03971ebad9a74ea52fe9dfb9d82ca6e7c0f457a0513897418a6b3626775c72b",
+      "deletionLedgerVerified": 6,
+      "materialIssues": 0
+    },
+    "runtime-pre": {
+      "files": 1361,
+      "manifestSha256": "5ef79623c6b1909bb25ad9d88647a43b5afac2d11c7eacf8a39b41a3cd37f8d9"
+    },
+    "runtime-old": {
+      "files": 1339,
+      "manifestSha256": "bf385ffde886dea0833e00d9e1015e07c55f12e9a5beb5b2ce7e7885dd32601d"
+    },
+    "runtime-new": {
+      "files": 1290,
+      "manifestSha256": "f217c3787fd739935ed40e7bd93358946b857343679484509b16c286b9c9749f"
+    }
+  },
+  "preserved": {
+    "schema": 38,
+    "integrity": "ok",
+    "backupIntegrity": "ok",
+    "original": 90039,
+    "current": 90039,
+    "missing": 0,
+    "changed": 0,
+    "envMatch": true
+  },
+  "verification": {
+    "unitTests": 92,
+    "integrationTests": 63,
+    "browserTests": 13,
+    "anonymousHttp": [
+      33,
+      33
+    ],
+    "anonymousTeaching": [
+      12,
+      12
+    ],
+    "loginAndNavigation": 6,
+    "webWidths": [
+      390,
+      768,
+      1400
+    ],
+    "identicalBackendJs": 638,
+    "freshStartup": {
+      "source": "xiaojiu-cache",
+      "models": 26,
+      "primary63": true,
+      "bootstrap": true
+    },
+    "catalog": {
+      "match": true,
+      "source": "xiaojiu-cache",
+      "default": "deepseek-v4-flash",
+      "total": 26,
+      "stale": false
+    },
+    "picker": [
+      {
+        "published": false,
+        "models": 26,
+        "model": "gpt-6.3-astra",
+        "exactCacheList": true,
+        "bootstrapSynced": true,
+        "bindSynced": true,
+        "uiWidths": [
+          390,
+          768,
+          1440
+        ],
+        "classroom": true,
+        "errors": 0,
+        "providerSubmissions": 0,
+        "web": "candidate",
+        "api": "isolated service, local profile, temporary synthetic adult",
+        "sha256": {
+          "before-binding.png": "555d0188c05eb70e23434cb34311801eb778d78001698d5abea201817823072e",
+          "classroom.png": "190321f8f0594009a4b5206529a768da67fa2f2e07e4713429a00a616399c039",
+          "model-1440.png": "39cf573ccaf6387ecad7af03dc4cc751fa3eb7990ed1efbc67e61e86da115091",
+          "model-390.png": "378477a970d1dd84b4a0edff36f4ba191a17104dec9df53a474c4a7424485b75",
+          "model-768.png": "94e1f45fbfc30211d5d2342c14c78f5f44638011b694a6fd99cda6ed3fd30521"
+        }
+      },
+      {
+        "published": true,
+        "models": 26,
+        "model": "gpt-6.3-astra",
+        "exactCacheList": true,
+        "bootstrapSynced": true,
+        "bindSynced": true,
+        "uiWidths": [
+          390,
+          768,
+          1440
+        ],
+        "classroom": true,
+        "errors": 0,
+        "providerSubmissions": 0,
+        "web": "production assets",
+        "api": "isolated service, local profile, temporary synthetic adult",
+        "sha256": {
+          "before-binding.png": "12559a7d2b3842a370bb1be68e0593b1cb06786504472faa7511c7786b12a63e",
+          "classroom.png": "cfec0aede935e2c49f6acfa027c4dc56bcb3a1e1d8d1f993bfd511bb86d7ca90",
+          "model-1440.png": "24d9b073960402909d9ac8e6a80fe33625d0d6a38fc3b9135aebe6e54831c774",
+          "model-390.png": "7125416a5da8c5bf89ba623f9a6b22d21c9af550e2eee27d6dbd0838dcbb7202",
+          "model-768.png": "c719c1bb1ae6879e4c9eb3691e36e680fe7c577993ded79b1dae285b3318898a",
+          "picker.png": "e6627d3a9813d31f31818ad82d17e3a7ca28ab0ead6469e3fca04a38c92d0fdc"
+        }
+      }
+    ],
+    "gateway": {
+      "sha256": "42bcbf3329875c9ec5bc4a22527afa98b8be91c644d4f886c493c6502b81c794",
+      "model": "gpt-6.3-astra",
+      "passed": false,
+      "revision": "ab19384b639eb9ca855d35bf8f1302ed21a176b5",
+      "firstFailure": "provider-error",
+      "submitted": 1,
+      "diagnosticHttpStatus": 403,
+      "availability": "blocked",
+      "allModelsQualified": false
+    },
+    "desktopProject": {
+      "verified": true,
+      "sameSession": true,
+      "answers": [
+        42,
+        43
+      ],
+      "modelSpecified": false,
+      "sha256": "000eb1ddfa0d4ebb6a7a54e6907ba062734f509163c20ddf68a5a0113ecd0754"
+    }
+  },
+  "observation": {
+    "seconds": 1836,
+    "samples": 37,
+    "failed": 0,
+    "apiWebHealthInstanceCounts": [
+      1,
+      1,
+      1
+    ],
+    "restarts": 0,
+    "portConflicts": 0,
+    "newErrorLines": 0,
+    "healthyChecks": 122,
+    "warnings": 0,
+    "sha256": "cfa469fd93cba5278e4ed1d5344d3c00c05d7a7830d3e1ba65dca214d90d22c2"
+  },
+  "notes": [
+    "停服时 PM2 标记 API 等待重启，切换保护暂停。复核进程已退出、无监听，重新确认 CI 后清除旧登记并连续三次检查服务缺席。",
+    "本机目录读取时间不代表上游更新时间或文字授权。6.3 已列在常用模型，网关直连被拒，未将其标成可用，未绕过授权。",
+    "工作台项目 HTTP 协议由小九桌面选择型号。两轮连接自检在同一项目会话中完成，不能据此推断实际使用的模型。",
+    "保留首次测试记录。修正 PDF 的模型前置选择，浏览器检查原生选项禁用属性，并按最后显式选择验证切换和恢复。"
+  ]
+}
