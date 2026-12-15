@@ -4,6 +4,7 @@ import type { XiaojiuModelCatalog, XiaojiuModelOption } from '@study-agent/contr
 import { apiBaseUrl } from '../lib/api';
 import { taskRequest } from '../lib/model-task-feedback';
 import { useSessionUser } from '../lib/session-user';
+import { modelInDirectory } from './xiaojiu-model-picker';
 import { teachingConsent, teachingDisclosure, teachingProject, teachingProjectName, teachingTransport, type TeachingScope } from '../lib/teaching-project';
 import './teaching-connection.css';
 
@@ -21,28 +22,31 @@ const option: XiaojiuModelOption = {
 };
 
 export function useTeachingConnection(ownerId: string, scope: TeachingScope,
-  platform: { catalog: XiaojiuModelCatalog | null; modelId: string; setModelId: (id: string) => void }) {
+  platform: { catalog: XiaojiuModelCatalog | null; modelId: string; setModelId: (id: string) => void; reload: () => Promise<void> }) {
   const identity = useSessionUser();
   const owner = identity?.id === ownerId && !identity.studentId && ['admin', 'parent'].includes(identity.role) ? ownerId : '';
   const [receipt, setReceipt] = React.useState<Receipt>();
   const [selection, setSelection] = React.useState('');
   const [revision, setRevision] = React.useState(0);
+  const { reload } = platform;
   React.useEffect(() => { setSelection(''); }, [owner, scope]);
   React.useEffect(() => {
     if (!owner) { setReceipt(undefined); return; }
     if (!teachingTransport(window.location.href, apiBaseUrl)) { setReceipt({ owner, status: 'insecure' }); return; }
     const controller = new AbortController(), signal = controller.signal;
     setReceipt({ owner, status: 'loading' });
-    taskRequest<{ teachingPortalProject: Status; pairCode: string }>('/ai/assistant/connections', {
+    const check = taskRequest<{ teachingPortalProject: Status; pairCode: string }>('/ai/assistant/connections', {
       signal, cache: 'no-store', headers: { 'X-Study-Actor': owner },
-    }).then(data => {
+    }).catch(() => null);
+    void Promise.all([check, revision ? reload() : undefined]).then(([data]) => {
       if (signal.aborted) return;
+      if (!data) { setReceipt({ owner, status: 'unavailable' }); return; }
       const status = Object.hasOwn(states, data.teachingPortalProject) ? data.teachingPortalProject : 'unavailable';
       const code = /^[a-f0-9]{32}$/.test(data.pairCode) ? data.pairCode : undefined;
       setReceipt({ owner, status, code });
-    }).catch(() => { if (!signal.aborted) setReceipt({ owner, status: 'unavailable' }); });
+    });
     return () => controller.abort();
-  }, [owner, revision]);
+  }, [owner, revision, reload]);
 
   const live = owner && receipt?.owner === owner ? receipt : undefined;
   const status = live?.status ?? 'loading', ready = status === 'ready';
@@ -62,16 +66,17 @@ export function useTeachingConnection(ownerId: string, scope: TeachingScope,
     <summary>小九教学连接 <span role="status">{selected && ready ? '本页已选用' : states[status]}</span></summary>
     <div>
       <p>{teachingDisclosure[scope]}</p>
-      <p>对话保留在小九的 StudyAgent 项目，可能使用本机工具。每次提交前会请你确认。</p>
+      <p>模型跟随小九桌面，不能在这里指定。对话保留在小九的 StudyAgent 项目，可能使用本机工具。每次提交前会请你确认。</p>
       {live?.code && (status === 'unpaired' || status === 'disabled') && <>
         <p>在运行 StudyAgent 服务的电脑上用同一系统账号执行下方命令。它会替换原教学配对，独立助教授权保持不变。</p>
         <code>npm run ai:bind -- {live.code} --portal-teaching</code>
         <p>完成后刷新状态，在模型列表中选择「{teachingProjectName}」。</p>
       </>}
-      {status !== 'insecure' && <button type="button" disabled={status === 'loading'} onClick={() => setRevision(v => v + 1)}>刷新教学连接</button>}
+      {status !== 'insecure' && <button type="button" disabled={status === 'loading'} onClick={() => setRevision(v => v + 1)}
+        title="同时重新读取平台模型目录">刷新教学连接</button>}
       {live?.code && !['unpaired','disabled'].includes(status) && <p>仅停用教学连接可在服务电脑执行 <code>npm run ai:bind -- teaching-off</code></p>}
     </div>
   </details>;
   return { panel, catalog, modelId: selected ? teachingProject : platform.modelId, setModelId, authorize, selected,
-    canSend: selected ? ready : Boolean(platform.catalog) };
+    canSend: selected ? ready : modelInDirectory(platform.catalog, platform.modelId) };
 }

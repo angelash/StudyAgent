@@ -1,20 +1,12 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { loadApiEnv } from '@study-agent/config';
 import type { XiaojiuModelCatalog, XiaojiuModelOption } from '@study-agent/contracts';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { directApiSettings } from './direct-api';
-
-type CatalogModel = {
-  slug?: unknown;
-  display_name?: unknown;
-  description?: unknown;
-  supported_in_api?: unknown;
-  input_modalities?: unknown;
-  visibility?: unknown;
-};
+import { bindingStamp, XiaojiuCatalogReader } from './xiaojiu-catalog';
 
 type ModelSeed = Omit<XiaojiuModelOption, 'primary' | 'default'> & { primary?: boolean };
 
@@ -55,7 +47,8 @@ function providerFor(slug: string): Pick<XiaojiuModelOption, 'provider' | 'provi
   if (slug.startsWith('deepseek-')) return { provider: 'DeepSeek', providerKey: 'deepseek' };
   if (slug.startsWith('claude-')) return { provider: 'Anthropic', providerKey: 'anthropic' };
   if (slug.startsWith('mimo-')) return { provider: '小米', providerKey: 'xiaomi' };
-  return { provider: '通义千问', providerKey: 'qwen' };
+  if (slug.startsWith('qwen')) return { provider: '通义千问', providerKey: 'qwen' };
+  return { provider: '其他', providerKey: 'other' };
 }
 
 export function codexHomeDirectory() {
@@ -80,29 +73,54 @@ export function compatibleCodexCatalog(sourcePath: string) {
 export class XiaojiuModelsService {
   private readonly env = loadApiEnv();
 
+  private readonly reader = new XiaojiuCatalogReader();
+  private lastBinding?: string;
+  private poll?: NodeJS.Timeout;
+
+  onApplicationBootstrap() {
+    if (this.env.XIAOJIU_CHAT_ENABLED !== 'true') return;
+    this.snapshot();
+    this.poll = setInterval(() => {
+      if (bindingStamp() !== this.lastBinding) this.snapshot();
+    }, 2000);
+    this.poll.unref();
+  }
+
+  onModuleDestroy() { clearInterval(this.poll); }
+
+  private snapshot() {
+    const binding = bindingStamp();
+    const changed = binding !== this.lastBinding;
+    this.lastBinding = binding;
+    return this.reader.read(codexHomeDirectory(), this.env.XIAOJIU_CHAT_ENABLED === 'true', changed);
+  }
+
   catalog(): XiaojiuModelCatalog {
-    const configured = this.readConfiguredCatalog();
-    const byId = new Map(fallbackModels.map(model => [model.id, model]));
-    for (const model of configured) {
-      const existing = byId.get(model.id);
-      byId.set(model.id, {
-        ...(existing ?? { id: model.id, label: model.label, catalogLabel: model.catalogLabel,
-          description: model.description, ...providerFor(model.id), inputModalities: model.inputModalities }),
-        catalogLabel: model.catalogLabel,
-        description: model.description || existing?.description || model.catalogLabel,
-        inputModalities: model.inputModalities.length ? model.inputModalities : existing?.inputModalities ?? ['text'],
-      });
+    const current = this.snapshot();
+    const defaultModel = this.env.XIAOJIU_CHAT_DEFAULT_MODEL;
+    const rows: ModelSeed[] = current.rows?.map(row => ({
+      ...row, catalogLabel: row.label, ...providerFor(row.id),
+    })) ?? fallbackModels;
+    // Keep the active list authoritative, including its display names and removals.
+    // Promote the newest available GPT generation per family without pinning a release.
+    const newest = new Map<string, string>();
+    for (const { id } of rows) {
+      const family = /^gpt-\d+(?:\.\d+)?-(astra|sol|luna)$/.exec(id)?.[1];
+      if (!family) continue;
+      const last = newest.get(family);
+      if (!last || id.localeCompare(last, 'en', { numeric: true }) > 0) newest.set(family, id);
     }
-    const models = [...byId.values()].map((model, index) => ({
-      ...model,
-      primary: primaryOrder.includes(model.id),
-      default: model.id === this.env.XIAOJIU_CHAT_DEFAULT_MODEL,
-    })).sort((a, b) => {
-      const ai = primaryOrder.includes(a.id) ? primaryOrder.indexOf(a.id) : primaryOrder.length + fallbackModels.findIndex(x => x.id === a.id);
-      const bi = primaryOrder.includes(b.id) ? primaryOrder.indexOf(b.id) : primaryOrder.length + fallbackModels.findIndex(x => x.id === b.id);
-      return ai - bi;
-    }) as XiaojiuModelOption[];
-    return { defaultModel: this.env.XIAOJIU_CHAT_DEFAULT_MODEL, models };
+    const prominent = current.rows
+      ? [...new Set([newest.get('astra'), newest.get('sol'), newest.get('luna'), defaultModel,
+        ...primaryOrder.filter(id => !id.startsWith('gpt-'))])] : primaryOrder;
+    const models = rows.map(row => ({
+      ...row, inputModalities: [...row.inputModalities],
+      primary: prominent.includes(row.id), default: row.id === defaultModel,
+    }));
+    const rank = (id: string) => { const n = prominent.indexOf(id); return n === -1 ? prominent.length : n; };
+    models.sort((a, b) => rank(a.id) - rank(b.id));
+    return { defaultModel, models, catalogSource: current.rows ? current.source!.kind : 'builtin',
+      catalogSyncedAt: current.syncedAt, catalogStale: current.stale };
   }
 
   resolve(modelId?: string) {
@@ -129,51 +147,23 @@ export class XiaojiuModelsService {
   withPlatformApi(catalog: XiaojiuModelCatalog): XiaojiuModelCatalog {
     const api = this.apiOption();
     if (!api) return catalog;
-    const models = this.env.XIAOJIU_CHAT_ENABLED === 'true'
-      ? catalog.models.map(item => api.default ? { ...item, default: false } : item) : [];
+    if (this.env.XIAOJIU_CHAT_ENABLED !== 'true')
+      return { models: [api], defaultModel: api.id, catalogSource: 'api-only' };
+    const models = catalog.models.map(item => api.default ? { ...item, default: false } : item);
     return { ...catalog, models: [api, ...models], defaultModel: api.default ? api.id : catalog.defaultModel };
   }
 
   writeCompatibleCatalog(targetPath: string, options?: { textOnly: boolean }) {
-    const catalogPath = this.catalogPath();
-    if (!catalogPath) return null;
-    const catalog = compatibleCodexCatalog(catalogPath);
+    const { source, stale } = this.snapshot();
+    // Only an explicitly configured CLI catalog is an override. The native
+    // models_cache.json is owned by the running client and includes private metadata.
+    if (source?.kind !== 'configured') return null;
+    if (stale) throw new BadRequestException('配置的模型目录暂时无法读取。');
+    const catalog = compatibleCodexCatalog(source.file);
     if (options?.textOnly && Array.isArray(catalog.models)) for (const value of catalog.models) {
       if (value && typeof value === 'object') (value as Record<string, unknown>).apply_patch_tool_type = null;
     }
     writeFileSync(targetPath, JSON.stringify(catalog));
     return 'model_catalog_json="' + targetPath.replace(/\\/g, '/') + '"';
-  }
-
-  private catalogPath() {
-    if (process.env.XIAOJIU_MODEL_CATALOG && existsSync(process.env.XIAOJIU_MODEL_CATALOG))
-      return process.env.XIAOJIU_MODEL_CATALOG;
-    const configPath = resolve(codexHomeDirectory(), 'config.toml');
-    if (!existsSync(configPath)) return null;
-    const config = readFileSync(configPath, 'utf8');
-    const match = config.match(/^\s*model_catalog_json\s*=\s*"([^"]+)"\s*$/m);
-    return match?.[1] && existsSync(match[1]) ? match[1] : null;
-  }
-
-  private readConfiguredCatalog(): ModelSeed[] {
-    const path = this.catalogPath();
-    if (!path) return [];
-    try {
-      const parsed = JSON.parse(readFileSync(path, 'utf8')) as { models?: CatalogModel[] };
-      return (parsed.models ?? []).flatMap(value => {
-        if (typeof value.slug !== 'string' || !value.slug.trim() || value.supported_in_api === false) return [];
-        if (value.visibility === 'hide') return [];
-        const slug = value.slug.trim(), catalogLabel = typeof value.display_name === 'string' && value.display_name.trim()
-          ? value.display_name.trim() : slug;
-        if (/^(api-|personal-|teaching-)/.test(slug)) return [];
-        const description = typeof value.description === 'string' ? value.description.trim() : catalogLabel;
-        const modalities = Array.isArray(value.input_modalities)
-          ? value.input_modalities.filter((item): item is string => typeof item === 'string') : ['text'];
-        return [{ id: slug, label: catalogLabel, catalogLabel, description, ...providerFor(slug),
-          inputModalities: modalities.length ? modalities : ['text'] }];
-      });
-    } catch {
-      return [];
-    }
   }
 }

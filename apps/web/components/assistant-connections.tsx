@@ -111,7 +111,8 @@ export function useAssistantConnections(owner: string | null, platform: Platform
   const selected = owner && choice?.owner === owner ? choice.model : null;
   const personal = data?.models.filter(item => available(data, item)) ?? [];
   const unavailable = !!selected && !personal.some(item => item.id === selected.id);
-  const update = React.useCallback(async (key?: string | null) => {
+  const { reload } = platform;
+  const update = React.useCallback(async (key?: string | null, refreshDirectory = false) => {
     if (!owner || request.current) return;
     if (key !== undefined && !allowsKeySetup()) { setError('请在本机或 HTTPS 页面设置密钥。'); return; }
     if (key && !/^[\x21-\x7e]{8,4096}$/.test(key)) { setError('请填写 8 至 4096 个可见英文字符，不含空格。'); return; }
@@ -120,6 +121,7 @@ export function useAssistantConnections(owner: string | null, platform: Platform
     const { signal } = controller;
     const options = { signal, headers: { 'X-Study-Actor': owner }, cache: 'no-store', redirect: 'error' } as const;
     setBusy(true); setError(''); setNotice('');
+    const directory = refreshDirectory ? reload() : undefined;
     try {
       if (key !== undefined) {
         const saved = await taskRequest<{ configured: boolean }>(endpoint + '/deepseek', {
@@ -143,9 +145,10 @@ export function useAssistantConnections(owner: string | null, platform: Platform
       setRead(undefined);
       setError(key === undefined ? '暂时无法读取个人连接，请刷新状态。' : '未能确认密钥设置，请刷新状态后再试。');
     } finally {
+      await directory;
       if (request.current === controller) { request.current = null; setBusy(false); }
     }
-  }, [owner]);
+  }, [owner, reload]);
   React.useEffect(() => {
     setRead(undefined); setChoice(undefined); setError(''); setNotice(''); setBusy(false);
     if (owner) void update();
@@ -166,7 +169,7 @@ export function useAssistantConnections(owner: string | null, platform: Platform
     ? { ...platform.catalog, models: [...options, ...platform.catalog.models] }
     : selected ? { defaultModel: '', models: options } : null;
   const models: PlatformModels = owner ? {
-    ...platform, catalog, modelId: selected?.id ?? platform.modelId, setModelId: choose,
+    ...platform, catalog, modelId: selected?.id ?? platform.modelId, setModelId: choose, available: selected ? !unavailable : platform.available,
   } : platform;
   return { models, data, personal, selected, unavailable, busy, error, notice, update, choose, reset };
 }
@@ -279,7 +282,8 @@ export function AssistantConnections({ state, question }: { state: ReturnType<ty
       {open && <div className="sa-connection-panel">
         <div className="sa-connection-line">
           <p>仅用于本人独立助教。个人连接需主动选用。</p>
-          <button type="button" disabled={busy} onClick={() => void update()}>{busy ? '正在更新…' : '刷新状态'}</button>
+          <button type="button" disabled={busy} onClick={() => void update(undefined, true)}
+            title="同时重新读取平台模型目录">{busy ? '正在更新…' : '刷新状态'}</button>
         </div>
         {error && <p role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}

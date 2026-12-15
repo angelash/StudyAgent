@@ -560,7 +560,7 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
   }
   async function ask(event: React.FormEvent) { event.preventDefault(); await askQuestion(shownQuestion); }
   async function askQuestion(text: string) {
-    if (!text.trim() || busy || !turns.loaded || teaching.selected && !teaching.canSend) return;
+    if (!text.trim() || busy || !turns.loaded || !teaching.canSend) return;
     pause(); following.current = true; setBusy(true); setNotice('');
     try {
       await revisionQueue.current;
@@ -825,10 +825,10 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
             }}/>
           <button data-classroom-tour="microphone" type="button" title={teaching.selected ? '语音识别后请确认发送到小九' : '语音识别成功后自动发送，按 Esc 取消'}
             aria-description={teaching.selected ? '语音识别后请确认发送到小九' : '语音识别成功后自动发送，按 Esc 取消'} aria-label={listening ? '停止语音输入' : '语音提问'}
-            disabled={!listening && (busy || !turns.loaded || Boolean(turns.uncertain) || teaching.selected && !teaching.canSend)} onClick={microphone} data-listening={listening}>♩</button>
+            disabled={!listening && (busy || !turns.loaded || Boolean(turns.uncertain) || !teaching.canSend)} onClick={microphone} data-listening={listening}>♩</button>
           <button data-classroom-tour="playback" type="button" aria-label={playing ? '暂停讲解' : '继续讲解'} disabled={busy} onClick={() => { const resume = !playing; pause(); setTab('history'); setPlaying(resume); }}>{playing ? 'Ⅱ' : '▷'}</button>
           {shownQuestion.trim() ? <button type="submit" aria-label="发送课堂问题"
-            disabled={busy||!turns.loaded||Boolean(turns.uncertain)||teaching.selected&&!teaching.canSend}>↑</button>
+            disabled={busy||!turns.loaded||Boolean(turns.uncertain)||!teaching.canSend}>↑</button>
             : <button type="button" aria-label="停止课堂讲解" onClick={pause}>■</button>}</div>
           <XiaojiuModelPicker error={platform.error} onRetry={platform.reload} catalog={catalog} value={modelId} onChange={setModelId} compact disabled={busy || listening}/>
           {teaching.panel}

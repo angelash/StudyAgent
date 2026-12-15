@@ -79,7 +79,7 @@ function CourseComposer({ conversation, models, blocked, ownerId, descriptor: d,
     if (!conversation.input || conversation.input === transfer) { conversation.change(transfer); if (carry) try { sessionStorage.removeItem(transferKey(ownerId, carry)); } catch {} }
     else setQuestionCopy(transfer);
   }, [carry, transfer, conversation.loading, conversation.matches]);
-  const latest = conversation.currentCourse ?? d, sendBlocked = blocked || latest.canSend === false;
+  const latest = conversation.currentCourse ?? d, sendBlocked = blocked || !models.available || latest.canSend === false;
   function finishTransfer() { if(carry)try{sessionStorage.removeItem(transferKey(ownerId,carry));}catch{}setQuestionCopy(null); }
   const editable = !conversation.loading && !conversation.busy && !conversation.waiting && !conversation.pending && !conversation.mismatch;
   function appliedRange(value: AssistantCourseDescriptor, copy: boolean) {

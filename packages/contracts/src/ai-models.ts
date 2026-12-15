@@ -14,8 +14,8 @@ export type XiaojiuModelOption = {
   label: string;
   catalogLabel: string;
   description: string;
-  provider: 'OpenAI' | 'xAI' | '智谱' | 'DeepSeek' | 'Anthropic' | '小米' | '通义千问' | '个人连接' | '模型 API';
-  providerKey: 'openai' | 'xai' | 'zhipu' | 'deepseek' | 'anthropic' | 'xiaomi' | 'qwen' | 'personal' | 'api';
+  provider: 'OpenAI' | 'xAI' | '智谱' | 'DeepSeek' | 'Anthropic' | '小米' | '通义千问' | '其他' | '个人连接' | '模型 API';
+  providerKey: 'openai' | 'xai' | 'zhipu' | 'deepseek' | 'anthropic' | 'xiaomi' | 'qwen' | 'other' | 'personal' | 'api';
   primary: boolean;
   default: boolean;
   inputModalities: string[];
@@ -25,6 +25,9 @@ export type XiaojiuModelOption = {
 export type XiaojiuModelCatalog = {
   defaultModel: string;
   models: XiaojiuModelOption[];
+  catalogSource?: 'xiaojiu-cache' | 'configured' | 'builtin' | 'api-only';
+  catalogSyncedAt?: string;
+  catalogStale?: boolean;
   textCheck?: {
     scope: 'anonymous-text-json';
     receiptFingerprint: string | null;

@@ -72,3 +72,10 @@
   cursor:pointer;
 }
 .xiaojiu-model-picker .xiaojiu-service-state button:disabled{opacity:.6;cursor:wait}
+.xiaojiu-model-check .xiaojiu-catalog-source {
+  color: #58665e;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+.xiaojiu-model-check .xiaojiu-catalog-source[data-stale=true] { color: var(--study-warning, #85551d); }

@@ -21,7 +21,8 @@ const catalog = new XiaojiuModelsService().catalog(), connection = textProviderC
 const fingerprint = modelConnectionFingerprint({ provider: connection.provider, upstream: connection.upstream, profile: codexHomeDirectory() });
 if (original.binding?.catalogFingerprint !== modelCatalogFingerprint(catalog) || original.binding?.connectionFingerprint !== fingerprint)
   throw Error('The original full directory or connection differs; run a new complete qualification');
-const requiredInputs = ['xiaojiu-models.service', 'xiaojiu-chat.service', 'xiaojiu-text-transport', 'codex-command', 'xiaojiu-model-qualification', 'ai.service']
+const requiredInputs = ['xiaojiu-models.service', 'xiaojiu-catalog', 'xiaojiu-profile', 'xiaojiu-chat.service',
+  'xiaojiu-text-transport', 'codex-command', 'xiaojiu-model-qualification', 'ai.service']
   .flatMap(name => ['apps/api/src/modules/ai/' + name + '.ts', 'apps/api/dist/apps/api/src/modules/ai/' + name + '.js'])
   .concat(['apps/api/src/common/terminate-child-process.ts', 'apps/api/dist/apps/api/src/common/terminate-child-process.js',
     'packages/config/src/index.ts', 'packages/config/dist/index.js', 'packages/contracts/src/ai-models.ts', 'packages/contracts/dist/index.js',

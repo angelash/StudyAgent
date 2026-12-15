@@ -80,7 +80,10 @@ describe('CodexPdfStructureService', () => {
   it('uses the selected DeepSeek V4 Flash model with current CLI settings', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'study-codex-pdf-test-'));
     const catalog = join(directory, 'catalog.json');
-    writeFileSync(catalog, JSON.stringify({ models: [{ slug: 'gpt-5.5', display_name: 'Current' }] }));
+    writeFileSync(catalog, JSON.stringify({ models: [
+      { slug: 'gpt-5.5', display_name: 'Current' },
+      { slug: 'deepseek-v4-flash', display_name: 'DeepSeek V4 Flash', input_modalities: ['text', 'image'] },
+    ] }));
     writeFileSync(join(directory, 'config.toml'),
       'model = "gpt-5.5"\nmodel_provider = "jiuwork"\nmodel_catalog_json = "' + catalog.replace(/\\/g, '\\\\') + '"\n' +
       '[model_providers.jiuwork]\nbase_url="https://fixture.invalid/v1"\n');

@@ -1,7 +1,7 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { retryDelay, type GatewayFailure } from './gateway-availability';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { profileSettings } from './xiaojiu-profile';
 import { createServer, type IncomingMessage } from 'node:http';
 import { resolve } from 'node:path';
 import { codexHomeDirectory } from './xiaojiu-models.service';
@@ -23,29 +23,7 @@ export function codexSystemEnvironment(extraNames: readonly string[] = []): Node
 
 /** Read only simple connection settings; the installed CLI remains the configuration/authentication owner. */
 export function textProviderConfiguration(configPath = resolve(codexHomeDirectory(), 'config.toml'), options: { requireResponses?: boolean } = {}) {
-  const text = existsSync(configPath) ? readFileSync(configPath, 'utf8') : '';
-  const tables = new Map<string, Map<string, string>>(); let table = '', multiline: string | null = null;
-  tables.set('', new Map());
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (multiline) { if (line.includes(multiline)) multiline = null; continue; }
-    const assignment = line.match(/^([A-Za-z_][\w-]*)\s*=\s*(.*)$/);
-    if (assignment && /^(?:"""|''')/.test(assignment[2])) {
-      const quote = assignment[2].slice(0, 3);
-      if (!assignment[2].slice(3).includes(quote)) multiline = quote;
-      continue;
-    }
-    const heading = line.match(/^\[([^\[\]]+)\]\s*(?:#.*)?$/);
-    if (heading) { table = heading[1].trim(); if (!tables.has(table)) tables.set(table, new Map()); continue; }
-    if (assignment) tables.get(table)?.set(assignment[1], assignment[2]);
-  }
-  function string(value: string | undefined) {
-    if (value === undefined) return undefined;
-    const match = value.match(/^("(?:[^"\\]|\\.)*"|'[^']*')\s*(?:#.*)?$/);
-    if (!match) throw new ServiceUnavailableException('小九文本连接配置格式不支持，请核对原provider设置');
-    try { return match[1][0] === '"' ? JSON.parse(match[1]) as string : match[1].slice(1, -1); }
-    catch { throw new ServiceUnavailableException('小九文本连接配置字符串无效'); }
-  }
+  const { tables, string } = profileSettings(configPath);
   const provider = string(tables.get('')?.get('model_provider')) ?? 'openai';
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(provider)) throw new ServiceUnavailableException('小九文本provider名称不受支持');
   const settings = tables.get('model_providers.' + provider) ?? tables.get('model_providers."' + provider + '"') ?? tables.get("model_providers.'" + provider + "'");

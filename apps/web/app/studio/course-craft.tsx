@@ -12,7 +12,7 @@ import { teachingProject } from '../../lib/teaching-project';
 import './course-craft.css';
 
 type Props={actorId:string;studentId:string;subject:StudioSubject;prompt:string;setPrompt:(value:string)=>void;
-  catalog:XiaojiuModelCatalog|null;modelId:string;setModelId:(value:string)=>void;modelError:string;reloadModels:()=>void;onAdvanced:()=>void};
+  catalog:XiaojiuModelCatalog|null;modelId:string;setModelId:(value:string)=>void;modelError:string;reloadModels:()=>Promise<void>;onAdvanced:()=>void};
 const stateNames:Record<CourseCraftView['status'],string>={queued:'已收到主题，等待开始',researching:'正在检索课程大纲与学习来源',questioning:'正在整理目标与必要问题',awaiting_answers:'等待你的回答',awaiting_blueprint:'课程蓝图已生成，等待确认',building:'正在编排和编写课程',completed:'课程已生成',failed:'这次生成尚未完成',cancelled:'已停止生成'};
 const pendingStates=['queued','researching','questioning','building'];
 const pairingNote = '继续生成需要建课时的教学配对。若已更换或重新配对，请另起一个学习主题。';
@@ -24,7 +24,7 @@ function stateLabel(run: CourseCraftView) {
 }
 export function CourseCraftWorkspace(props:Props){return <CourseCraftConversation key={JSON.stringify([props.actorId,props.studentId,props.studentId?props.subject:null])} {...props}/>;}
 function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,catalog,modelId,setModelId,modelError,reloadModels,onAdvanced}:Props){
-  const teaching = useTeachingConnection(actorId, 'course', { catalog, modelId, setModelId });
+  const teaching = useTeachingConnection(actorId, 'course', { catalog, modelId, setModelId, reload: reloadModels });
   const [sourceMode, setSourceMode] = React.useState<'topic' | 'search'>('topic');
   const params=useSearchParams(),linked=params.get('craft');
   const [run,setRun]=React.useState<CourseCraftView|null>(null),[history,setHistory]=React.useState<CourseCraftView[]>([]),[course,setCourse]=React.useState<SourceCourseView|null>(null);

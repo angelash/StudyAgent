@@ -50,13 +50,14 @@ function selection(path: string) {
 
 function aborted() { return new DOMException('The operation was aborted.', 'AbortError'); }
 
-export function sharedRequest<T>(path: string, options: { signal?: AbortSignal; maxAgeMs?: number; scope?: SharedReadScope } = {}): Promise<T> {
+export function sharedRequest<T>(path: string, options: { signal?: AbortSignal; maxAgeMs?: number; scope?: SharedReadScope; refresh?: boolean } = {}): Promise<T> {
   const { signal, maxAgeMs = SHARED_RESOURCE_MAX_AGE_MS, scope } = options;
   if (signal?.aborted) return Promise.reject(aborted());
   const generation = accessGeneration, selected = selection(path);
   const key = JSON.stringify([actor, selected, scope?.actorId, scope?.studentId, scope?.subject, scope?.accessVersion, path]);
   let entry = entries.get(key);
-  if (!entry || (entry.settled && Date.now() - entry.at >= maxAgeMs)) {
+  // An explicit refresh can supersede an in-flight directory read from before a pairing change.
+  if (options.refresh || !entry || (entry.settled && Date.now() - entry.at >= maxAgeMs)) {
     const created: Entry = { at: Date.now(), settled: false, pending: Promise.resolve(), selection: selected };
     // The shared read is not tied to one consumer's signal: another consumer may still be waiting.
     const read = /^\/ai\/(?:models|model-status)(?:\?|$)/.test(path) ? taskRequest : apiRequest;

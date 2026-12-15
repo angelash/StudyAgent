@@ -32,7 +32,8 @@ const connectionIdentity = () => { const connection = textProviderConfiguration(
 const binding = { catalogFingerprint: modelCatalogFingerprint(catalog), connectionFingerprint: connectionIdentity(), rechecked: false };
 const selected = requestedModel ? [models.resolve(requestedModel)] : catalog.models;
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
-const sourceFiles = ['xiaojiu-models.service', 'xiaojiu-chat.service', 'xiaojiu-text-transport', 'codex-command', 'xiaojiu-model-qualification', 'ai.service'];
+const sourceFiles = ['xiaojiu-models.service', 'xiaojiu-catalog', 'xiaojiu-profile', 'xiaojiu-chat.service',
+  'xiaojiu-text-transport', 'codex-command', 'xiaojiu-model-qualification', 'ai.service'];
 const inputs = {};
 for (const name of sourceFiles) for (const file of ['apps/api/src/modules/ai/' + name + '.ts', 'apps/api/dist/apps/api/src/modules/ai/' + name + '.js'])
   inputs[file] = sha(fs.readFileSync(path.join(root, file)));
