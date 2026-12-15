@@ -13,7 +13,8 @@ async function open(page: Page) {
   const registration = await page.request.post('/api/auth/register', { headers, data: { principal, credential } });
   expect(registration.status()).toBe(201);
   const owner: string = (await registration.json()).data.user.id;
-  const state = { teachingPortalProject: 'unpaired', pairCode, paired: false, models: [] };
+  const state = { teachingPortalProject: 'unpaired', pairCode, paired: false, models: [],
+    desktopCatalog: { at: Date.now(), models: [{ id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', available: true }] } };
   await page.route('**/api/ai/assistant/connections', route => route.fulfill({ json: { data: state } }));
   await page.addInitScript(() => localStorage.setItem('studyagent.classroom.tour', 'done'));
   await page.goto('/parent/login');
@@ -64,6 +65,7 @@ test('小九教学授权：主题建课逐步确认，原键找回，切换模�
   await expect(panel).toContainText('已配对，可选用');
   await expect(picker(page)).not.toHaveValue(project);
   await picker(page).selectOption(project);
+  await page.getByRole('combobox', { name: /小九项目模型/ }).selectOption('gpt-6.3-astra');
   const start = page.locator('.sa-composer').getByRole('button', { name: '创建课程', exact: true });
   await page.getByLabel('课程主题', { exact: true }).fill(topic);
   const onlyTopic = page.getByRole('radio', { name: /仅用我的主题/ });
@@ -71,6 +73,7 @@ test('小九教学授权：主题建课逐步确认，原键找回，切换模�
   await page.getByRole('radio', { name: '用主题关键词联网检索公开资料' }).check();
   await start.click();
   expect(grants[0]).toContain('临时教学任务文件');
+  expect(grants[0]).toContain('gpt-6.3-astra');
   expect(grants[0]).toContain('允许使用主题关键词联网检索公开资料');
   expect(posts).toHaveLength(0);
   await onlyTopic.check();
@@ -79,7 +82,7 @@ test('小九教学授权：主题建课逐步确认，原键找回，切换模�
   await page.getByRole('button', { name: '用同一请求恢复' }).click();
   await expect(page.getByRole('button', { name: '开始生成课程', exact: true })).toBeVisible();
   expect(posts[0].postDataJSON()).toEqual(posts[1].postDataJSON());
-  expect(posts[0].postDataJSON()).toMatchObject({ modelId: project, sourceMode: 'topic' });
+  expect(posts[0].postDataJSON()).toMatchObject({ modelId: project, sourceMode: 'topic', desktopModelId: 'gpt-6.3-astra' });
   expect(grants[1]).toContain('仅用我的主题，不联网检索');
   await expect(page.locator('.sa-craft-conversation')).toContainText('未联网检索，也未核对教材');
   await picker(page).selectOption('auto');
@@ -146,6 +149,7 @@ test('小九教学授权：课堂提问和重试独立确认，回执不明时�
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/studio/classroom?lesson=soc-1-1-1');
   await picker(page).selectOption(project);
+  await page.getByRole('combobox', { name: /小九项目模型/ }).selectOption('gpt-6.3-astra');
   await page.getByLabel('向课堂老师提问').fill(topic);
   const send = page.getByRole('button', { name: '发送课堂问题', exact: true });
   await send.click();
@@ -161,7 +165,7 @@ test('小九教学授权：课堂提问和重试独立确认，回执不明时�
   expect(grants).toHaveLength(3);
   expect(posts).toHaveLength(2);
   posts.forEach(verify);
-  expect(posts[0].postDataJSON()).toMatchObject({ modelId: project, message: topic });
+  expect(posts[0].postDataJSON()).toMatchObject({ modelId: project, message: topic, desktopModelId: 'gpt-6.3-astra' });
   expect(posts[1].url()).toContain('/turns/project-turn/retry');
   await page.reload();
   await expect(picker(page).locator('option[value="' + project + '"]')).toHaveCount(1);

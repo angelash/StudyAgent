@@ -87,7 +87,11 @@ test('模型目录刷新：教学配对同步读取本机列表，缺失的原�
   await expect(source).toHaveText('平台 API · 独立配置');
   await select.selectOption(project);
   const status = page.locator('.sa-composer .xiaojiu-model-check');
-  await expect(status).toContainText('模型跟随小九桌面，不能在这里指定');
+  await expect(status).toContainText('在小九项目模型中选择型号');
+  const desktop = page.getByRole('combobox', { name: /小九项目模型/ });
+  await expect(desktop).toHaveValue('');
+  await expect(desktop.locator('option[value="current"]')).toHaveJSProperty('disabled', true);
+  await expect(desktop.locator('option[value="api-direct"]')).toHaveCount(0);
   await expect(status).not.toContainText('文字检查');
   await page.reload();
   // A temporary teaching connection must leave the last explicit platform choice intact.

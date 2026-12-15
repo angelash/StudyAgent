@@ -1,6 +1,6 @@
 {
   "policy": "studyagent-session-model-v1",
-  "changedInputs": 36,
+  "changedInputs": 38,
   "inputSha256": {
     "apps/web/components/desktop-project-model.css": "348f2279e0085662c01e9e4b258a9234644ee84aa376eada1da204cec81818e1",
     "apps/web/components/desktop-project-model.tsx": "b938d0c9ea8a72192327734458f9ba262a633110f5a5a70cade538bc809b055a",
@@ -37,7 +37,9 @@
     "packages/contracts/src/classroom-turn.ts": "5f25a0caf8922cf723e7c465e6c64060e22c52a6c4cc71fdd88a243f47bd98f5",
     "packages/contracts/src/course-craft.ts": "38743e632389e542d5daaca3c6949e5b03a33d13b8006e2eb69596e10a4ecff5",
     "scripts/operations/bind-ai-desktop.cjs": "a181ceb3194b0a296e2eae9b0e7739caa3aa4a426cfcf1bb497b6f0bc47854be",
-    "scripts/qa/check-xiaojiu-portal.cjs": "679a0336f205e340bd615cd127b9ff0889986d91e3b13e491bd054df127d6e9e"
+    "scripts/qa/check-xiaojiu-portal.cjs": "679a0336f205e340bd615cd127b9ff0889986d91e3b13e491bd054df127d6e9e",
+    "tests/e2e/model-catalog-refresh.spec.ts": "bb8e170c4343f02d32da83a4a51c9550a41c8b34fff82bb0a420da122532aa76",
+    "tests/e2e/teaching-project.spec.ts": "acd2c97dbd096e91bf0307df758df1a5b81c0b253254bd570faf01383c9ad4cf"
   },
   "checks": {
     "isolatedApi": {
@@ -53,10 +55,26 @@
       "verified": true,
       "turns": 2,
       "sameConversation": true
+    },
+    "browser": {
+      "passed": 6,
+      "firstFailure": "The option had the disabled attribute. Replaced the generic disabled matcher with the DOM property check and reran six tests."
+    },
+    "pairedFeatureProbe": {
+      "fixture": "synthetic adult, isolated SQLite, HTTPS-origin requests via local Nest and live desktop",
+      "requestedModel": "gpt-6.3-astra",
+      "runtimeModelMatches": 4,
+      "instantTurns": 2,
+      "instantSameSession": true,
+      "classroomTurns": 1,
+      "courseStage": "awaiting_answers",
+      "courseQuestions": 3,
+      "catalogCount": 26,
+      "oldProjectGrant": "local-only"
     }
   },
   "firstFailure": "An integration test shared a synthetic identity with a prior history-count test. Moved the new case to its own fixture identity and reran all eight suites.",
   "pending": [
-    "Production release approval and HTTPS pairing verification"
+    "Production approval, real public login and optional HTTPS project pairing"
   ]
 }
