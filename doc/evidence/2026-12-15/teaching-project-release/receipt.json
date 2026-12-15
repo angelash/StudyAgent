@@ -1,0 +1,164 @@
+{
+  "date": "2026-12-15",
+  "scope": "小九 StudyAgent 项目教学连接，成人本人配对，主题建课及课堂连续提问",
+  "revision": "51c823bf8d6d782bb3e697eb5dc5d22dbe6f838a",
+  "ci": {
+    "url": "https://github.com/angelash/StudyAgent/actions/runs/49459116742",
+    "verify": "6/6 success",
+    "mainMatchedBeforeSwitch": true
+  },
+  "production": {
+    "origin": "https://study-agent.iepose.cn",
+    "apiPort": 4217,
+    "webPort": 3217,
+    "previousWebBuildId": "6Nqs-di_kRvIAi48a4wrt",
+    "webBuildId": "KEcFwvhMUvT0ruwodW3N0",
+    "stopWeb": "2026-12-15T12:28:04.0086360+08:00",
+    "backupVerified": "2026-12-15T12:28:24.8927054+08:00",
+    "ready": "2026-12-15T12:28:34.8257819+08:00",
+    "teachingPaired": false,
+    "studyAgentAddedPublicPortalRoute": false,
+    "serverTarget": "127.0.0.1:17396",
+    "existingPortalListener": "0.0.0.0:17396",
+    "verification": "线上未代配对。公网及本机检查发布版本、鉴权、页面和就绪状态。已配对写操作在隔离服务中完成，未使用正式家庭档案。"
+  },
+  "backups": {
+    "online": {
+      "manifestSha256": "5dbca40e39ca90bcfedcabb8560c58a628de8f991e683d9449272f47de3ce7c7",
+      "deletionLedgerVerified": 6,
+      "materialIssues": 0
+    },
+    "offline": {
+      "manifestSha256": "5097756174b0ef7fe0d929eec4ee02ad9a1dc87302ab2464e4f177c32ae390b1",
+      "deletionLedgerVerified": 6,
+      "materialIssues": 0
+    },
+    "runtime-pre": {
+      "files": 1344,
+      "manifestSha256": "6739b25fe8e8501b7e91e193ea7d1bbade5d4eabecd4d59a58f27cf3153f6d0e"
+    },
+    "runtime-old": {
+      "files": 1322,
+      "manifestSha256": "ae198cb127b7191a1000f4416a561d0a19da1e5bc32bde6b0add4a8b5df81bfa"
+    },
+    "runtime-new": {
+      "files": 1289,
+      "manifestSha256": "6147ce9e1270d727386490a5779fcf535862f282c88ca7945fed21c52eb9f43f"
+    }
+  },
+  "preserved": {
+    "schema": 38,
+    "integrity": "ok",
+    "backupIntegrity": "ok",
+    "original": 90037,
+    "current": 90037,
+    "missing": 0,
+    "changed": 0,
+    "envMatch": true
+  },
+  "verification": {
+    "apiTests": 127,
+    "localBrowserTestsBeforeLastServerGuard": 9,
+    "anonymousHttp": [
+      33,
+      33
+    ],
+    "anonymousTeaching": [
+      12,
+      12
+    ],
+    "loginAndNavigation": 6,
+    "webWidths": [
+      390,
+      768,
+      1400
+    ],
+    "desktopProjectMapped": true,
+    "identicalBackendJs": 636,
+    "trials": [
+      {
+        "web": "candidate",
+        "api": "isolated SQLite, synthetic adult",
+        "project": "studyagent",
+        "source": "desktop",
+        "confirmations": 5,
+        "webErrors": 0,
+        "courseTurns": 4,
+        "lessons": 1,
+        "exercises": [
+          4
+        ],
+        "classroomTurns": 2,
+        "answers": [
+          42,
+          43
+        ],
+        "followUpPreservedMarker": true,
+        "separateCourseAndClassroom": true,
+        "firstAttemptTasks": 5,
+        "sha256": {
+          "blueprint.png": "bb3ffc43d023e3fb0398e88b2fd5d6ec79f58eb3124362529ffd8d79ae1f4fa6",
+          "lesson.png": "43363e36abc95c6cb3b91d7646d9972b05a5e36d7e65b53c2f0f557a04baff79",
+          "answer-0.png": "101d23549452b82d7619269eb1f2001c2964efec8b06292b32ac81b12bc79605",
+          "answer-1.png": "78b4761a0cac08626678b8274c0fb82a19b4c17fedf0800933b7734e0ebef16a",
+          "classroom.png": "741ca18d2d6a1648fa2f47ffb9f744e03208024fc08b03ef2823fa07abc0b43a",
+          "course-result.json": "35f07cd41e76b651bde08100deb0d21c47a64a8df88755b1633e3454758f4786",
+          "desktop-readback.json": "36c9cec79be04d9e207d0f5206102a781684046f6454b55630dcf6674c808cd0"
+        }
+      },
+      {
+        "web": "production-static",
+        "api": "isolated SQLite, synthetic adult",
+        "project": "studyagent",
+        "source": "desktop",
+        "confirmations": 5,
+        "webErrors": 0,
+        "courseTurns": 4,
+        "lessons": 1,
+        "exercises": [
+          4
+        ],
+        "classroomTurns": 2,
+        "answers": [
+          42,
+          43
+        ],
+        "followUpPreservedMarker": true,
+        "separateCourseAndClassroom": true,
+        "firstAttemptTasks": 5,
+        "sha256": {
+          "blueprint.png": "a0f5ad26041509c2200e987022ead058e3122bbbdfb9cf8a1d877f3ab7d574ac",
+          "lesson.png": "6cbea46ea00b205c96dc4c1d188bfd23c514c79635983ac6897ff7bc5798e3fd",
+          "answer-0.png": "38f7d58b91ce58f9c2537669d09cdfbffa140bd109a0e984c6fa7bcf9b8507d5",
+          "answer-1.png": "9d56b44e78ade3e2b22ddb8ba79b5cd27aa0586c5296504281034c9005e6cf6d",
+          "classroom.png": "670af4fed910f25376cd07cec67ffeca253e51c4414af7f6e79da9767858927b",
+          "course-result.json": "b0adb94f9f925aeeb18b4b8d2d62a3b50794564150fc75f0d26b9c483ff3b4a3",
+          "desktop-readback.json": "36c9cec79be04d9e207d0f5206102a781684046f6454b55630dcf6674c808cd0"
+        }
+      }
+    ]
+  },
+  "observation": {
+    "seconds": 1830,
+    "samples": 40,
+    "failed": 0,
+    "apiWebHealthInstanceCounts": [
+      1,
+      1,
+      1
+    ],
+    "restarts": 0,
+    "portConflicts": 0,
+    "newErrorLines": 0,
+    "healthyChecks": 122,
+    "warnings": 0,
+    "sha256": "8f80ea4b0670b6c2696878397e9f8f656a64ca7cd5c7c137d7250ad7bd534953"
+  },
+  "notes": [
+    "核对首节课移多补少的四道选择题及解释，确认课堂前后两问分别为 42 和 43。",
+    "真实生成使用主题模式，公共搜索可能受上游验证限制。",
+    "课堂使用纯文本展示小九的回答，部分加粗符号会按原样显示。",
+    "复验可在隔离目录运行 tests/e2e/teaching-project.spec.ts 和对应的课堂、建课及工作台测试。真实桌面复验按 doc/product/236-personal-model-connections.md 使用独立测试身份和隔离数据目录。",
+    "首次回归累积超过测试账号限额，拆分测试身份后通过。首次课堂网页脚本受导览和异步确认时序影响，修正后重测通过，保留原始失败日志。"
+  ]
+}
