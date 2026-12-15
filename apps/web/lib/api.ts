@@ -1,6 +1,7 @@
 'use client';
 
 import { loadWebEnv } from '@study-agent/config';
+import { desktopProjectOrigin } from './desktop-project-route';
 
 const webEnv = loadWebEnv({
   NEXT_PUBLIC_API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL,
@@ -101,8 +102,12 @@ async function sendRequest(path: string, options: RequestInit, json: boolean, to
   if (json && !headers.has('Content-Type') && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
   const revision = accessRevision;
   const writes = !['GET', 'HEAD'].includes((options.method ?? 'GET').toUpperCase());
-  const response = await fetch(`${apiBaseUrl}/api${path}`, {
+  const direct = !apiBaseUrl && typeof window !== 'undefined'
+    ? desktopProjectOrigin(window.location.origin, process.env.NEXT_PUBLIC_STUDY_LOOPBACK_PORTS ?? '', path, options)
+    : '';
+  const response = await fetch(`${direct || apiBaseUrl}/api${path}`, {
     ...options,
+    ...(direct ? { redirect: 'error' as const } : {}),
     credentials: 'include',
     headers,
   }).catch((error: Error) => {

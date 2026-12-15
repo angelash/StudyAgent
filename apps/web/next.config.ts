@@ -16,6 +16,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   distDir: process.env.STUDY_WEB_DIST_DIR || '.next',
   poweredByHeader: false,
+  env: {
+    NEXT_PUBLIC_STUDY_LOOPBACK_PORTS: [process.env.WEB_PORT, process.env.API_PORT].join(':'),
+  },
   transpilePackages: ['@study-agent/contracts', '@study-agent/config', '@study-agent/ui'],
   async headers() {
     return [{ source: '/:path((?!api/).*)', headers: securityHeaders }];
