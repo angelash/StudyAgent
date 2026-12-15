@@ -4,7 +4,7 @@ import type { PortalLink } from '../ai/portal-conversation';
 // Never part of a turn response or account export.
 export type ClassroomProject = {
   version: string; requestId: string; sequence: number; generation: number; loginId: string;
-  attempted?: boolean; prior?: PortalLink; link?: PortalLink;
+  attempted?: boolean; prior?: PortalLink; link?: PortalLink; desktopModelId?: string;
 };
 
 export type ClassroomTurnRecord = Omit<ClassroomTurnView, 'status' | 'task'> & {

@@ -36,7 +36,7 @@ export type AssistantCourseDescriptor = AssistantCourseSummary & { sessionId?: s
   targets: Array<{ id: string; title: string; objective: string; atomId?: string; atomVersion?: number }>;
   parts: Array<{ key: string; title: string; targetId: string; selectedCharacters?: number }> };
 export type AssistantContextView = { contextVersion: string; location: AssistantLocation; lecture?: AssistantLectureSummary; course?: AssistantCourseSummary };
-export type AssistantTurnCommand = { requestKey: string; message: string; modelId: string; contextVersion: string };
+export type AssistantTurnCommand = { requestKey: string; message: string; modelId: string; contextVersion: string; desktopModelId?: string };
 export type AssistantTurnView = { id: string; sessionId: string; requestKey: string; message: string; requestedModelId: string | null;
   modelId: string | null; modelName: string; source: AssistantReplySource; contextVersion: string; location: AssistantLocation;
   status: 'queued' | 'running' | 'validating' | 'completed' | 'failed' | 'cancelled' | 'cancelling'; revision: number;

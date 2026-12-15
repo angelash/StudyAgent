@@ -127,14 +127,17 @@ export function useAssistantConversation({open,ownerId,scope,context,readOnly=fa
     timer=setTimeout(()=>void poll(),750);return()=>{alive=false;if(timer)clearTimeout(timer);};
   },[open,matches,suspended,pollingTurn?.id,pollingTurn?.status,turn?.id,viewSessionId,historical,readOnly]);
   function change(value:string){setInputState(value);write({input:value});}
-  async function submit(modelId:string,recover=false){
+  async function submit(modelId:string,recover=false,desktopModelId?:string){
     if(!sessionId||busy||historical||mismatch||readOnly)return;setBusy(true);setError('');setNotice('');setSuspended(false);const revision=epoch.current;
     try{
       let command=recover?draft.current?.pending:null;
       if(!command){if(!input.trim())return;const current=await call<AssistantContextView>('/ai/assistant/sessions/'+sessionId+'/context');if(revision!==epoch.current)return;
         setCurrentCourse(current.course);if(current.course?.canSend===false)throw Error(current.course.blocked?.message??'课程教学或发布语境已变化，请保留问题并重新核对当前版本。');
-        command={requestKey:crypto.randomUUID(),message:input.trim(),modelId,contextVersion:current.contextVersion};write({pending:command});setPending(command);}
-      const result=await call<AssistantTurnView>('/ai/assistant/sessions/'+sessionId+'/turns',{method:'POST',body:JSON.stringify(command)});if(revision!==epoch.current)return;
+        command={requestKey:crypto.randomUUID(),message:input.trim(),modelId,desktopModelId,contextVersion:current.contextVersion};
+        write({pending:command});setPending(command);}
+      const headers = command.modelId === 'personal-portal-project' && ownerId
+        ? { 'X-Study-Actor': ownerId, 'X-Study-Project': 'confirm-project' } : undefined;
+      const result=await call<AssistantTurnView>('/ai/assistant/sessions/'+sessionId+'/turns',{method:'POST',headers,body:JSON.stringify(command)});if(revision!==epoch.current)return;
       accept(result);if(result.status==='completed')await refresh();
     }catch(e){if(revision===epoch.current&&(e as Error).name!=='AbortError'){
       setError(taskErrorText(e));

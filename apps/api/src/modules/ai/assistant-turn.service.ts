@@ -9,11 +9,14 @@ import { InMemoryStoreService, type InMemoryAuthSession, type InMemoryUserAccoun
 import { StudentsService } from '../students/students.service';
 import { AiService } from './ai.service';
 import { assertPersonalVersion } from './assistant-connections';
-import { isPortal, portalProject, validatePortalText } from './xiaojiu-portal';
+import { desktopAuthorization } from './xiaojiu-project';
+import { desktopModelSchema, isPortal, portalProject, validatePortalText } from './xiaojiu-portal';
 import { routedItemAvailable } from '../diagnostics/adaptive-routing';
 import { assistantDigest, assistantTurnKind, assistantWorkerPort, type AssistantChatCommand, type AssistantLegacyResult, type AssistantTurnRecord, type AssistantWorkerPort } from './assistant-turn-record';
 
-const commandSchema=z.object({requestKey:z.string().min(8).max(180),message:z.string().trim().min(1).max(3000),modelId:z.string().trim().min(1).max(180),contextVersion:z.string().regex(/^[a-f0-9]{64}$/)}).strict();
+const commandSchema=z.object({requestKey:z.string().min(8).max(180),message:z.string().trim().min(1).max(3000),
+  modelId:z.string().trim().min(1).max(180),contextVersion:z.string().regex(/^[a-f0-9]{64}$/),
+  desktopModelId:desktopModelSchema.optional()}).strict();
 
 const activeStates=new Set(['queued','running','retry_wait','cancel_requested']);
 const compare=(a:string,b:string)=>a===b?0:a>b?1:-1;
@@ -23,6 +26,12 @@ export function assistantAuthority(store:InMemoryStoreService,students:StudentsS
   if(!user)throw new ForbiddenException('原助教身份已不可用');
   const session=ai.assertSessionOwner(turn.sessionId,user), auth=turn.authorization;
   assertPersonalVersion(user.id, turn.prepared);
+  const loginId = turn.prepared.portalRequest?.httpsLoginId;
+  if (loginId) {
+    const login = store.find('sessions', { id: loginId, userId: user.id });
+    if (!login || login.studentId || login.revokedAt || !(Date.parse(login.expiresAt) > Date.now()) ||
+        !desktopAuthorization(user.id)?.httpsProject) throw new ForbiddenException('原独立助教项目授权已变更');
+  }
   const remote = turn.prepared.portalRequest?.prior;
   if (remote && portalIncludesHiddenReply(store,session.id,remote.conversationId))
     throw new ConflictException('原项目对话包含复核中的回答，请重新提问');
@@ -114,11 +123,14 @@ export class AssistantTurnService {
     const binding=this.store.find('bindings',{studentId,parentUserId:auth.guardianId??user.id,status:'active'});
     if(!binding)throw new ForbiddenException('监护授权不存在');auth.bindingId=binding.id;return auth;
   }
-  async create(user:InMemoryUserAccount,sessionId:string,input:unknown,authSession?:InMemoryAuthSession,legacy=false,localDesktop=false){
+  async create(user:InMemoryUserAccount,sessionId:string,input:unknown,authSession?:InMemoryAuthSession,legacy=false,localDesktop=false,
+    httpsLoginId?: string){
     const c=legacy?validate(commandSchema.extend({modelId:commandSchema.shape.modelId.nullable()}),input):validate(commandSchema,input);
-    const commandHash=assistantDigest([sessionId,c.message,c.modelId,c.contextVersion]);
+    if (c.desktopModelId && c.modelId !== portalProject) throw new BadRequestException('请先选用小九工作台项目连接');
+    const commandHash=assistantDigest([sessionId,c.message,c.modelId,c.contextVersion,...(c.desktopModelId ? [c.desktopModelId] : [])]);
     if (isPortal(c.modelId)) {
-      if (legacy || (c.modelId === portalProject && !localDesktop))
+      if (legacy || (c.modelId === portalProject && !localDesktop && (!httpsLoginId || httpsLoginId !== authSession?.id ||
+          !desktopAuthorization(user.id)?.httpsProject)))
         throw new ForbiddenException('请使用本机独立助教提交工作台请求');
       validatePortalText(c.message);
     }
@@ -137,6 +149,11 @@ export class AssistantTurnService {
         // Desktop keeps its own context. Fork a clean conversation when an earlier answer is unavailable here.
         const share = prior && !portalIncludesHiddenReply(this.store,sessionId,prior.conversationId);
         prepared.portalRequest = { id: randomUUID(), ...(share ? { prior } : {}) };
+        if (httpsLoginId) prepared.portalRequest.httpsLoginId = httpsLoginId;
+        if (c.desktopModelId) {
+          prepared.portalRequest.desktopModelId = c.desktopModelId;
+          prepared.modelName += ' · ' + c.desktopModelId;
+        }
       }
       const sessions=new Set(this.store.select('assistantSessions',{ownerUserId:user.id}).map(s=>s.id));
       const questions=sessions.size<=10000 ? this.store.select('assistantMessages',{sessionId:[...sessions],sender:'user'})

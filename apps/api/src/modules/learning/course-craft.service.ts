@@ -102,13 +102,14 @@ export class CourseCraftService {
     return this.store.transaction(async()=>{
       confirmCraftProject(this.store, user, session, request, command.modelId, command.studentId ?? null);
       const previous=this.store.find('courseCraftRuns',{ownerUserId:user.id,requestKey:command.requestKey});if(previous){this.record(user,previous.id);if(previous.requestHash!==hash)throw new ConflictException('这个请求已用于其他主题或模型');return this.view(previous);}
-      const project = isTeachingPortalModel(command.modelId) ? teachingSelection(user.id) : null;
+      const project = isTeachingPortalModel(command.modelId) ? teachingSelection(user.id, command.desktopModelId) : null;
       if(!project && !this.chat.enabled)throw new ServiceUnavailableException('请先连接小九AI模型后再生成课程。');
       const model = project ?? this.models.resolve(command.modelId);
       const authorization=captureWhiteboardActorAuthorization(this.store,this.students,user,command.studentId??null,session),now=new Date().toISOString();
       if(user.role==='student'&&command.studentId&&this.store.find('diagnosticSessions',{studentId:command.studentId,status:['in_progress','paused']}))throw new ConflictException('请先完成当前评测，再生成课程。');
       const row:CourseCraftRecord={id:this.store.nextId('course_craft'),ownerUserId:user.id,studentId:command.studentId??null,subject:command.subject??null,prompt:command.prompt,modelId:model.id,modelName:model.label,
         ...(project ? { projectVersion: project.version, sourceMode: command.sourceMode ?? 'search' } : {}),
+        ...(command.desktopModelId ? { desktopModelId: command.desktopModelId } : {}),
         requestKey:command.requestKey,requestHash:hash,authorization,revision:0,taskId:this.store.nextId('task'),status:'queued',title:null,overview:null,sources:[],questions:[],answers:null,scale:null,courseId:null,createdAt:now,updatedAt:now,commands:[]};
       authorizeCraftTask(row, row.taskId);
       this.store.append('courseCraftRuns',row);

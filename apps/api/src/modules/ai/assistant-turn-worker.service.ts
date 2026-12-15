@@ -35,7 +35,16 @@ export class AssistantTurnWorkerService implements OnApplicationBootstrap,OnModu
         }
         assistantAuthority(this.store,this.students,this.ai,turn);turn.status='running';turn.revision++;turn.updatedAt=new Date().toISOString();return structuredClone(turn);
       },{...fence,mode:'checkpoint',progress:{stage:'replying'}});
-      const response=await this.ai.renderAssistant(snapshot.prepared,abort.signal,snapshot.ownerUserId);
+      const beforeSend = snapshot.prepared.portalRequest?.httpsLoginId ? async () => {
+        abort.signal.throwIfAborted();
+        await this.store.transaction(() => {
+          const saved = this.store.find('assistantTurns', { id, taskId: task.id, ownerUserId: task.ownerUserId });
+          if (!saved?.portalAttempted || saved.status !== 'running' || saved.inputHash !== snapshot.inputHash ||
+              saved.prepared.portalRequest?.id !== snapshot.prepared.portalRequest?.id) throw new ConflictException();
+          assistantAuthority(this.store, this.students, this.ai, saved);
+        }, { ...fence, mode: 'checkpoint', progress: { stage: 'replying' } });
+      } : undefined;
+      const response=await this.ai.renderAssistant(snapshot.prepared,abort.signal,snapshot.ownerUserId,beforeSend);
       if(abort.signal.aborted)throw new Error('assistant_stopped');
       if(response.source!==snapshot.prepared.execution||response.modelId!==snapshot.prepared.modelId)throw new Error('assistant_model_changed');
       await this.store.transaction(()=>{

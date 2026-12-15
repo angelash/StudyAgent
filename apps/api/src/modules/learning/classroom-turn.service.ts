@@ -8,6 +8,7 @@ import { validate } from '../../common/validation';
 import { InMemoryStoreService, type InMemoryUserAccount } from '../../infrastructure/in-memory-store.service';
 import type { AuthenticatedRequest } from '../../common/auth.guard';
 import { isTeachingPortalModel, teachingSelection } from '../ai/teaching-portal-project';
+import { desktopModelSchema } from '../ai/xiaojiu-portal';
 import { checkClassroomProject, confirmClassroomProject, newClassroomProject, ordinaryHistory, projectNeedsReview, projectText } from './classroom-turn-project';
 import { StudentsService } from '../students/students.service';
 import { XiaojiuModelsService } from '../ai/xiaojiu-models.service';
@@ -25,6 +26,7 @@ function canonical(value: unknown): unknown {
 export const turnDigest = (value: unknown) => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 const key = z.string().min(8).max(180);
 const commandSchema = z.object({ requestKey: key, message: z.string().trim().min(1).max(2000), modelId: z.string().min(1).max(180),
+  desktopModelId: desktopModelSchema.optional(),
   intent: z.enum(['question', 'example', 'simplify', 'prerequisite', 'compare']), questionId: z.string().min(1).max(200).optional(),
   contentFingerprint: z.string().min(1).max(100), stepId: z.string().min(1).max(180), sentenceCursor: z.number().int().min(0),
   presentationVersion: z.enum(['legacy-v1', 'speech-v2']), unitId: z.string().min(1).max(100) }).strict();
@@ -84,9 +86,11 @@ export class ClassroomTurnService {
     const { user, authSession } = req;
     const command = validate(commandSchema, input), session = visualSession(this.store, this.students, user, sessionId);
     const project = isTeachingPortalModel(command.modelId);
+    if (command.desktopModelId && !project) throw new BadRequestException('请先选用小九教学连接');
     const projectBinding = project ? confirmClassroomProject(this.store, req, session.studentId) : undefined;
     const hash = turnDigest([sessionId, command.message, command.modelId, command.intent, command.questionId ?? null,
-      command.contentFingerprint, command.stepId, command.sentenceCursor, command.presentationVersion, command.unitId]);
+      command.contentFingerprint, command.stepId, command.sentenceCursor, command.presentationVersion, command.unitId,
+      ...(command.desktopModelId ? [command.desktopModelId] : [])]);
     const previous = this.store.find('classroomTurns', { ownerUserId: user.id, requestKey: command.requestKey });
     if (previous) {
       if (previous.sessionId !== sessionId || previous.inputHash !== hash) throw new ConflictException('请求标识已用于另一插问');
@@ -122,8 +126,11 @@ export class ClassroomTurnService {
         authorization.bindingId = binding.id;
       }
     }
-    const selection = project ? teachingSelection(user.id) : undefined;
-    if (selection) authorization.project = newClassroomProject(this.store, session, selection.version, authSession.id);
+    const selection = project ? teachingSelection(user.id, command.desktopModelId) : undefined;
+    if (selection) {
+      authorization.project = newClassroomProject(this.store, session, selection.version, authSession.id);
+      if (command.desktopModelId) authorization.project.desktopModelId = command.desktopModelId;
+    }
     const model = selection ?? this.models.resolve(command.modelId), now = new Date().toISOString();
     // No answer keys, future nodes, unspoken current lines or hint text in model evidence.
     const teaching = session.lesson.steps.slice(0, session.cursor + 1).map((item, index) => ({ title: item.title,

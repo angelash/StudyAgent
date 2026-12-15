@@ -26,7 +26,7 @@ export function confirmCraftProject(store: InMemoryStoreService, user: InMemoryU
 
 export function checkCraftProject(store: InMemoryStoreService, user: InMemoryUserAccount, row: CourseCraftRecord) {
   if (!isTeachingPortalModel(row.modelId)) {
-    if (row.projectVersion || row.sourceMode) denied();
+    if (row.projectVersion || row.sourceMode || row.desktopModelId) denied();
     return;
   }
   if (user.id !== row.ownerUserId || !row.projectVersion) denied();
@@ -62,7 +62,8 @@ export function craftStructured<T extends object>(chat: XiaojiuChatService, row:
   if (!isTeachingPortalModel(input.modelId)) return chat.structured(input, schema, check);
   if (!row?.projectVersion || row.authorization.role === 'student' || !beforeSend) denied();
   assertTeachingVersion(row.ownerUserId, row.projectVersion);
-  return teachingPortalStructured(row.ownerUserId, row.projectVersion, row.id, operation, input, schema, check, beforeSend);
+  return teachingPortalStructured(row.ownerUserId, row.projectVersion, row.id, operation, input, schema, check, beforeSend,
+    row.desktopModelId);
 }
 
 export function craftFailure(error: unknown, fallback: string) {

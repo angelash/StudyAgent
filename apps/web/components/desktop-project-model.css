@@ -1,0 +1,20 @@
+.sa-project-model {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-block: 6px;
+  font-size: 13px;
+}
+.sa-project-model select {
+  flex: 1 1 170px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #c8d5e6;
+  border-radius: 8px;
+  background: white;
+  color: #243e60;
+  font: inherit;
+}
+.sa-project-model small { flex-basis: 100%; color: #785424; }

@@ -9,6 +9,7 @@ export type ClassroomTurnIntent = typeof classroomTurnIntents[number]['id'];
 export type ClassroomTurnPosition = { contentFingerprint: string; stepId: string; sentenceCursor: number;
   presentationVersion: 'legacy-v1' | 'speech-v2'; unitId: string };
 export type ClassroomTurnCommand = ClassroomTurnPosition & { requestKey: string; message: string; modelId: string;
+  desktopModelId?: string;
   intent: ClassroomTurnIntent; questionId?: string };
 export type ClassroomTurnView = { id: string; sessionId: string; requestKey: string; message: string;
   intent: ClassroomTurnIntent; modelId: string; modelName: string; questionId?: string;

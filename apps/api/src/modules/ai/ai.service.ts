@@ -607,7 +607,8 @@ export class AiService {
       history:providerHistory(rows, selected?.id ?? null)};
   }
 
-  async renderAssistant(prepared: AssistantPreparation, signal?: AbortSignal, owner = ''): Promise<RenderedAssistantReply> {
+  async renderAssistant(prepared: AssistantPreparation, signal?: AbortSignal, owner = '',
+    beforeSend?: () => Promise<void>): Promise<RenderedAssistantReply> {
     const session=prepared.session, message=prepared.message, command={modelId:prepared.modelId,signal};
     // This worker runs outside the request transaction. Read the profile in a fresh context.
     const audience = session.studentId === null ? 'adult'
@@ -633,7 +634,7 @@ export class AiService {
     // recorded before the response is returned and excluded from independent evidence.
     if (isPersonal(prepared.modelId)) {
       if (!context.independentStudy || !this.independentStudioContext(session)) throw new ForbiddenException();
-      const result = await personalReply(owner, prepared, system, signal);
+      const result = await personalReply(owner, prepared, system, signal, beforeSend);
       if (!guardTeachingOutput({ reply: result.reply }, learnerAudience(this.store, null)).allowed) {
         if (result.source === 'direct-api') throw new DirectApiError('invalid-output');
         throw new ServiceUnavailableException('个人模型回答未通过教学输出检查');

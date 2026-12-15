@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { AssistantMessage } from '../../infrastructure/in-memory-store.service';
 import type { AssistantPreparation, RenderedAssistantReply } from './assistant-turn-record';
-import { isPortal, portalAnswer, portalProject, portalReply, portalState, portalVersion } from './xiaojiu-portal';
+import { isPortal, portalAnswer, portalProject, portalReply, portalState, portalVersion, projectModels } from './xiaojiu-portal';
 import { ConnectionError, desktopBinding, desktopPairCode, pluginReady, projectReply } from './xiaojiu-project';
 import { teachingStatus } from './teaching-portal-project';
 import { codexWebStatus, runCodexWeb } from './codex-web';
@@ -65,7 +65,8 @@ export async function personalConnections(owner: string, local = false) {
   if (plugin === 'ready') add('personal-xiaojiu');
   if (codex === 'ready') add('personal-codex');
   if (api) add('personal-deepseek');
-  return { paired, plugin, codex, api, models, ...portal, teachingPortalProject, pairCode: desktopPairCode(owner) };
+  const desktopCatalog = portal.portalProject === 'ready' || teachingPortalProject === 'ready' ? await projectModels() : null;
+  return { paired, plugin, codex, api, models, ...portal, teachingPortalProject, desktopCatalog, pairCode: desktopPairCode(owner) };
 }
 
 function versionOf(owner: string, id: PersonalId) {
@@ -101,7 +102,8 @@ export function providerHistory(rows: AssistantMessage[], modelId: string | null
 }
 
 const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'], additionalProperties: false };
-export async function personalReply(owner: string, prepared: AssistantPreparation, instructions: string, signal?: AbortSignal): Promise<RenderedAssistantReply> {
+export async function personalReply(owner: string, prepared: AssistantPreparation, instructions: string, signal?: AbortSignal,
+  beforeSend?: () => Promise<void>): Promise<RenderedAssistantReply> {
   const { modelId, modelName, execution: source, message, history } = prepared;
   if (!isPersonal(modelId)) throw new BadRequestException('个人连接不存在');
   assertPersonalVersion(owner, prepared);
@@ -109,7 +111,7 @@ export async function personalReply(owner: string, prepared: AssistantPreparatio
   try {
     let reply: string;
     if (isPortal(modelId)) {
-      const result = await portalReply(owner, prepared, signal);
+      const result = await portalReply(owner, prepared, signal, beforeSend);
       const text = z.string().trim().min(1).max(4000).parse(result.reply);
       assertPersonalVersion(owner, prepared);
       signal?.throwIfAborted();

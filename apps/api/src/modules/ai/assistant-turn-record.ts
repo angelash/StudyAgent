@@ -11,7 +11,7 @@ export type AssistantWorkerPort = { runNext(): Promise<boolean> };
 export type AssistantPreparation = { session: AssistantSession; contextJson: string; message: string; requestedModelId: string | null;
   modelId: string | null; modelName: string; execution: AssistantReply['source']; history: Array<{ role: 'user' | 'assistant'; content: string }>;
   contextVersion: string; bindingHash: string; connectionVersion?: string;
-  portalRequest?: { id: string; prior?: PortalLink } };
+  portalRequest?: { id: string; prior?: PortalLink; desktopModelId?: string; httpsLoginId?: string } };
 export type RenderedAssistantReply = AssistantReply & { portalLink?: PortalLink };
 export type AssistantTurnRecord = Omit<AssistantTurnView, 'task' | 'status'> & {
   ownerUserId: string; studentId: string | null; taskId: string; inputHash: string; commandHash: string;

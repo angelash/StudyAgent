@@ -2,6 +2,19 @@ import { Body, Controller, ForbiddenException, Get, Param, Post, Query, Req, Use
 import { AuthGuard, type AuthenticatedRequest } from '../../common/auth.guard';
 import { AssistantTurnService } from './assistant-turn.service';
 import { configureDeepSeek, personalConnections } from './assistant-connections';
+import { desktopAuthorization } from './xiaojiu-project';
+import { portalProject } from './xiaojiu-portal';
+
+function confirmedProjectLogin(r: AuthenticatedRequest) {
+  const origin = r.headers.origin;
+  const allowed = (process.env.CORS_ORIGINS ?? '').split(',').map(item => item.trim());
+  if (!r.authSession?.id || r.authSession.userId !== r.user.id || r.authSession.studentId ||
+      r.user.status !== 'active' || !['parent', 'admin'].includes(r.user.role) ||
+      typeof origin !== 'string' || !/^https:\/\/[^/]+$/.test(origin) || !allowed.includes(origin) ||
+      r.headers['x-study-actor'] !== r.user.id || r.headers['x-study-project'] !== 'confirm-project' ||
+      !desktopAuthorization(r.user.id)?.httpsProject) throw new ForbiddenException('请核对本人的 HTTPS 项目配对和本轮确认');
+  return r.authSession.id;
+}
 
 function localDesktop(r: AuthenticatedRequest) {
   const names = ['127.0.0.1', 'localhost', '[::1]'];
@@ -38,7 +51,9 @@ export class AssistantTurnController {
   @Get('sessions/:sessionId/turns') list(@Req() r:AuthenticatedRequest,@Param('sessionId') id:string,@Query() q:unknown){return this.turns.list(r.user,id,q);}
   @Get('sessions/:sessionId/turns/:id') get(@Req() r:AuthenticatedRequest,@Param('sessionId') sessionId:string,@Param('id') id:string){return this.turns.get(r.user,sessionId,id);}
   @Post('sessions/:sessionId/turns') create(@Req() r:AuthenticatedRequest,@Param('sessionId') id:string,@Body() body:unknown){
-    return this.turns.create(r.user,id,body,r.authSession,false,localDesktop(r));
+    const local = localDesktop(r);
+    const remote = !local && body && typeof body === 'object' && 'modelId' in body && body.modelId === portalProject;
+    return this.turns.create(r.user,id,body,r.authSession,false,local,remote ? confirmedProjectLogin(r) : undefined);
   }
   @Post('sessions/:sessionId/turns/:id/cancel') cancel(@Req() r:AuthenticatedRequest,@Param('sessionId') s:string,@Param('id') id:string,@Body() body:unknown){return this.turns.control(r.user,s,id,'cancel',body);}
   @Post('sessions/:sessionId/turns/:id/retry') retry(@Req() r:AuthenticatedRequest,@Param('sessionId') s:string,@Param('id') id:string,@Body() body:unknown){return this.turns.control(r.user,s,id,'retry',body);}

@@ -133,7 +133,7 @@ type Availability = { tone: 'info' | 'danger' | 'warning' | 'success'; label: st
 
 function describeService(model: XiaojiuModelOption | undefined, status: PickerCatalog['availability']): Availability {
   if (!model) return { tone: 'warning', label: '原模型不在当前目录，请重新选择。' };
-  if (model.id === teachingProject) return { tone: 'info', label: '模型跟随小九桌面，不能在这里指定', note: '每次发送前确认教学授权。' };
+  if (model.id === teachingProject) return { tone: 'info', label: '在小九项目模型中选择型号', note: '每次发送前确认教学授权。' };
   if (model.providerKey === 'personal') return { tone: 'info', label: '个人连接 · 仅用于本人独立助教' };
   if (status === undefined) return { tone: 'info', label: '正在读取服务状态…' };
   if (!status) return { tone: 'warning', label: '暂时无法读取服务状态。' };

@@ -65,10 +65,25 @@ export async function checkPortal(allowProject: boolean, local: boolean): Promis
 export async function portalState(owner: string, local: boolean): Promise<PortalState> {
   const grant = desktopAuthorization(owner);
   if (!grant?.portal) return { portal: grant ? 'disabled' : 'unpaired', portalProject: 'disabled' };
-  return checkPortal(grant.portal === 'project', local);
+  return checkPortal(grant.portal === 'project', local || grant.httpsProject);
 }
 
-type Dispatch = { id: string; prior?: PortalLink };
+export const desktopModelSchema = z.string().regex(/^(?!auto$|api-|personal-|teaching-)[a-z0-9][a-z0-9._:-]{0,179}$/i);
+const desktopCatalog = z.object({
+  projectId: z.string(), source: z.literal('desktop'), at: z.number().int().positive(),
+  models: z.array(z.object({ id: desktopModelSchema, label: z.string().min(1).max(180), available: z.boolean() })).max(2000),
+});
+
+export async function projectModels(signal = AbortSignal.timeout(4000)) {
+  const token = portalCredential(), id = projectId();
+  if (!token || !/^[a-z][a-z0-9-]{0,31}$/.test(id)) return null;
+  try {
+    const data = desktopCatalog.parse(await portalHttp(token, '/projects/' + id + '/models', signal));
+    return data.projectId === id && Math.abs(Date.now() - data.at) <= 180_000 ? data : null;
+  } catch { return null; }
+}
+
+type Dispatch = { id: string; prior?: PortalLink; desktopModelId?: string };
 async function dispatch(mode: string, token: string, turn: Dispatch, message: string, authorized: () => boolean, signal: AbortSignal,
   beforeSend?: () => Promise<void>) {
   let sent = false;
@@ -85,7 +100,11 @@ async function dispatch(mode: string, token: string, turn: Dispatch, message: st
     if (!uuid.safeParse(turn.id).success || !authorized()) throw Error('unavailable');
     if (mode === portalProject) {
       if (await projectState(token, signal, id) !== 'ready') throw Error('unmapped');
-      const result = await portalConversation(call, id, turn.id, message, turn.prior, signal);
+      if (turn.desktopModelId) {
+        const directory = await projectModels(signal);
+        if (!directory?.models.some(row => row.available && row.id === turn.desktopModelId)) throw Error('model_unavailable');
+      }
+      const result = await portalConversation(call, id, turn.id, message, turn.prior, signal, turn.desktopModelId);
       return { reply: result.reply, portalLink: result.link };
     }
     if (mode !== portalAnswer) throw Error('invalid_operation');
@@ -115,27 +134,29 @@ export async function dispatchTeachingProject(turn: Dispatch, text: string, auth
   return { reply: result.reply, portalLink: result.portalLink };
 }
 
-export async function portalReply(owner: string, prepared: AssistantPreparation, signal?: AbortSignal) {
+export async function portalReply(owner: string, prepared: AssistantPreparation, signal?: AbortSignal,
+  beforeSend?: () => Promise<void>) {
   const { portalRequest, message, modelId, connectionVersion } = prepared;
   validatePortalText(message);
   const token = portalCredential();
-  if (!portalRequest || !modelId || !connectionVersion || !token)
+  if (!portalRequest || !modelId || !connectionVersion || !token || (portalRequest.httpsLoginId && !beforeSend))
     throw new ConnectionError('assistant_portal_failed', '缺少工作台授权或请求标识');
   const timeout = AbortSignal.timeout(120_000);
-  return dispatch(modelId, token, portalRequest, message,
-    () => token === portalCredential() && connectionVersion === portalVersion(owner, modelId),
-    signal ? AbortSignal.any([signal, timeout]) : timeout);
+  const authorized = () => token === portalCredential() && connectionVersion === portalVersion(owner, modelId) &&
+    (!portalRequest.httpsLoginId || desktopAuthorization(owner)?.httpsProject === true);
+  return dispatch(modelId, token, portalRequest, message, authorized,
+    signal ? AbortSignal.any([signal, timeout]) : timeout, beforeSend);
 }
 
 /** CLI only. Never accepts arbitrary input or a caller-supplied destination. */
-export async function portalProbe(project: boolean) {
+export async function portalProbe(project: boolean, desktopModelId?: string) {
   const status = await checkPortal(true, true);
   const token = portalCredential();
   if (!token || (project ? status.portalProject : status.portal) !== 'ready') return { ...status, verified: false };
   const signal = AbortSignal.timeout(120_000);
   const id = randomUUID(), tag = 'SA-' + id.slice(0, 8);
   const ask = (id: string, text: string, prior?: PortalLink) =>
-    dispatch(project ? portalProject : portalAnswer, token, { id, prior }, text, () => token === portalCredential(), signal);
+    dispatch(project ? portalProject : portalAnswer, token, { id, prior, desktopModelId }, text, () => token === portalCredential(), signal);
   const first = await ask(id, 'StudyAgent 连接自检。不要调用工具或访问文件。计算 17 加 25，只回复 ' + tag + ' 和结果。');
   const valid = first.reply.includes(tag) && /\b42\b/.test(first.reply.replaceAll(tag, ''));
   if (!project || !valid || !first.portalLink) return { ...status, verified: valid && !project };

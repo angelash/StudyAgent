@@ -34,6 +34,44 @@ describe('ordinary assistant durable turns and immutable publication context',()
   async function input(session:any,actor=parent,extra:object={}){const c=await call('get',base(session.id)+'/context',undefined,actor);return {requestKey:randomUUID(),message:'请根据已有证据说明下一步。',modelId:'deepseek-v4-flash',contextVersion:c.contextVersion,...extra};}
   const reply=()=>vi.spyOn(chat,'reply').mockResolvedValue({reply:'先比较已有条件，再用一个新情境验证。',evidenceIds:[],modelId:'deepseek-v4-flash',modelName:'Synthetic assistant model'});
   const read=(s:any,t:any)=>call('get',base(s.id)+'/turns/'+t.id);
+  it('requires a separate HTTPS grant and binds the selected desktop model to the confirmed adult and request', async () => {
+    const origin = 'https://study.example.test';
+    const owner = await call('post', '/auth/register', {
+      principal: 'project-https@local.test', credential: 'Project-QA-only-20261215',
+    }, null);
+    vi.stubEnv('CORS_ORIGINS', origin);
+    const grant = require('../../../dist/apps/api/src/modules/ai/xiaojiu-project.js');
+    const http = require('../../../dist/apps/api/src/modules/ai/portal-http.js');
+    const portal = require('../../../dist/apps/api/src/modules/ai/xiaojiu-portal.js');
+    const binding = { generation: randomUUID(), portal: 'project', httpsProject: false };
+    vi.spyOn(grant, 'desktopAuthorization').mockImplementation(id => id === owner.user.id ? binding : null);
+    vi.spyOn(http, 'portalCredential').mockReturnValue('synthetic-credential');
+    const dispatch = vi.spyOn(portal, 'portalReply').mockImplementation(async (_owner, prepared: any, _signal, check: any) => {
+      expect(prepared.portalRequest.desktopModelId).toBe('gpt-6.3-astra');
+      await check();
+      return { reply: '先找出两个条件。', portalLink: { conversationId: randomUUID(), remoteId: randomUUID(), lastRef: randomUUID() } };
+    });
+    try {
+      const session = await open(owner, { studentId: null, pageContext: 'studio' });
+      const command = await input(session, owner, { modelId: 'personal-portal-project', desktopModelId: 'gpt-6.3-astra' });
+      const post = (body: object, expected: number, actor = owner, source = origin) =>
+        request(app.getHttpServer()).post('/api' + base(session.id) + '/turns')
+          .set('Authorization', 'Bearer ' + actor.token).set('Origin', source)
+          .set('x-study-actor', actor.user.id).set('x-study-project', 'confirm-project').send(body).expect(expected);
+      await post(command, 403);
+      binding.httpsProject = true;
+      await post(command, 403, other);
+      await post(command, 403, owner, 'https://other.example.test');
+      await post({ ...command, modelId: 'auto' }, 400);
+      const turn = (await post(command, 201)).body.data;
+      await post({ ...command, desktopModelId: 'another' }, 409);
+      expect(await worker.runNext()).toBe(true);
+      expect((await call('get', base(session.id) + '/turns/' + turn.id, undefined, owner)).status).toBe('completed');
+      expect(dispatch).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   const control=(s:any,t:any,action:string)=>call('post',base(s.id)+'/turns/'+t.id+'/'+action,{generation:t.task.generation,version:t.task.version});
   async function practice(){const student=await child(),childId=student.id,practice='practice-'+randomUUID(),question='question-'+randomUUID();
     const binding=await store.requestContext(()=>store.find('bindings',{studentId:childId,parentUserId:parent.user.id,status:'active'}).id);

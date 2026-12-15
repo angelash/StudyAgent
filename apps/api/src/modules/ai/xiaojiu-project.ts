@@ -41,6 +41,7 @@ export function desktopAuthorization(owner: string) {
     return binding?.v === 1 && binding.pairCode === desktopPairCode(owner) && typeof binding.generation === 'string' &&
       /^[a-f0-9-]{36}$/.test(binding.generation) ? {
         generation: binding.generation, portal: binding.portal === 'project' || binding.portal === 'answer' ? binding.portal : null,
+        httpsProject: binding.portal === 'project' && binding.httpsProject === true,
       } : null;
   } catch { return null; }
 }

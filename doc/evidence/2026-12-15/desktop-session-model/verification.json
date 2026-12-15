@@ -1,0 +1,62 @@
+{
+  "policy": "studyagent-session-model-v1",
+  "changedInputs": 36,
+  "inputSha256": {
+    "apps/web/components/desktop-project-model.css": "348f2279e0085662c01e9e4b258a9234644ee84aa376eada1da204cec81818e1",
+    "apps/web/components/desktop-project-model.tsx": "b938d0c9ea8a72192327734458f9ba262a633110f5a5a70cade538bc809b055a",
+    "apps/api/src/modules/ai/ai.service.ts": "dc4b778279c1523339442fc37753510f35716093fcd3ca2a8a13474b6d1d27e5",
+    "apps/api/src/modules/ai/assistant-connections.ts": "e3866efb5620211e789f2dcecea67d7cc54944455271c12bb986abdb6d4aca06",
+    "apps/api/src/modules/ai/assistant-turn-record.ts": "35aafcf9a8c60e03055da4cb40bdf164040abba101bc90ec03e73bbea8712230",
+    "apps/api/src/modules/ai/assistant-turn-worker.service.ts": "82633a6cbe1fb010d700300098cf754571c4832f7e75a8f8e8b840877000191d",
+    "apps/api/src/modules/ai/assistant-turn.controller.ts": "7801c4a18cfdaf18037d1616a77efdadfc59f8a5913091fabc4b97508404fbb4",
+    "apps/api/src/modules/ai/assistant-turn.integration.test.ts": "f0a060562525a8ce1a053715c7201085d0e7860d720d25c0fb1a33ccb52d28ca",
+    "apps/api/src/modules/ai/assistant-turn.service.ts": "11cedc5269cd0d714f1539bbf679196e11c4890c82389fd0591856194ded08ec",
+    "apps/api/src/modules/ai/portal-conversation.test.ts": "afef9aeffaea813038ffd6875e9cea47c4ab8094338d28b55c7e9ea957467971",
+    "apps/api/src/modules/ai/portal-conversation.ts": "c4ceadfef647fa2372f96edab8d8660272bfb272a77dc05b72c0f6dd1a19b71b",
+    "apps/api/src/modules/ai/teaching-portal-course.ts": "6700d909ed443926e8870a13620fe97a8aabbd4804b44b60ed3ec1fb61a8be0b",
+    "apps/api/src/modules/ai/teaching-portal-project.ts": "2e9e959ca5784db490f654697838fcfd30dc12fb0bc3e31ba896bbc3db1d44e3",
+    "apps/api/src/modules/ai/xiaojiu-portal.ts": "10ae7d5b457b23218f9c17594feefb4843f47d9e0c897742d2dac2721afd3933",
+    "apps/api/src/modules/ai/xiaojiu-project.ts": "37e39a381785419b33c28a9732f0d77861f81b5f97723f0d03d84a0c02974c65",
+    "apps/api/src/modules/learning/classroom-turn-record.ts": "cfd71c3ef161c4d325b6df065c36e00bffb27eccae1f1b4af1cd629d82e7833e",
+    "apps/api/src/modules/learning/classroom-turn-worker.service.ts": "7d768049e80a13732225fc077d90eb92e1f601bde583fba94231f334abb199fd",
+    "apps/api/src/modules/learning/classroom-turn.integration.test.ts": "491a29ae58c7d223fb36051e75d07d2a49954e4e8116f7410edfa472abf3bb0e",
+    "apps/api/src/modules/learning/classroom-turn.service.ts": "927b64d526015f8e5d6fdb51e0ee5cc5f7aa43ae4e8f120dae986e6c537c0e81",
+    "apps/api/src/modules/learning/course-craft-project.ts": "a795afb61d704aa8665b91e601c93d5109b7d29fe5c35ae2030282c1fff5f98e",
+    "apps/api/src/modules/learning/course-craft-record.ts": "12474a863901e5c5fe3e5126f2522517e2a19b82b92c2c3501d28daa65174779",
+    "apps/api/src/modules/learning/course-craft.integration.test.ts": "9a14121ef9f3f8e67a5655ed04e086df2f3c7160b213e524cd418f87004a1bb8",
+    "apps/api/src/modules/learning/course-craft.service.ts": "bedc49ca4083c3106ebf0d34f5f8c0a63d02afe1839389ddf660a82c129cb1a3",
+    "apps/web/app/studio/classroom/turns.tsx": "68fab20816f6d400b0fe5f077cae49ba5a48e39bd4a52014dcff98b621f6118c",
+    "apps/web/app/studio/classroom/workbench.tsx": "edc3971bd2c9bd4f159891d39fc167fe00f522523c24e2b7bdcec7ab3394fbc6",
+    "apps/web/app/studio/course-craft.tsx": "d57dbbfccee14ad9c337f18f6b0d2a0e716c20673b416f88a135770c08125b6b",
+    "apps/web/components/assistant-connections.tsx": "2e042c9df5e0b6b7ac6233a47f7db10745ad20eab58ff84705be3ca1957f05fb",
+    "apps/web/components/assistant-widget.tsx": "1eddb6599f8adac7e0a73011e1bcd54e522f2357119ef7cbbe24529059ff715d",
+    "apps/web/components/teaching-connection.tsx": "0890c2370774a48967a25760cf7b539b4bd334b824f21319bf8475b170b74724",
+    "apps/web/components/xiaojiu-model-picker.tsx": "8b022905a18e7dd3a2cc0935bf4a3ad8407f2a1b272cfd4110f4afcd40a83e9c",
+    "apps/web/lib/assistant-conversation.tsx": "8d40b96995766f52e90e894f7ab88716716321bb623329bb3e8e9678285cd1f9",
+    "packages/contracts/src/assistant-turn.ts": "9beeee9b32bc5f101e3dd5a75bfc7b20840f13e012ae2ff1add9739ebf62f4c0",
+    "packages/contracts/src/classroom-turn.ts": "5f25a0caf8922cf723e7c465e6c64060e22c52a6c4cc71fdd88a243f47bd98f5",
+    "packages/contracts/src/course-craft.ts": "38743e632389e542d5daaca3c6949e5b03a33d13b8006e2eb69596e10a4ecff5",
+    "scripts/operations/bind-ai-desktop.cjs": "a181ceb3194b0a296e2eae9b0e7739caa3aa4a426cfcf1bb497b6f0bc47854be",
+    "scripts/qa/check-xiaojiu-portal.cjs": "679a0336f205e340bd615cd127b9ff0889986d91e3b13e491bd054df127d6e9e"
+  },
+  "checks": {
+    "isolatedApi": {
+      "suites": 8,
+      "passed": 119
+    },
+    "webBuild": "passed",
+    "apiTypecheck": "passed",
+    "webTypecheck": "passed",
+    "health": "passed",
+    "pairedModelProbe": {
+      "requestedModel": "gpt-6.3-astra",
+      "verified": true,
+      "turns": 2,
+      "sameConversation": true
+    }
+  },
+  "firstFailure": "An integration test shared a synthetic identity with a prior history-count test. Moved the new case to its own fixture identity and reran all eight suites.",
+  "pending": [
+    "Production release approval and HTTPS pairing verification"
+  ]
+}

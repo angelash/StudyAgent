@@ -80,7 +80,7 @@ export class ClassroomTurnWorkerService implements OnApplicationBootstrap, OnMod
       dispatched = Boolean(project);
       const result = project ? await teachingReply({
         owner: snapshot.ownerUserId, version: project.version, requestId: project.requestId,
-        text: snapshot.context, prior: project.prior, signal: abort.signal,
+        text: snapshot.context, prior: project.prior, signal: abort.signal, desktopModelId: project.desktopModelId,
         beforeSend: async () => {
           abort.signal.throwIfAborted();
           // Portal readiness and conversation checks may take time. Fence each POST

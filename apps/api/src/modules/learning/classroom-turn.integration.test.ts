@@ -88,7 +88,9 @@ describe('durable classroom turns, original position and explicit teaching modes
 
   it('continues the same confirmed project after restart without exporting it to other classrooms, models or speech', async () => {
     const row = await fixture(), second = await fixture(), { dispatch, links } = projectFixture();
-    const input = projectCommand(row), first = await confirmed(row, input);
+    const desktopModelId = 'gpt-6.3-astra';
+    const input = projectCommand(row, { desktopModelId }), first = await confirmed(row, input);
+    await confirmed(row, { ...input, desktopModelId: 'another' }, 409);
     await call('post', base(row.id) + '/turns', input, parent, 403);
     expect((await confirmed(row, input)).id).toBe(first.id);
     await worker.runNext();
@@ -96,13 +98,14 @@ describe('durable classroom turns, original position and explicit teaching modes
     expect(done.status).toBe('completed');
     expect(dispatch).toHaveBeenCalledTimes(1);
     expect(dispatch.mock.calls[0][0]).not.toHaveProperty('prior', expect.anything());
+    expect(dispatch.mock.calls[0][0]).toMatchObject({ desktopModelId });
     expect(dispatch.mock.calls[0][1]).toContain(done.position.sentenceText);
     expect(dispatch.mock.calls[0][1]).toContain(input.message);
     await app.close(); await boot();
-    const ordinary = reply(), followup = await confirmed(row, projectCommand(row, { message: '第二个条件呢？' }));
+    const ordinary = reply(), followup = await confirmed(row, projectCommand(row, { message: '第二个条件呢？', desktopModelId }));
     await worker.runNext();
     expect((await read(row, followup)).status).toBe('completed');
-    expect(dispatch.mock.calls[1][0]).toMatchObject({ prior: links[0] });
+    expect(dispatch.mock.calls[1][0]).toMatchObject({ prior: links[0], desktopModelId });
     const saved = await call('get', base(row.id));
     expect(saved.messages.map((message: any) => message.modelId)).toEqual(Array(4).fill(projectModel));
     expect(JSON.stringify([saved, done, followup])).not.toContain(links[0].remoteId);

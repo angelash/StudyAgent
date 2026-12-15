@@ -111,7 +111,8 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
       try {
         const topicOnly = path === craftPath ? body.sourceMode === 'topic' : run && topicRun(run);
         const source = topicOnly ? '仅用我的主题，不联网检索。' : '允许使用主题关键词联网检索公开资料。';
-        const grant = teaching.authorize(source + '\n' + String(path === craftPath ? body.prompt : run?.prompt),
+        const selection = path === craftPath ? body.desktopModelId ?? '跟随小九桌面' : run?.modelName;
+        const grant = teaching.authorize(`模型 ${selection}\n${source}\n` + String(path === craftPath ? body.prompt : run?.prompt),
           replay ? '按原请求核对，若未受理将重新提交 · ' + action : action);
         if (!grant) return;
         headers = grant;
@@ -151,7 +152,8 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
   function start(event:React.FormEvent){
     event.preventDefault();
     if(!prompt.trim()||!teaching.canSend||blocked)return;
-    void send(craftPath,{prompt:prompt.trim(),modelId:teaching.modelId,...(teaching.selected ? { sourceMode } : {}),...scope,requestKey:crypto.randomUUID()});
+    void send(craftPath,{prompt:prompt.trim(),modelId:teaching.modelId,
+      ...(teaching.selected ? { sourceMode, desktopModelId: teaching.desktopModelId } : {}),...scope,requestKey:crypto.randomUUID()});
   }
   function replay(){
     if(!pending||busy)return;

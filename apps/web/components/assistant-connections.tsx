@@ -4,6 +4,7 @@ import type { AssistantHistoryMessage, AssistantTurnView, XiaojiuModelOption } f
 import { apiBaseUrl } from '../lib/api';
 import { modelTaskFailure, taskRequest } from '../lib/model-task-feedback';
 import type { useXiaojiuModels } from './xiaojiu-model-picker';
+import { useProjectModel, type ProjectCatalog } from './desktop-project-model';
 import './assistant-connections.css';
 
 const endpoint = '/ai/assistant/connections';
@@ -11,6 +12,7 @@ const plugin = 'personal-xiaojiu', codex = 'personal-codex', deepSeek = 'persona
 const portalAnswer = 'personal-portal-answer', portalProject = 'personal-portal-project';
 const portalLimit = 2400;
 type Connections = {
+  desktopCatalog?: ProjectCatalog | null;
   pairCode: string;
   paired: boolean;
   plugin: 'offline' | 'ready' | 'unpaired';
@@ -32,25 +34,33 @@ function localPageAndApi() {
   catch { return false; }
 }
 
+function projectTransport() {
+  if (localPageAndApi()) return true;
+  if (typeof window === 'undefined' || location.protocol !== 'https:') return false;
+  try { return new URL(apiBaseUrl + '/api', location.href).origin === location.origin; }
+  catch { return false; }
+}
+
 export function portalModel(id?: string | null) {
   return Boolean(id?.startsWith('personal-portal-'));
 }
 
 function questionBytes(question: string) { return new TextEncoder().encode(question.trim()).byteLength; }
 
-export function allowPortalRequest(id: string, question: string) {
+export function allowPortalRequest(id: string, question: string, desktopModelId?: string) {
   if (!portalModel(id)) return true;
   if (!question.trim() || questionBytes(question) > portalLimit) return false;
   if (id === portalAnswer) return true;
-  if (id !== portalProject || !localPageAndApi()) return false;
+  if (id !== portalProject || !projectTransport()) return false;
   return window.confirm('确认将本次问题发送到小九工作台的 StudyAgent 项目？\n\n' +
+    `模型 ${desktopModelId ?? '跟随小九桌面'}\n\n` +
     '项目对话会保留在小九，可能使用本机工具、读取或修改项目文件。停止等待无法撤回已发出的指令。请确认内容可信且不含密钥或隐私。\n\n' + question.trim());
 }
 
 export function assistantReplyLabel(message: AssistantHistoryMessage) {
   const name = message.modelName || message.modelId;
   if (message.modelId === portalAnswer) return '小九工作台 · 单轮回答';
-  if (message.modelId === portalProject) return '小九工作台 · StudyAgent 项目';
+  if (message.modelId === portalProject) return message.modelName || '小九工作台 · StudyAgent 项目';
   if (message.modelId === plugin) return '小九 AI · StudyAgent 对话';
   if (message.modelId === codex || message.source === 'codex-web') return 'Codex · ChatGPT 网页授权';
   if (message.modelId === deepSeek) return 'DeepSeek · 个人 API';
@@ -87,7 +97,7 @@ function available(data: Connections, model: XiaojiuModelOption) {
   if (model.providerKey !== 'personal') return false;
   if (model.id === deepSeek) return data.api;
   if (model.id === portalAnswer) return data.paired && data.portal === 'ready';
-  if (model.id === portalProject) return data.paired && data.portalProject === 'ready' && localPageAndApi();
+  if (model.id === portalProject) return data.paired && data.portalProject === 'ready' && projectTransport();
   return data.paired && (model.id === plugin && data.plugin === 'ready' || model.id === codex && data.codex === 'ready');
 }
 
@@ -110,7 +120,8 @@ export function useAssistantConnections(owner: string | null, platform: Platform
   const data = owner && read?.owner === owner ? read.data : null;
   const selected = owner && choice?.owner === owner ? choice.model : null;
   const personal = data?.models.filter(item => available(data, item)) ?? [];
-  const unavailable = !!selected && !personal.some(item => item.id === selected.id);
+  const projectModel = useProjectModel(owner, selected?.id === portalProject, data?.desktopCatalog, platform.catalog);
+  const unavailable = !projectModel.valid || !!selected && !personal.some(item => item.id === selected.id);
   const { reload } = platform;
   const update = React.useCallback(async (key?: string | null, refreshDirectory = false) => {
     if (!owner || request.current) return;
@@ -171,7 +182,7 @@ export function useAssistantConnections(owner: string | null, platform: Platform
   const models: PlatformModels = owner ? {
     ...platform, catalog, modelId: selected?.id ?? platform.modelId, setModelId: choose, available: selected ? !unavailable : platform.available,
   } : platform;
-  return { models, data, personal, selected, unavailable, busy, error, notice, update, choose, reset };
+  return { models, data, personal, selected, unavailable, busy, error, notice, update, choose, reset, projectModel };
 }
 
 function Command({ text }: { text: string }) {
@@ -191,7 +202,7 @@ function PortalOptions({ data, action }: { data: Connections; action: (id: strin
   const status = {
     unpaired: '待配对', disabled: '未启用', offline: '工作台离线', unauthorized: '授权不可用', busy: '工作台忙碌', ready: '可选用',
   }[portal];
-  const localOnly = !localPageAndApi() || data.portalProject === 'local-only';
+  const localOnly = !projectTransport() || data.portalProject === 'local-only';
   const project = localOnly ? 'local-only' : data.portalProject ?? 'disabled';
   const projectStatus = {
     disabled: '未启用', 'local-only': '仅限本机直连', unmapped: '未匹配项目', offline: '项目离线', ready: '可选用',
@@ -221,7 +232,12 @@ function PortalOptions({ data, action }: { data: Connections; action: (id: strin
         <span data-ready={project === 'ready'}>{projectStatus}</span>{action(portalProject, '小九工作台 StudyAgent 项目')}
       </div>
       <p>每次确认后，只把本次问题发到小九的 StudyAgent 项目。对话会保留在小九，可能使用本机工具或修改文件。</p>
-      {project === 'local-only' && <p>请在运行 API 的电脑上用本机地址直接访问网页和 API。</p>}
+      {project === 'local-only' && <p>现有授权仅限本机访问。可在服务电脑上使用本机地址。</p>}
+      {!localPageAndApi() && projectTransport() && project !== 'ready' && <details className="sa-connection-binding">
+        <summary>允许本人通过 HTTPS 使用独立助教的项目对话</summary>
+        <p>在服务电脑上执行命令，替换独立助教配对，随后刷新状态。每次发送前会请你确认问题与型号。</p>
+        <Command text={bind + ' --portal-project-https'}/>
+      </details>}
       {project === 'unmapped' && <p>请在小九工作台添加对应的 StudyAgent 项目，再刷新状态。</p>}
       {project === 'offline' && <p>请检查小九工作台和项目是否在线，再刷新状态。</p>}
       {project === 'disabled' && <details className="sa-connection-binding">
@@ -276,6 +292,7 @@ export function AssistantConnections({ state, question }: { state: ReturnType<ty
       <span>{selected?.label || '小九工作台 · 小九插件 · Codex · DeepSeek'}</span>
       {selected && <button type="button" onClick={reset} disabled={busy}>改用平台模型</button>}
     </div>
+    {state.projectModel.field}
     {unavailable && <p role="alert">当前连接不可用。请刷新状态、重新连接或选择其他模型。</p>}
     {selected && !unavailable && <Scope id={selected.id} question={question}/>}
     <div id={panelId} hidden={!open}>

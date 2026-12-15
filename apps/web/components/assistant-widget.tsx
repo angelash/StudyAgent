@@ -55,11 +55,12 @@ export function AssistantWidget(props:AssistantWidgetProps){
       if (recover && !pending) return;
       if (!pending && !models.available) return;
       const target = pending?.modelId ?? id;
+      const desktopModelId = pending ? pending.desktopModelId : connections.projectModel.desktopModelId;
       if (portalModel(target)) {
         if (!connectionOwner || !pending && (connections.unavailable || connections.selected?.id !== target)) return;
-        if (!allowPortalRequest(target, pending?.message ?? current.input)) return;
+        if (!allowPortalRequest(target, pending?.message ?? current.input, desktopModelId)) return;
       }
-      await current.submit(target, recover);
+      await current.submit(target, recover, desktopModelId);
     },
   };
   const locationSessionId=conversation.historical??conversation.viewSessionId;

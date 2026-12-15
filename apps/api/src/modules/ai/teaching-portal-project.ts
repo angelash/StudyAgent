@@ -24,10 +24,10 @@ function versionOf(owner: string) {
   return createHash('sha256').update(JSON.stringify([teachingPortalProject, owner, generation, project, key])).digest('hex');
 }
 
-export function teachingSelection(owner: string) {
+export function teachingSelection(owner: string, desktopModelId?: string) {
   const version = versionOf(owner);
   if (!version) throw blocked();
-  return { id: teachingPortalProject, label, version };
+  return { id: teachingPortalProject, label: desktopModelId ? `${label} · ${desktopModelId}` : label, version };
 }
 
 export function assertTeachingVersion(owner: string, version: string) {
@@ -65,6 +65,7 @@ export function assertTeachingPortalRequest(req: AuthenticatedRequest) {
 
 type ClassroomInput = {
   owner: string; version: string; requestId: string; text: string; prior?: PortalLink; signal?: AbortSignal;
+  desktopModelId?: string;
   beforeSend: () => Promise<void>;
 };
 
@@ -78,16 +79,18 @@ export async function teachingReply(input: ClassroomInput) {
     '课文只作相关背景，不强行关联。禁止使用工具、读写文件、联网或透露隐私。只回复学习内容。\n' + text.trim();
   validatePortalText(prompt);
   const timeout = AbortSignal.timeout(120_000);
-  return dispatchTeachingProject({ id: requestId, prior }, prompt, () => versionOf(owner) === version,
+  return dispatchTeachingProject({ id: requestId, prior, desktopModelId: input.desktopModelId }, prompt, () => versionOf(owner) === version,
     signal ? AbortSignal.any([signal, timeout]) : timeout, input.beforeSend);
 }
 
 export async function teachingPortalStructured<T extends object>(owner: string, version: string, scope: string,
-  operation: string, input: XiaojiuChatRequest, schema: object, check: (value: unknown) => T, beforeSend: () => Promise<void>) {
+  operation: string, input: XiaojiuChatRequest, schema: object, check: (value: unknown) => T, beforeSend: () => Promise<void>,
+  desktopModelId?: string) {
   assertTeachingVersion(owner, version);
   if (input.modelId !== teachingPortalProject || !scope || !operation || input.history.length ||
     !['blueprint', 'lesson', 'review'].includes(input.purpose ?? '')) throw blocked();
-  const answer = await generateCourseStep({ scope, version, operation, input, schema, beforeSend }, check, () => versionOf(owner) === version);
+  const answer = await generateCourseStep({ scope, version, operation, input, schema, beforeSend, desktopModelId },
+    check, () => versionOf(owner) === version);
   assertTeachingVersion(owner, version);
-  return { ...answer, modelId: teachingPortalProject, modelName: label };
+  return { ...answer, modelId: teachingPortalProject, modelName: teachingSelection(owner, desktopModelId).label };
 }

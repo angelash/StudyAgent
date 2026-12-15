@@ -5,6 +5,7 @@ export type CourseCraftRecord = {
   prompt:string; modelId:string; modelName:string; requestKey:string; requestHash:string;
   /** Captured on the server. Omitted from courseCraftPublic and the model context. */
   projectVersion?: string;
+  desktopModelId?: string;
   projectTask?: { id: string; generation: number };
   sourceMode?: CourseCraftView['sourceMode'];
   authorization:TopicWhiteboardAuthorization; revision:number; taskId:string;

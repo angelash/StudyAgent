@@ -31,6 +31,22 @@ const mock = (...steps: unknown[]) => vi.fn(async (_path: string, _body?: object
 });
 
 describe('desktop project conversation using synthetic HTTP receipts', () => {
+  it('pins the model and reconciles the final request and native turn across a replay', async () => {
+    const modelId = 'gpt-6.3-astra';
+    const accepted = { ...receipt(), requestedModelId: modelId };
+    const current = { ...page().current, requestedModelId: modelId, requestId, turnId: ref };
+    const final = { ...complete, requestedModelId: modelId, turnId: ref };
+    const send = (call: ReturnType<typeof mock>) =>
+      portalConversation(call, project, requestId, text, undefined, undefined, modelId);
+    const call = mock(accepted, { ...page(), current }, final);
+    await expect(send(call)).resolves.toEqual(expected);
+    expect(call.mock.calls[0][1]).toEqual({ ...body, modelId });
+    expect(call.mock.calls[2][1]).toEqual({ ...body, modelId });
+    await expect(send(mock(receipt()))).rejects.toThrow(failure);
+    await expect(send(mock(accepted, { ...page(), current }, { ...final, turnId: uid(8) }))).rejects.toThrow(failure);
+    await expect(send(mock(accepted, { ...page(), current: { ...current, requestedModelId: 'another' } }))).rejects.toThrow(failure);
+  });
+
   it('polls the specific desktop conversation and verifies the exact request before returning', async () => {
     const call = mock(receipt(), page([user], 'running'), page(), complete);
     await expect(portalConversation(call, project, requestId, text)).resolves.toEqual(expected);

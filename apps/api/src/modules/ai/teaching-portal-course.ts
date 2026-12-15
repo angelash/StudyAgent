@@ -11,6 +11,7 @@ import { portalCredential, portalHttp } from './portal-http';
 
 type Step = {
   version: string; scope: string; operation: string; input: XiaojiuChatRequest; schema: object;
+  desktopModelId?: string;
   beforeSend: () => Promise<void>;
 };
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -110,7 +111,7 @@ export async function generateCourseStep<T extends object>(step: Step, check: (v
   if (!authorized()) throw unavailable();
   const directory = folder();
   const file = coursePath(step.version, step.scope);
-  const digest = hash(JSON.stringify([step.operation, content]));
+  const digest = hash(JSON.stringify([step.operation, content, ...(step.desktopModelId ? [step.desktopModelId] : [])]));
   const pending = file + '.pending';
   const id = randomUUID();
   let taskFile: string | undefined;
@@ -129,7 +130,8 @@ export async function generateCourseStep<T extends object>(step: Step, check: (v
       text = prompt(step, path, '');
     }
     uncertainSend = true;
-    const result = await dispatchTeachingProject({ id, prior: previous?.link }, text, authorized, signal, step.beforeSend);
+    const result = await dispatchTeachingProject({ id, prior: previous?.link, desktopModelId: step.desktopModelId },
+      text, authorized, signal, step.beforeSend);
     if (!authorized() || signal.aborted) throw uncertain();
     const next = { v: 1 as const, step: digest, link: result.portalLink, result: null };
     let checked: T;

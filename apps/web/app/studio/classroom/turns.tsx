@@ -59,7 +59,7 @@ export function useClassroomTurns({ session, onSession, onNotice, authorize }: {
     let headers: Record<string, string> | undefined;
     if (command.modelId === teachingProject) {
       try {
-        const grant = authorize(command.message, recovering
+        const grant = authorize(`模型 ${command.desktopModelId ?? '跟随小九桌面'}\n${command.message}`, recovering
           ? '找回原问题，若未受理将按原请求发送' : '发送课堂提问');
         if (!grant) return null;
         headers = grant;
@@ -85,7 +85,7 @@ export function useClassroomTurns({ session, onSession, onNotice, authorize }: {
     try {
       const value = current.current;
       const headers = action === 'retry' && value.modelId === teachingProject
-        ? authorize(value.message, '请先在小九核对上次提问，确认是否重试') : undefined;
+        ? authorize(`${value.modelName}\n${value.message}`, '请先在小九核对上次提问，确认是否重试') : undefined;
       if (headers === null) return;
       await receive(await apiRequest<ClassroomTurnView>(path + '/turns/' + value.id + '/' + action,
         { method: 'POST', headers, body: JSON.stringify({ generation: value.task!.generation, version: value.task!.version }) }));

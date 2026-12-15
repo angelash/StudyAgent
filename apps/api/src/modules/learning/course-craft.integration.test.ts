@@ -165,6 +165,7 @@ describe('model course crafting with real SQLite transactions and source-course 
     const before = chat.structured.mock.calls.length, searched = research.search.mock.calls.length;
     const steps = vi.spyOn(project, 'generateCourseStep').mockImplementation(async (step: any, check: any, authorized: any) => {
       if (!authorized()) throw Error('unexpected grant change');
+      expect(step.desktopModelId).toBe('gpt-6.3-astra');
       await step.beforeSend();
       const { modelId: _modelId, modelName: _modelName, ...result } = await synth(step.input, step.schema, check);
       return result;
@@ -175,7 +176,8 @@ describe('model course crafting with real SQLite transactions and source-course 
       expect(res.status, JSON.stringify(res.body)).toBe(status);
       return res.body.data;
     };
-    const command = { prompt: '区分观察和解释', modelId, requestKey: randomUUID(), sourceMode: 'topic', studentId, subject: 'math' };
+    const command = { prompt: '区分观察和解释', modelId, desktopModelId: 'gpt-6.3-astra',
+      requestKey: randomUUID(), sourceMode: 'topic', studentId, subject: 'math' };
     try {
       await call('post', base, command, parent, 403);
       await post(base, { ...command, modelId: 'auto' }, 400);
@@ -184,6 +186,8 @@ describe('model course crafting with real SQLite transactions and source-course 
       await post('/learning/source-courses/preflight', { title: '个人资料', goal: '禁止上传项目', language: 'zh-CN', minutesPerSession: 15,
         modelId, selections: [{ materialId: 'local', version: 'f'.repeat(64), pages: [1] }] }, 403);
       const run = await post(base, command), path = base + '/' + run.id;
+      expect(run.modelName).toContain(command.desktopModelId);
+      await post(base, { ...command, desktopModelId: 'another' }, 409);
       expect(run).toMatchObject({ modelId, sourceMode: 'topic', studentId });
       expect(run).not.toHaveProperty('projectVersion');
       expect(run).not.toHaveProperty('projectTask');

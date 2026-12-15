@@ -8,13 +8,14 @@ const state = z.enum(['queued', 'dispatching', 'running', 'completed']);
 const conversation = z.object({
   id: uuid, projectId: z.string(), source: z.literal('desktop'), status: state, remoteId: uuid.nullable(),
 });
-const receipt = z.object({ conversation, requestId: uuid, state });
+const selection = z.object({ requestedModelId: z.string().nullable().optional(), turnId: uuid.nullable().optional() });
+const receipt = selection.extend({ conversation, requestId: uuid, state });
 const message = z.object({
   id: z.number().int().positive().safe(), role: z.enum(['user', 'assistant']), text: z.string(),
   at: z.number().int().nonnegative().safe(), sourceRef: uuid.nullable(),
 });
 const detail = z.object({
-  conversation, current: z.object({ kind: z.literal('message'), state }),
+  conversation, current: selection.extend({ kind: z.literal('message'), state, requestId: uuid.optional() }),
   messages: z.array(message).min(1).max(100), nextBefore: z.number().nullable().optional(),
 });
 type Message = z.infer<typeof message>;
@@ -43,11 +44,11 @@ function history(rows: Message[]) {
 }
 
 export async function portalConversation(call: Call, projectId: string, requestId: string, text: string,
-  prior?: PortalLink, signal?: AbortSignal): Promise<{ reply: string; link: PortalLink }> {
+  prior?: PortalLink, signal?: AbortSignal, desktopModelId?: string): Promise<{ reply: string; link: PortalLink }> {
   try {
     check(/^[a-z][a-z0-9-]{0,31}$/.test(projectId) && uuid.safeParse(requestId).success);
     const input = text.trim();
-    const body = { source: 'desktop', requestId, text: input };
+    const body = { source: 'desktop', requestId, text: input, ...(desktopModelId ? { modelId: desktopModelId } : {}) };
     check(input && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text));
     check(Buffer.byteLength(input) <= 2400 && Buffer.byteLength(JSON.stringify(body)) <= 4096);
     const base = '/projects/' + projectId + '/conversations';
@@ -80,12 +81,14 @@ export async function portalConversation(call: Call, projectId: string, requestI
     }
     const send = base + (prior ? '/' + prior.conversationId : '') + '/messages';
     const accepted = receipt.parse(await invoke(send, body));
+    if (desktopModelId) check(accepted.requestedModelId === desktopModelId);
     const id = accepted.conversation.id;
     verify(accepted.conversation, prior?.conversationId);
     check(accepted.requestId === requestId && accepted.conversation.status === accepted.state);
 
     for (;;) {
       const page = detail.parse(await invoke(base + '/' + id));
+      if (desktopModelId) check(page.current.requestedModelId === desktopModelId && page.current.requestId === requestId);
       verify(page.conversation, id);
       check(page.conversation.status === page.current.state);
       history(page.messages);
@@ -109,6 +112,8 @@ export async function portalConversation(call: Call, projectId: string, requestI
         // Replay the identical request only after matching the full turn. The portal's
         // idempotency receipt, unlike current.state, refers to this exact requestId.
         const final = receipt.parse(await invoke(send, body));
+        if (desktopModelId) check(final.requestedModelId === desktopModelId && final.turnId === answer.sourceRef &&
+          page.current.turnId === answer.sourceRef);
         verify(final.conversation, id);
         check(final.requestId === requestId && final.state === 'completed' && final.conversation.status === 'completed');
         return { reply: answer.text.trim(), link: { conversationId: id, remoteId, lastRef: answer.sourceRef } };

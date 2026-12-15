@@ -5,6 +5,7 @@ import { apiBaseUrl } from '../lib/api';
 import { taskRequest } from '../lib/model-task-feedback';
 import { useSessionUser } from '../lib/session-user';
 import { modelInDirectory } from './xiaojiu-model-picker';
+import { useProjectModel, type ProjectCatalog } from './desktop-project-model';
 import { teachingConsent, teachingDisclosure, teachingProject, teachingProjectName, teachingTransport, type TeachingScope } from '../lib/teaching-project';
 import './teaching-connection.css';
 
@@ -15,7 +16,7 @@ const states = {
   loading: '正在检查', unavailable: '暂时无法核对授权',
 };
 type Status = keyof typeof states;
-type Receipt = { owner: string; status: Status; code?: string };
+type Receipt = { owner: string; status: Status; code?: string; desktopCatalog?: ProjectCatalog | null };
 const option: XiaojiuModelOption = {
   id: teachingProject, label: teachingProjectName, catalogLabel: teachingProjectName, provider: '个人连接',
   providerKey: 'personal', primary: false, default: false, description: '仅限已授权的成人教学操作', inputModalities: ['text'],
@@ -35,7 +36,7 @@ export function useTeachingConnection(ownerId: string, scope: TeachingScope,
     if (!teachingTransport(window.location.href, apiBaseUrl)) { setReceipt({ owner, status: 'insecure' }); return; }
     const controller = new AbortController(), signal = controller.signal;
     setReceipt({ owner, status: 'loading' });
-    const check = taskRequest<{ teachingPortalProject: Status; pairCode: string }>('/ai/assistant/connections', {
+    const check = taskRequest<{ teachingPortalProject: Status; pairCode: string; desktopCatalog?: ProjectCatalog | null }>('/ai/assistant/connections', {
       signal, cache: 'no-store', headers: { 'X-Study-Actor': owner },
     }).catch(() => null);
     void Promise.all([check, revision ? reload() : undefined]).then(([data]) => {
@@ -43,7 +44,7 @@ export function useTeachingConnection(ownerId: string, scope: TeachingScope,
       if (!data) { setReceipt({ owner, status: 'unavailable' }); return; }
       const status = Object.hasOwn(states, data.teachingPortalProject) ? data.teachingPortalProject : 'unavailable';
       const code = /^[a-f0-9]{32}$/.test(data.pairCode) ? data.pairCode : undefined;
-      setReceipt({ owner, status, code });
+      setReceipt({ owner, status, code, desktopCatalog: data.desktopCatalog });
     });
     return () => controller.abort();
   }, [owner, revision, reload]);
@@ -51,6 +52,7 @@ export function useTeachingConnection(ownerId: string, scope: TeachingScope,
   const live = owner && receipt?.owner === owner ? receipt : undefined;
   const status = live?.status ?? 'loading', ready = status === 'ready';
   const selected = Boolean(owner && selection === owner);
+  const model = useProjectModel(owner, selected, live?.desktopCatalog, platform.catalog);
   // Never mutate the platform catalog, its Auto default or the account's saved preference.
   const catalog = ready ? { ...(platform.catalog ?? { defaultModel: '' }), models: [option, ...(platform.catalog?.models ?? [])] } : platform.catalog;
   function setModelId(id: string) {
@@ -62,11 +64,11 @@ export function useTeachingConnection(ownerId: string, scope: TeachingScope,
       throw Error('请在“小九教学连接”中核对授权并刷新状态，再发送到小九。');
     return teachingConsent(scope, owner, text, action, prompt => window.confirm(prompt));
   }
-  const panel = !owner ? null : <details className="teaching-connection" data-selected={selected}>
+  const panel = !owner ? null : <>{model.field}<details className="teaching-connection" data-selected={selected}>
     <summary>小九教学连接 <span role="status">{selected && ready ? '本页已选用' : states[status]}</span></summary>
     <div>
       <p>{teachingDisclosure[scope]}</p>
-      <p>模型跟随小九桌面，不能在这里指定。对话保留在小九的 StudyAgent 项目，可能使用本机工具。每次提交前会请你确认。</p>
+      <p>选用项目连接后可指定小九模型。对话保留在 StudyAgent 项目，可能使用本机工具。每次提交前会请你确认。</p>
       {live?.code && (status === 'unpaired' || status === 'disabled') && <>
         <p>在运行 StudyAgent 服务的电脑上用同一系统账号执行下方命令。它会替换原教学配对，独立助教授权保持不变。</p>
         <code>npm run ai:bind -- {live.code} --portal-teaching</code>
@@ -76,7 +78,7 @@ export function useTeachingConnection(ownerId: string, scope: TeachingScope,
         title="同时重新读取平台模型目录">刷新教学连接</button>}
       {live?.code && !['unpaired','disabled'].includes(status) && <p>仅停用教学连接可在服务电脑执行 <code>npm run ai:bind -- teaching-off</code></p>}
     </div>
-  </details>;
+  </details></>;
   return { panel, catalog, modelId: selected ? teachingProject : platform.modelId, setModelId, authorize, selected,
-    canSend: selected ? ready : modelInDirectory(platform.catalog, platform.modelId) };
+    desktopModelId: model.desktopModelId, canSend: selected ? ready && model.valid : modelInDirectory(platform.catalog, platform.modelId) };
 }

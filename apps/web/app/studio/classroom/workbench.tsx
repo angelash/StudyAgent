@@ -569,6 +569,7 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
       const previous = turns.uncertain;
       // The local classroom needs the question ID to record help. Only the typed text reaches a linked project.
       const command = { message: text.trim(), modelId, intent: linkedTeaching ? 'question' as const : intent,
+        desktopModelId: teaching.desktopModelId,
         ...(standalonePractice && questionItem ? { questionId: questionItem.id } : {}),
         contentFingerprint: latest.contentFingerprint, stepId: step.id, sentenceCursor: latest.sentenceCursor ?? 0,
         presentationVersion: latest.presentation!.version, unitId: unit.id };
