@@ -1,0 +1,165 @@
+{
+  "date": "2026-12-15",
+  "scope": "StudyAgent 教学闭环、模型连接和单实例恢复",
+  "revision": "b69e3c2b588c7f3959157c7d4ee4bd501d8e9b61",
+  "ci": {
+    "url": "https://github.com/angelash/StudyAgent/actions/runs/49438239972",
+    "result": "success",
+    "checks": [
+      "application",
+      "postgres",
+      "browser (1)",
+      "browser (2)",
+      "browser (3)",
+      "browser (4)"
+    ],
+    "mainMatchedBeforeSwitch": true
+  },
+  "production": {
+    "origin": "https://study-agent.iepose.cn",
+    "apiPort": 4217,
+    "webPort": 3217,
+    "previousWebBuildId": "El2XvCLRc7Qbgh1C5sa-y",
+    "webBuildId": "6Nqs-di_kRvIAi48a4wrt",
+    "stopWeb": "2026-12-15T10:00:59.7909728+08:00",
+    "localReady": "2026-12-15T10:01:57.2792899+08:00",
+    "stopToLocalReadySeconds": 57.5,
+    "verifiedSourceFiles": 3343,
+    "verifiedRuntimeFiles": 1284,
+    "previousRuntimeFiles": 1339,
+    "manifestSha256": "26f836e78aab30bef770a62d180e70fae87afd68d462179537f219b00a732561",
+    "previousManifestSha256": "ad3f88770e9e6053c62dd3f1e5bb184fb56d4c7af634741bd6efe73498843d6f"
+  },
+  "backup": {
+    "onlineManifestSha256": "771bcc5fbbba9d49249aa5bfd0926c723783219da66d74ef4d123b3a77e79ada",
+    "offlineManifestSha256": "28c5c943de1df134efdc3213793af997a589ed083b7adbc9094c995b53def972",
+    "separateDeletionReceipts": 6,
+    "mediaAuditComplete": true,
+    "unknownMediaFiles": 0,
+    "assetsIncluded": false,
+    "scope": "数据库、删除账本、受管材料核验、运行目录、启动及环境配置。未重复打包未改动的教材资源库。"
+  },
+  "data": {
+    "schema": 38,
+    "revision": 230,
+    "integrity": "ok",
+    "guard": "ready-schema38-course-craft-v1",
+    "originalRecords": 90037,
+    "changed": 0,
+    "missing": 0,
+    "unchangedTables": {
+      "schema_migrations": true,
+      "store_meta": true,
+      "study_restore_guard": true,
+      "durable_tasks": true,
+      "durable_task_history": true,
+      "domain_collection_versions": true
+    },
+    "environmentMatched": true,
+    "queuedAtSwitch": 0
+  },
+  "supervision": {
+    "initial": "PM2 登记的 API 多次重启。实际监听由另一个旧进程持有，健康巡检重复，登录时有两条启动指令。",
+    "firstStop": "旧监听退出后，登记项显示等待重启，第一次停服检查中止。再次定向停止并移除已停登记，连续三次核对无服务和监听，重新通过 CI 门禁后切换。",
+    "after": "保留原端口、域名和配置。登录任务经归属检查只启动一次。保存并核对 PM2 定义，API、Web、健康巡检各一个。",
+    "logonReplay": {
+      "triggered": true,
+      "lastResult": 0,
+      "same": true,
+      "ready": true
+    },
+    "sameWindowsIdentityAsPortal": true
+  },
+  "verification": {
+    "httpChecks": 33,
+    "browserWidths": [
+      390,
+      768,
+      1400
+    ],
+    "anonymousBrowserChecks": 6,
+    "browserPageErrors": 0,
+    "localAndPublicBuildMatch": true,
+    "protectedEndpoints": "未登录访问身份、模型连接、助教历史、质量统计和学习溯源均返回 401。",
+    "journeys": [
+      "平均数课堂与首答恢复",
+      "四上大数的认识与续学",
+      "两位数作除数诊断和先修回链",
+      "学生撤权",
+      "历史报告重分析回执恢复"
+    ],
+    "isolatedTeaching": {
+      "startTime": "2026-12-15T02:02:33.462Z",
+      "duration": 56723.271,
+      "expected": 5,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "teachingProvider": "隔离库与固定测试回答",
+    "deepseek": "合成密钥的保存、遮罩、清除和刷新，未向服务商发送请求。",
+    "repeatedHttpChecks": 33,
+    "databaseCheckedAgain": true
+  },
+  "xiaojiu": {
+    "legacy": "旧平台接口曾拒绝授权，本次未重试。独立助教的项目连接不授予学生、课堂或建课任务桌面执行权限。",
+    "mode": "小九工作台 HTTP",
+    "oneTurn": {
+      "portal": "ready",
+      "portalProject": "ready",
+      "verified": true
+    },
+    "project": {
+      "sessions": 1,
+      "remoteConversations": 1,
+      "turns": 2,
+      "project": true,
+      "taskSuccessOneAttempt": 2,
+      "sameTag": true,
+      "answers": [
+        42,
+        43
+      ],
+      "capture": "ac63435ea40524a8b8c97f8afa9b136177c56211834e730405c44a0086c10c48"
+    },
+    "desktopSidebarObserved": true,
+    "retainedOnReload": true,
+    "confirmedSubmissions": 2,
+    "cancelledSubmissionRequests": 0,
+    "qaApiFilesMatched": 640,
+    "publicProjectMode": "local-only",
+    "scope": "单轮使用已部署的 API 产物。浏览器加载正式网页，API 请求定向至同版本隔离服务和合成账号，连接真实小九桌面工作台。生产家庭账号未配对。",
+    "oneTurnAfterObservation": {
+      "portal": "ready",
+      "portalProject": "ready",
+      "verified": true
+    }
+  },
+  "observation": {
+    "start": "2026-12-15T10:02:12.9995664+08:00",
+    "end": "2026-12-15T10:32:43.0064589+08:00",
+    "seconds": 1830,
+    "samples": 38,
+    "failures": 0,
+    "processRestarts": 0,
+    "portConflicts": 0,
+    "serviceErrors": 0,
+    "peakWorkingSetMiB": {
+      "api": 295.0,
+      "web": 144.0,
+      "health": 69.0
+    },
+    "evidenceSha256": "58552a1a4ad2f57800e80a5e1a25f25693b1e5104ac8de999e337d1fc0fe1048",
+    "note": "主机缺少 WMIC，PM2 的内置进程资源统计报错。采样使用 Windows 原生进程信息，结合端口归属及本机和公网 HTTP 核验。",
+    "healthyLogEntries": 122,
+    "healthWarnings": 0
+  },
+  "screenshotSha256": {
+    "blueprint.png": "661ae5e12a14c9e8e087e10ddccdaef035d7ccda0ed79ab0b93784bcb64f2192",
+    "division-trace-mobile.png": "468fd5ed8fd42d7e04226d90700328bd052aafe9a142abc68882836591392f85",
+    "public-1400.png": "fcc5c04d9fb0b089475d4b041a6fe972e215945c6c337e58c420c539a7d8aa5a",
+    "public-390.png": "c938e3ca73afbb543342cbce640ded199b0e4848a65f2eebc9b13f3ac038df74",
+    "restored-first-answer.png": "57e07c6faef6d5bda03af2cb0afc7412f2bbc6259dcd95b4a8cf853b0232bf99",
+    "synthetic-dialogue.png": "ac63435ea40524a8b8c97f8afa9b136177c56211834e730405c44a0086c10c48"
+  }
+}
