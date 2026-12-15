@@ -2,6 +2,10 @@ import { apiRequest, ApiRequestError } from './api';
 
 // Task codes come from multiple providers. Never display unknown codes or provider diagnostics.
 const failures = new Map<string, string>([
+  ['assistant_portal_failed', '小九项目暂时无法处理。请核对工作台、项目映射与本人的教学授权。'],
+  ['assistant_portal_uncertain', '小九可能已执行这次任务。请先在小九核对 StudyAgent 项目会话，不能重发同一任务。仍需建课时，请另起一个学习主题。'],
+  ['classroom_project_uncertain', '请先在小九核对本次提问。确认需要继续时，请另行发问。'],
+  ['classroom_project_unavailable', '请核对小九工作台、项目映射与教学授权，并刷新教学连接。'],
   ['gateway_client', '小九网关拒绝了当前客户端的授权。请联系管理员核对网关授权，或改用其他连接。'],
   ['gateway_model', '当前账号没有这个小九模型的调用权限。请选择有权限的模型重新提交，或在授权恢复后重试原任务。'],
   ['gateway_rate', '小九模型调用过于频繁，请稍后重试。'],

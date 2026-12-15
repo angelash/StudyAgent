@@ -1,3 +1,4 @@
+import { isTeachingPortalModel } from '../ai/teaching-portal-project';
 import { BadRequestException,ConflictException,ForbiddenException,NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { sourceCompilationLimits,sourceCompilationVersion } from '@study-agent/contracts';
@@ -17,6 +18,7 @@ export const courseSelectionSchema=z.object(courseSelectionShape).strict().refin
 export type CourseSelection=z.infer<typeof courseSelectionSchema>;
 export function materialVersion(material:StudioSourceMaterial){return sourceDigest({sha256:material.sha256,updatedAt:material.updatedAt??material.createdAt,pages:material.pages,structure:material.structure,...(material.paperCaptureOrigin?{paperCaptureOrigin:material.paperCaptureOrigin.fingerprint}:{})});}
 export function readCourseSelection(store:InMemoryStoreService,students:StudentsService,user:InMemoryUserAccount,command:CourseSelection){
+  if (isTeachingPortalModel(command.modelId)) throw new ForbiddenException('教学项目只适用于本人确认的主题建课，请勿选择个人资料。');
   if(command.studentId){students.assertCanAccessStudent(user,command.studentId);if(!store.find('students',{id:command.studentId}))throw new NotFoundException('学习档案不存在');}else if(user.role==='student')throw new ForbiddenException('请从自己的学习档案生成课程');
   if(command.targetAtomIds.length){const scope=command.studentId&&store.find('learningScopes',{studentId:command.studentId,subject:command.subject});if(!scope||command.targetAtomIds.some(atomId=>!scope.learnedAtomIds.includes(atomId)||!store.find('knowledgeAtoms',{id:atomId,status:'published'})))throw new BadRequestException('知识目标需要来自当前已确认范围');}
   const sources:CourseSourceSnapshot[]=[];let characters=0;

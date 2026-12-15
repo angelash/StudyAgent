@@ -6,6 +6,7 @@ import type { AssistantMessage } from '../../infrastructure/in-memory-store.serv
 import type { AssistantPreparation, RenderedAssistantReply } from './assistant-turn-record';
 import { isPortal, portalAnswer, portalProject, portalReply, portalState, portalVersion } from './xiaojiu-portal';
 import { ConnectionError, desktopBinding, desktopPairCode, pluginReady, projectReply } from './xiaojiu-project';
+import { teachingStatus } from './teaching-portal-project';
 import { codexWebStatus, runCodexWeb } from './codex-web';
 import { DirectApiError, runDirectApi } from './direct-api';
 
@@ -49,7 +50,9 @@ export function configureDeepSeek(owner: string, body: unknown) {
 export async function personalConnections(owner: string, local = false) {
   const paired = !!desktopBinding(owner);
   const plugin = paired ? (pluginReady() ? 'ready' : 'offline') : 'unpaired';
-  const [codex, portal] = await Promise.all([paired ? codexWebStatus() : 'unpaired' as const, portalState(owner, local)]);
+  const [codex, portal, teachingPortalProject] = await Promise.all([
+    paired ? codexWebStatus() : 'unpaired' as const, portalState(owner, local), teachingStatus(owner),
+  ]);
   const api = !!secret(owner);
   const models: XiaojiuModelOption[] = [];
   function add(id: PersonalId) {
@@ -62,7 +65,7 @@ export async function personalConnections(owner: string, local = false) {
   if (plugin === 'ready') add('personal-xiaojiu');
   if (codex === 'ready') add('personal-codex');
   if (api) add('personal-deepseek');
-  return { paired, plugin, codex, api, models, ...portal, pairCode: desktopPairCode(owner) };
+  return { paired, plugin, codex, api, models, ...portal, teachingPortalProject, pairCode: desktopPairCode(owner) };
 }
 
 function versionOf(owner: string, id: PersonalId) {

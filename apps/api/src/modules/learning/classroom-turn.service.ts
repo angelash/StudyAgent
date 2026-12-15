@@ -5,7 +5,10 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { classroomTurnStages, type ClassroomTurnStage, type ClassroomTurnView } from '@study-agent/contracts';
 import { validate } from '../../common/validation';
-import { InMemoryStoreService, type InMemoryUserAccount, type InMemoryAuthSession } from '../../infrastructure/in-memory-store.service';
+import { InMemoryStoreService, type InMemoryUserAccount } from '../../infrastructure/in-memory-store.service';
+import type { AuthenticatedRequest } from '../../common/auth.guard';
+import { assertTeachingPortalRequest, isTeachingPortalModel, teachingSelection } from '../ai/teaching-portal-project';
+import { checkClassroomProject, newClassroomProject, ordinaryHistory, projectNeedsReview, projectText } from './classroom-turn-project';
 import { StudentsService } from '../students/students.service';
 import { XiaojiuModelsService } from '../ai/xiaojiu-models.service';
 import { sessionPresentation } from './classroom-presentation';
@@ -37,6 +40,7 @@ export function turnAuthority(store: InMemoryStoreService, students: StudentsSer
     throw new ConflictException('课堂内容已变化');
   if (auth.bindingId && !store.find('bindings', { id: auth.bindingId, studentId: turn.studentId, parentUserId: auth.guardianId ?? user.id, status: 'active' }))
     throw new ForbiddenException('原监护授权已撤回');
+  if (auth.project || isTeachingPortalModel(turn.modelId)) checkClassroomProject(store, session, turn);
   if (user.role === 'student') {
     const guardian = store.find('users', { id: auth.guardianId, status: 'active' });
     if (!guardian || !['parent', 'admin'].includes(guardian.role) ||
@@ -63,10 +67,12 @@ export class ClassroomTurnService {
     const progress = provisional ? undefined : (task as { progress?: Record<string, unknown> } | null)?.progress?.stage;
     const stage = status === 'running' && classroomTurnStages.includes(progress as ClassroomTurnStage) ? progress as ClassroomTurnStage : undefined;
     const draft = status === 'running' ? this.drafts.get(turn.id, learnerAudience(this.store, turn.studentId)) : undefined;
+    const project = turn.authorization.project;
+    const uncertain = project && task && (status === 'cancelled' || status === 'failed') && projectNeedsReview(project, task);
     const { id, sessionId, requestKey, message, intent, modelId, modelName, questionId, position, revision, createdAt, updatedAt, userMessageId, assistantMessageId } = turn;
     return { id, sessionId, requestKey, message, intent, modelId, modelName, ...(questionId ? { questionId } : {}), position: structuredClone(position),
       revision, createdAt, updatedAt, userMessageId, assistantMessageId, status, ...(stage ? { stage } : {}), ...(draft ? { draft } : {}),
-      task: task ? { state: task.state, version: task.version, generation: task.generation, errorCode: task.errorCode } : null };
+      task: task ? { state: task.state, version: task.version, generation: task.generation, errorCode: uncertain ? 'classroom_project_uncertain' : task.errorCode } : null };
   }
   async list(user: InMemoryUserAccount, sessionId: string) {
     visualSession(this.store, this.students, user, sessionId);
@@ -74,8 +80,11 @@ export class ClassroomTurnService {
   }
   async get(user: InMemoryUserAccount, sessionId: string, id: string) { return this.view(this.record(user, sessionId, id)); }
 
-  async create(user: InMemoryUserAccount, sessionId: string, input: unknown, authSession: InMemoryAuthSession) {
+  async create(req: AuthenticatedRequest, sessionId: string, input: unknown) {
+    const { user, authSession } = req;
     const command = validate(commandSchema, input), session = visualSession(this.store, this.students, user, sessionId);
+    const project = isTeachingPortalModel(command.modelId);
+    if (project) assertTeachingPortalRequest(req);
     const hash = turnDigest([sessionId, command.message, command.modelId, command.intent, command.questionId ?? null,
       command.contentFingerprint, command.stepId, command.sentenceCursor, command.presentationVersion, command.unitId]);
     const previous = this.store.find('classroomTurns', { ownerUserId: user.id, requestKey: command.requestKey });
@@ -112,7 +121,9 @@ export class ClassroomTurnService {
         authorization.bindingId = binding.id;
       }
     }
-    const model = this.models.resolve(command.modelId), now = new Date().toISOString();
+    const selection = project ? teachingSelection(user.id) : undefined;
+    if (selection) authorization.project = newClassroomProject(this.store, session, selection.version);
+    const model = selection ?? this.models.resolve(command.modelId), now = new Date().toISOString();
     // No answer keys, future nodes, unspoken current lines or hint text in model evidence.
     const teaching = session.lesson.steps.slice(0, session.cursor + 1).map((item, index) => ({ title: item.title,
       narration: presentation.tracks[item.id].units.slice(0, index === session.cursor ? command.sentenceCursor + 1 : undefined).map(unit => unit.text).join(' ') }));
@@ -121,24 +132,34 @@ export class ClassroomTurnService {
       ...(question ? { questionId: question.id } : {}), taskId: this.store.nextId('task'), lessonHash: turnDigest(session.lesson), authorization,
       position: { contentFingerprint: command.contentFingerprint, stepId: step.id, stepTitle: step.title, cursor: session.cursor,
         sentenceCursor: command.sentenceCursor, presentationVersion: command.presentationVersion, unitId: unit.id, sentenceText: unit.text },
-      context: JSON.stringify({ title: session.lesson.title, objective: session.lesson.objective, teaching, intent: command.intent,
+      context: project ? projectText(Boolean(session.studentId), command.intent, unit.text, command.message)
+        : JSON.stringify({ title: session.lesson.title, objective: session.lesson.objective, teaching, intent: command.intent,
         ...(question ? { practiceQuestion: { id: question.id, prompt: question.prompt, options: question.options, selectionMode: question.selectionMode ?? 'single', table: question.table, diagram: question.diagram }, submitted: session.answers.some(answer => answer.questionId === question.id),feedback:session.answers.find(answer=>answer.questionId===question.id) } : {}) }),
-      history: session.messages.slice(-10).map(({ role, content }) => ({ role, content })), status: 'queued', revision: 0, createdAt: now, updatedAt: now };
+      history: project ? [] : ordinaryHistory(session).slice(-10), status: 'queued', revision: 0, createdAt: now, updatedAt: now };
     this.retention.prepareClassroom(session,now);
     if (question) { session.hintedQuestionIds = [...new Set([...(session.hintedQuestionIds ?? []), question.id])]; session.revision++; session.updatedAt = now; }
     this.store.append('classroomTurns', turn);
     await this.store.enqueueTask({ id: turn.taskId, kind: classroomTurnKind, ownerUserId: user.id, requestKey: 'classroom-turn:' + turn.id,
-      payloadHash: hash, payload: { turnId: turn.id }, maxAttempts: 2, createdAt: now });
+      payloadHash: hash, payload: { turnId: turn.id }, maxAttempts: project ? 1 : 2, createdAt: now });
     return this.view(turn, { state: 'queued', generation: 1, version: 1, errorCode: null });
   }
-  async control(user: InMemoryUserAccount, sessionId: string, id: string, action: 'cancel' | 'retry', input: unknown) {
+  async control(req: AuthenticatedRequest, sessionId: string, id: string, action: 'cancel' | 'retry', input: unknown) {
+    const { user } = req;
     const command = validate(z.object({ generation: z.number().int().min(1), version: z.number().int().min(1) }).strict(), input);
     const turn = this.record(user, sessionId, id), task = await this.store.tasks.get(turn.taskId);
+    const project = turn.authorization.project;
+    if (action === 'retry' && (project || isTeachingPortalModel(turn.modelId))) assertTeachingPortalRequest(req);
     if (!task || task.generation !== command.generation) throw new ConflictException('插问已更新，请读取最新状态');
     if (turn.status === 'completed' || action === 'cancel' && task.state === 'cancelled') return this.view(turn);
     if (action === 'retry') {
       if (task.version !== command.version || !['cancelled', 'failed'].includes(task.state)) throw new ConflictException('请读取失败或取消状态后重试');
       turnAuthority(this.store, this.students, turn);
+      if (project) {
+        if (projectNeedsReview(project, task))
+          throw new ConflictException('本次提问可能已发送，请先在小九核对，不能重复投递。');
+        project.generation = task.generation + 1;
+        project.attempted = false;
+      }
       for (const other of this.store.select('classroomTurns', { sessionId })) {
         if (other.id === id) continue;
         const active = await this.store.tasks.get(other.taskId);

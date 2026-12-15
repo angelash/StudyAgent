@@ -44,7 +44,10 @@ export function sourceCourseModelContext(row:SourceCourseRecord, planning = fals
   const learnerResults = summary && summary.scopeFingerprint && row.studentId && summary.subject === row.subject
     ? { subject: summary.subject, secure: summary.secure, fragile: summary.fragile, learning: summary.learning } : null;
   return JSON.stringify({goal:row.input.goal,title:row.input.title,language:row.input.language,minutesPerSession:row.input.minutesPerSession,
-  ...(row.craft?{topic:row.craft.prompt,preferences:{questions:row.craft.questions,answers:row.craft.answers,scale:row.craft.scale,maxLessons:row.craft.maxLessons,adjustments:row.craft.adjustments??[]},sourceNotice:"网络检索摘要，不是完整教材正文。按主题指定年级，不改变学习档案。",
+  ...(row.craft?{topic:row.craft.prompt,preferences:{questions:row.craft.questions,answers:row.craft.answers,scale:row.craft.scale,maxLessons:row.craft.maxLessons,adjustments:row.craft.adjustments??[]},
+    sourceNotice:row.craft.sources?.[0]?.kind==='user_topic'
+      ? '仅按用户指定的主题和学习目的安排课程，未联网检索，没有教材原文。'
+      : '网络检索摘要，不是完整教材正文。按主题指定年级，不改变学习档案。',
     ...(learnerResults ? { learnerResults } : {})}:{}),
   audience:row.audience,targetGoals:row.targetGoals,sources:row.sources.map(source=>({sourceKey:source.key,title:source.title,page:source.page,text:source.text}))});}
 const normalized = (value: string) => value.replace(/\s+/gu,' ').trim();

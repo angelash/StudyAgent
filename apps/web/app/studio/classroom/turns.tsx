@@ -1,10 +1,13 @@
 'use client';
 import * as React from 'react';
 import { classroomTurnIntents, classroomTurnStageLabels, type ClassroomSessionView, type ClassroomTurnCommand, type ClassroomTurnIntent, type ClassroomTurnView } from '@study-agent/contracts';
-import { apiRequest } from '../../../lib/api';
+import { ApiRequestError, apiRequest } from '../../../lib/api';
+import { teachingProject } from '../../../lib/teaching-project';
+import { modelTaskFailure, taskErrorText } from '../../../lib/model-task-feedback';
 
 const active = (turn: ClassroomTurnView | null) => Boolean(turn && ['queued', 'running', 'cancelling'].includes(turn.status));
-export function useClassroomTurns({ session, onSession, onNotice }: { session: ClassroomSessionView;
+export function useClassroomTurns({ session, onSession, onNotice, authorize }: { session: ClassroomSessionView;
+  authorize: (message: string, action: string) => Record<string, string> | null;
   onSession: (value: ClassroomSessionView) => unknown; onNotice: (message: string) => void }) {
   const [turn, setTurn] = React.useState<ClassroomTurnView | null>(null), [uncertain, setUncertain] = React.useState<ClassroomTurnCommand | null>(null);
   const [working, setWorking] = React.useState(false), [loaded, setLoaded] = React.useState(false);
@@ -52,18 +55,40 @@ export function useClassroomTurns({ session, onSession, onNotice }: { session: C
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, storageKey]);
   async function send(command: ClassroomTurnCommand) {
+    const recovering = pending.current?.requestKey === command.requestKey;
+    let headers: Record<string, string> | undefined;
+    if (command.modelId === teachingProject) {
+      try {
+        const grant = authorize(command.message, recovering
+          ? '找回原问题，若未受理将按原请求发送' : '发送课堂提问');
+        if (!grant) return null;
+        headers = grant;
+      } catch (error) { latest.current.onNotice((error as Error).message); return null; }
+    }
     keep(command); setWorking(true);
-    try { const value = await apiRequest<ClassroomTurnView>(path + '/turns', { method: 'POST', body: JSON.stringify(command) }); await receive(value);
+    try { const value = await apiRequest<ClassroomTurnView>(path + '/turns', { method: 'POST', headers, body: JSON.stringify(command) }); await receive(value);
       if (value.status !== 'completed') latest.current.onSession(await apiRequest<ClassroomSessionView>(path));
       return value;
-    } catch (error) { latest.current.onNotice((error as Error).message + ' 可找回这次提问，或保留内容后修改问题。'); return null; }
+    } catch (error) {
+      if (!recovering && command.modelId === teachingProject && error instanceof ApiRequestError &&
+          [400,401,403,404,422,429].includes(error.status) && pending.current?.requestKey === command.requestKey) {
+        keep(null);
+        latest.current.onNotice(taskErrorText(error));
+      } else latest.current.onNotice((error as Error).message + ' 可找回这次提问，或保留内容后修改问题。');
+      return null;
+    }
     finally { setWorking(false); }
   }
   async function control(action: 'cancel' | 'retry') {
     if (!current.current?.task) return;
     setWorking(true);
-    try { const value = current.current; await receive(await apiRequest<ClassroomTurnView>(path + '/turns/' + value.id + '/' + action,
-      { method: 'POST', body: JSON.stringify({ generation: value.task!.generation, version: value.task!.version }) }));
+    try {
+      const value = current.current;
+      const headers = action === 'retry' && value.modelId === teachingProject
+        ? authorize(value.message, '请先在小九核对上次提问，确认是否重试') : undefined;
+      if (headers === null) return;
+      await receive(await apiRequest<ClassroomTurnView>(path + '/turns/' + value.id + '/' + action,
+        { method: 'POST', headers, body: JSON.stringify({ generation: value.task!.generation, version: value.task!.version }) }));
     } catch (error) { latest.current.onNotice((error as Error).message); } finally { setWorking(false); }
   }
   return { turn, uncertain, working, loaded, active: active(turn), send, control, discard: () => keep(null) };
@@ -96,6 +121,7 @@ function DraftReply({ text }: { text: string }) {
 export function ClassroomTurnStatus({ state, onReturn, onEdit }: { state: ReturnType<typeof useClassroomTurns>; onReturn: (turn: ClassroomTurnView) => void;
   onEdit: (command: ClassroomTurnCommand) => void }) {
   const { turn, uncertain, working } = state;
+  const projectUncertain = turn?.task?.errorCode === 'classroom_project_uncertain';
   const labels = { queued: '提问已排队，等待老师回答', running: '老师正在思考', completed: '回答已保存', failed: '这次回答未完成', cancelled: '这次插问已取消', cancelling: '正在停止这次回答' };
   return <div className="cl-turn-status" aria-live="polite">
     {uncertain && <section><b>找回刚才的提问</b><p>{uncertain.message}</p><small>网络回执可能丢失，找回时会沿用同一次提问。</small><div>
@@ -115,9 +141,13 @@ export function ClassroomTurnStatus({ state, onReturn, onEdit }: { state: Return
       <b>{turn.status === 'running' && turn.stage ? '老师正在' + classroomTurnStageLabels[turn.stage] : labels[turn.status]}</b>
       <p>{turn.message}</p><small>{turn.modelName} · {turn.position.stepTitle} · 第 {turn.position.sentenceCursor + 1} 句</small>
       {turn.status === 'running' && turn.draft && <DraftReply text={turn.draft}/>}
-      {turn.status === 'failed' && <small>问题和原句位置已保留。可重试这次提问，或回到原句继续学习。</small>}
+      {(turn.status === 'failed' || projectUncertain) && <small>{modelTaskFailure(turn.task?.errorCode) ??
+        '问题和原句位置已保留。可重试这次提问，或回到原句继续学习。'}</small>}
+      {turn.modelId === teachingProject && !projectUncertain && (state.active || turn.status === 'cancelled') &&
+        <small>取消等待后，小九仍可能继续处理。请先在小九核对结果。</small>}
       <div>{state.active && turn.status !== 'cancelling' && <button type="button" disabled={working} onClick={() => void state.control('cancel')}>取消这次回答</button>}
-        {['failed', 'cancelled'].includes(turn.status) && <button type="button" disabled={working || state.active} onClick={() => void state.control('retry')}>重试这次提问</button>}
+        {!projectUncertain && ['failed', 'cancelled'].includes(turn.status) &&
+          <button type="button" disabled={working || state.active} onClick={() => void state.control('retry')}>重试这次提问</button>}
         {['failed','cancelled'].includes(turn.status) && <button type="button" disabled={working} onClick={() => onReturn(turn)}>回到原句继续</button>}</div>
       {state.active && <small>可以离开或刷新页面，回来后会继续显示这次回答。</small>}</section>}
   </div>;

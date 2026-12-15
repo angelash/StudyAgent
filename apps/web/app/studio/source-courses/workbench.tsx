@@ -5,6 +5,8 @@ import Link from 'next/link';
 import type { CourseSourceSnapshot, SourceCoursePreflight, SourceCoverage, SourceCourseAuthoring, SourceCourseContent, SourceCourseSummary, SourceCourseView, StudioSourceMaterial, StudioSubject } from '@study-agent/contracts';
 import { apiResponse } from '../../../lib/api';
 import { modelTaskFailure, taskErrorText, taskRequest } from '../../../lib/model-task-feedback';
+import { teachingProject } from '../../../lib/teaching-project';
+import type { CourseCraftView } from '@study-agent/contracts';
 import { refusedCourseWrite } from '../../../lib/course-craft-recovery';
 import { loadLearners } from '../../../lib/learners';
 import { useSessionUser } from '../../../lib/session-user';
@@ -208,6 +210,21 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
     }
   }
   function locateSource(sourceKey:string,chunkKey?:string){setSourceKey(sourceKey);const params=new URLSearchParams(search);params.set('source',sourceKey);if(chunkKey)params.set('chunk',chunkKey);else params.delete('chunk');route(params,false);requestAnimationFrame(()=>document.getElementById('sc-source-panel')?.scrollIntoView({block:'start'}));}
+  async function openTeachingRecord(course: SourceCourseView) {
+    const version = generation.current;
+    const scope = course.studentId ? { studentId: course.studentId, subject: course.subject ?? subject } : null;
+    setBusy('craft');
+    try {
+      const list = await taskRequest<CourseCraftView[]>('/learning/course-craft?' + new URLSearchParams(scope ?? { audience: 'self' }));
+      if (!mounted.current || version !== generation.current) return;
+      const record = list.find(item => item.courseId === course.id && item.studentId === course.studentId && item.modelId === teachingProject);
+      if (!record) throw Error('未找到对应的主题建课记录，请从原学习对象的创建课程页面核对。');
+      const target: Record<string, string> = scope ? { student: scope.studentId, subject: scope.subject } : { courseScope: 'adult' };
+      window.location.assign('/studio?' + new URLSearchParams({ view: 'home', mode: 'craft', craft: record.id, ...target }));
+    } catch (error) {
+      if (mounted.current && version === generation.current) setError(taskErrorText(error));
+    } finally { if (mounted.current) setBusy(''); }
+  }
   function beginEdit(){if(!row)return;editRevision.current=row.revision;setEditTitle(row.title);setEditGoal(row.goal);setLessons(row.lessons.map(lesson=>({id:lesson.id,title:lesson.title,objective:lesson.objective})));setEditing(true);}
   async function saveEdit(event:React.FormEvent){event.preventDefault();if(!row)return;const value=await write<SourceCourseView>('edit','/learning/source-courses/'+row.id,{expectedRevision:editRevision.current,title:editTitle,goal:editGoal,lessons},'PATCH');if(value){setRow(value);setEditing(false);setNotice('修改已保存，请重新审阅后确认。');}}
   async function control(action:'confirm'|'cancel'|'retry'|'archive'){if(!row)return;const value=await write<SourceCourseView>(action,'/learning/source-courses/'+row.id+'/'+action,{expectedRevision:row.revision,...(action==='confirm'?{fingerprint:row.fingerprint}:action==='archive'?{}:{expectedTaskVersion:row.task?.version})});if(value){setRow(value);setNotice(action==='confirm'?'课程已确认，可以进入课堂。':action==='retry'?'同一任务已重新排队。':action==='archive'?'课程已归档，旧课堂记录仍保留。':'生成已取消，旧任务不能发布课程。');}}
@@ -294,12 +311,14 @@ function SourceCourseWorkspace({identity}:{identity:ReturnType<typeof useSession
       {['failed','cancelled'].includes(row.status)&&<section className="sc-pending">
         <small>{row.status==='cancelled'?'已取消生成':'生成未完成'}</small>
         <h2>{row.status==='cancelled'?'这次生成已经停止。':'这次还没有得到可用课程。'}</h2>
-        {row.task?.state==='cancel_requested'?<p role="status">正在等待服务端确认停止，完成后可重试原任务。</p>:
+        {row.task?.errorCode === 'assistant_portal_uncertain' ? <p role="alert">{modelTaskFailure(row.task.errorCode)}</p> :
+          row.task?.state==='cancel_requested'?<p role="status">正在等待服务端确认停止，完成后可重试原任务。</p>:
           <p>{modelTaskFailure(row.status==='failed'?row.task?.errorCode:null) ??
             '来源和目标已经保存。可以核对后重试，或者调整来源并创建新一轮生成。'}</p>}
-        {row.permissions.manage&&row.task&&['failed','cancelled'].includes(row.task.state)&&
+        {row.permissions.manage&&row.task&&['failed','cancelled'].includes(row.task.state)&&(row.input.modelId === teachingProject ?
+          <button disabled={Boolean(busy)} onClick={() => void openTeachingRecord(row)}>返回主题建课记录，核对小九进度</button> :
           <button disabled={Boolean(busy)||row.sourceStatus!=='current'||row.task.errorCode==='course_checkpoint_incompatible'}
-            onClick={()=>void control('retry')}>重试已保存任务</button>}
+            onClick={()=>void control('retry')}>重试已保存任务</button>)}
       </section>}
       {row.lessons.length>0&&!author&&shows('materials')&&<GenerationReview row={row}/>}{row.lessons.length>0&&shows('materials')&&<SourceCoveragePanel row={row} onSource={(part:SourceCoverage)=>locateSource(part.sourceKey,part.key)}/>}
       {learning&&panel==='materials'&&sourceAside}

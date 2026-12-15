@@ -45,6 +45,17 @@ export function desktopAuthorization(owner: string) {
   } catch { return null; }
 }
 
+// A local, teaching-only grant. Neither a plugin pairing nor the legacy project
+// flag can activate the network-facing course and classroom operations.
+export function teachingAuthorization(owner: string) {
+  try {
+    if (!owner || !privateDirectory()) return null;
+    const grant = read('teaching.json');
+    return grant?.v === 1 && grant.portal === 'teaching' && grant.pairCode === desktopPairCode(owner) &&
+      typeof grant.generation === 'string' && /^[a-f0-9-]{36}$/.test(grant.generation) ? grant.generation : null;
+  } catch { return null; }
+}
+
 export function desktopBinding(owner: string) {
   return desktopAuthorization(owner)?.generation ?? null;
 }

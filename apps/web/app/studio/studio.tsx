@@ -259,7 +259,9 @@ function LearningStudioWorkspace({identity}:{identity:ReturnType<typeof useSessi
         {mode==='instant'&&<StudioInstantAssistant identity={identity} studentId={studentId} subject={subject} locationVersion={locationVersion} whiteboardBusy={busy} onWhiteboard={text=>void makeWhiteboard(text)} onWorkspace={(target,packs)=>{navigate(target,undefined,packs?'packs':undefined);if(target==='calendar')setPlannerRequest(value=>value+1);}}/>}
         {visual?.teaching&&<div className="sa-visual"><h2>{visual.name}</h2><TeachingGuide snapshot={{atomVersion:1,teaching:visual.teaching}}/></div>}
         {mode==='craft'&&<><div className="sa-section-head"><h2>{active?'从课程继续':'你的学习路径'}</h2><button onClick={openCourseCraft}>创建课程</button></div>
-        {courses.length?<div className="sa-cards">{courses.map(c=><button key={c.id} onClick={()=>navigate('courses',c)}><span>{c.grade}年级</span><h3>{c.title}</h3><p>{c.objective}</p><small>{c.units.length} 单元 · {c.focusAtomIds.length} 目标</small></button>)}</div>:<div className="sa-empty"><h3>还没有课程</h3><p>输入想学的主题，AI 会检索资料、了解偏好并规划课程。</p><button onClick={openCourseCraft}>生成第一门课程</button></div>}
+        {courses.length?<div className="sa-cards">{courses.map(c=><button key={c.id} onClick={()=>navigate('courses',c)}><span>{c.grade}年级</span><h3>{c.title}</h3><p>{c.objective}</p><small>{c.units.length} 单元 · {c.focusAtomIds.length} 目标</small></button>)}</div>
+          : <div className="sa-empty"><h3>还没有课程</h3><p>输入想学的主题，确认学习偏好。AI 会根据你的主题或检索到的资料规划课程。</p>
+            <button onClick={openCourseCraft}>生成第一门课程</button></div>}
         </>}</section>}
       {view === 'courses' && libraryReady && <section className="ws-course-page">
         {active && active.studentId === studentId && active.subject === subject

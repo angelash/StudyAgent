@@ -4,6 +4,8 @@ import { RetentionService } from '../diagnostics/retention.service';
 import { InMemoryStoreService } from '../../infrastructure/in-memory-store.service';
 import { StudentsService } from '../students/students.service';
 import { XiaojiuChatService } from '../ai/xiaojiu-chat.service';
+import { ConnectionError } from '../ai/xiaojiu-project';
+import { isTeachingPortalModel, teachingReply } from '../ai/teaching-portal-project';
 import { guardTeachingOutput } from '../ai/teaching-output-guard';
 import { learnerAudience } from '../ai/learner-audience';
 import { freezeSpeechTrack } from './classroom-presentation';
@@ -43,6 +45,7 @@ export class ClassroomTurnWorkerService implements OnApplicationBootstrap, OnMod
     if (!task) return false;
     const id = String(task.payload.turnId ?? ''), abort = new AbortController(); this.abort = abort;
     const fence = { id: task.id, token: task.leaseToken! };
+    let projectTask = false, dispatched = false;
     const heartbeat = setInterval(() => void this.store.tasks.heartbeat(task.id, task.leaseToken!).then(async valid => {
       if (!valid) return abort.abort();
       await this.store.requestContext(() => {
@@ -56,18 +59,32 @@ export class ClassroomTurnWorkerService implements OnApplicationBootstrap, OnMod
       const snapshot = await this.store.transaction(() => {
         const turn = this.store.find('classroomTurns', { id, taskId: task.id, ownerUserId: task.ownerUserId });
         if (!turn || turn.status === 'completed' || turn.inputHash !== task.payloadHash) throw new Error('turn_unavailable');
+        const project = turn.authorization.project;
+        projectTask = Boolean(project) || isTeachingPortalModel(turn.modelId);
+        // Check this first so an unrelated grant failure cannot make an old dispatch retryable.
+        if (project && (project.attempted || project.generation !== task.generation))
+          throw new ConnectionError('assistant_portal_uncertain', '请先核对小九项目');
         turnAuthority(this.store, this.students, turn);
+        if (project) project.attempted = true;
         turn.status = 'running'; turn.revision++; turn.updatedAt = new Date().toISOString();
         return structuredClone(turn);
       }, { ...fence, mode: 'checkpoint', progress: { stage: 'reading' } });
       // 232 §5.1: visible steps on the existing task progress field; no new stored records.
-      await this.store.tasks.heartbeat(task.id, task.leaseToken!, { stage: 'explaining' });
+      if (!await this.store.tasks.heartbeat(task.id, task.leaseToken!, { stage: 'explaining' })) throw Error('turn_stopped');
       const audience = await this.store.requestContext(() => {
         turnAuthority(this.store, this.students, snapshot);
         return learnerAudience(this.store, snapshot.studentId);
       });
       // 232 §5 step two: the reply shows while it is written, through the same guard (see classroom-turn-drafts).
-      const response = await this.chat.reply({ modelId: snapshot.modelId, signal: abort.signal, classroomBoard: true, classroomPresentation: true,
+      const project = snapshot.authorization.project;
+      dispatched = Boolean(project);
+      const result = project ? await teachingReply({
+        owner: snapshot.ownerUserId, version: project.version, requestId: project.requestId,
+        text: snapshot.context, prior: project.prior, signal: abort.signal,
+      }) : undefined;
+      if (project && (!result?.portalLink || !result.reply.trim() || result.reply.length > 4000)) throw Error('invalid_project_reply');
+      const response = result ? { reply: result.reply, modelName: snapshot.modelName, board: undefined } :
+        await this.chat.reply({ modelId: snapshot.modelId, signal: abort.signal, classroomBoard: true, classroomPresentation: true,
         onText: raw => this.drafts.update(id, raw, audience),
         system: '你是课堂陪伴老师。仅根据提供的已展示讲解解释概念。' + teachingModes[snapshot.intent] +
           '不替学生选择选项，不泄露或推断标准答案。题目只用于引导思路。不声称已掌握、已发现深层问题或已完成测量。板书提炼要点。不要HTML、脚本或工具调用。',
@@ -89,10 +106,17 @@ export class ClassroomTurnWorkerService implements OnApplicationBootstrap, OnMod
         if (audience === 'adult' && learnerAudience(this.store, turn.studentId) === 'minor' &&
             !guardTeachingOutput({ reply: response.reply, board: response.board }, 'minor').allowed) throw Error('turn_policy_withheld');
         if (session.messages.length >= 100) throw new Error('turn_message_limit');
+        if (result) {
+          const current = turn.authorization.project;
+          if (!current?.attempted || current.requestId !== project?.requestId || current.generation !== task.generation)
+            throw Error('turn_unavailable');
+          current.link = result.portalLink;
+        }
         this.retention.prepareClassroom(session,now);
         const userMessageId = this.store.nextId('classroom_message'), assistantMessageId = this.store.nextId('classroom_message');
-        session.messages.push({ id: userMessageId, role: 'user', content: turn.message, at: now },
-          { id: assistantMessageId, role: 'assistant', content: response.reply, modelName: response.modelName, at: now,
+        const privateModel = result ? { modelId: turn.modelId } : {};
+        session.messages.push({ id: userMessageId, role: 'user', content: turn.message, at: now, ...privateModel },
+          { id: assistantMessageId, role: 'assistant', content: response.reply, modelName: response.modelName, at: now, ...privateModel,
             speech: freezeSpeechTrack(response.reply), ...(response.board ? { board: { ...response.board, page: Math.floor(turn.position.cursor / 3) } } : {}) });
         session.requests.push({ key: turn.requestKey, hash: turn.inputHash, kind: 'turn', messageId: assistantMessageId });
         this.retention.captureClassroomHelp(session,'classroom-message:'+assistantMessageId);
@@ -100,6 +124,12 @@ export class ClassroomTurnWorkerService implements OnApplicationBootstrap, OnMod
         Object.assign(turn, { status: 'completed', userMessageId, assistantMessageId, revision: turn.revision + 1, updatedAt: now });
       }, { ...fence, result: { turnId: id } });
     } catch (error) {
+      if (projectTask) {
+        const uncertain = error instanceof ConnectionError ? error.taskCode === 'assistant_portal_uncertain' : dispatched;
+        const code = uncertain ? 'classroom_project_uncertain' : 'classroom_project_unavailable';
+        await this.store.tasks.fail(task.id, task.leaseToken!, code, false).catch(() => {});
+        return true;
+      }
       // Provider failure needs an explicit retry. Shutdown/expired lease may be recovered by the durable queue.
       await failGenerationTask(this.store.tasks, task, error, abort.signal.aborted ? 'classroom_turn_stopped' : 'classroom_turn_failed', this.stopping).catch(() => {});
     } finally { clearInterval(heartbeat); this.drafts.clear(id); if (this.abort === abort) this.abort = undefined; }

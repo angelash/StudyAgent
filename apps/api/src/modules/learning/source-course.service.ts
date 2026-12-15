@@ -1,3 +1,4 @@
+import { isTeachingPortalModel } from '../ai/teaching-portal-project';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
@@ -276,6 +277,7 @@ export class SourceCourseService {
   }
   async control(user:InMemoryUserAccount,courseId:string,action:'cancel'|'retry'|'archive',input:unknown){
     const row=this.record(user,courseId,true),command=validate(z.object({expectedRevision:revision,requestKey:key,expectedTaskVersion:z.number().int().min(1).optional()}).strict(),input);
+    if (action === 'retry' && isTeachingPortalModel(row.input.modelId)) throw new ForbiddenException('请返回原主题建课入口确认后重试。');
     if(this.replay(row,command,action))return this.view(row);
     if(action==='archive'){if(row.versioning)throw new ConflictException('请先预览课程版本归档影响');if(row.status!=='active')throw new ConflictException('只有已确认课程可以归档');row.status='archived';this.finish(row,command,action);return this.view(row);}
     if(!row.taskId)throw new ConflictException('这是人工修订候选，没有可取消或重试的生成任务');

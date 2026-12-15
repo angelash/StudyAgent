@@ -3,6 +3,7 @@ import * as React from 'react';
 import type { XiaojiuModelCatalog, XiaojiuModelOption, XiaojiuTextCheck } from '@study-agent/contracts';
 import { useSessionUser } from '../lib/session-user';
 import { sharedRequest } from '../lib/shared-resource';
+import { teachingProject } from '../lib/teaching-project';
 import './xiaojiu-model-picker.css';
 
 type ModelStatus = {
@@ -20,7 +21,7 @@ function savedChoice(owner: string, catalog: XiaojiuModelCatalog) {
   let saved = '';
   try { saved = window.localStorage.getItem(xiaojiuModelStorageKey(owner)) ?? ''; }
   catch { /* Preferences are optional. The legacy shared key has no verified owner. */ }
-  if (saved === 'auto' || saved && !saved.startsWith('personal-') && catalog.models.some(model => model.id === saved)) return saved;
+  if (saved === 'auto' || saved && saved !== teachingProject && !saved.startsWith('personal-') && catalog.models.some(model => model.id === saved)) return saved;
   return catalog.defaultModel;
 }
 
@@ -71,7 +72,7 @@ export function useXiaojiuModels(enabled = true) {
   const catalog = React.useMemo<PickerCatalog | null>(() => current?.catalog ? { ...current.catalog, availability } : null,
     [current?.catalog, availability]);
   function setModelId(value: string) {
-    if (!owner || value.startsWith('personal-')) return;
+    if (!owner || value === teachingProject || value.startsWith('personal-')) return;
     setDirectory(old => old?.owner === owner ? { ...old, modelId: value } : old);
     try { window.localStorage.setItem(xiaojiuModelStorageKey(owner), value); }
     catch { /* Local preference is optional. */ }
@@ -104,6 +105,7 @@ type Availability = { tone: 'info' | 'danger' | 'warning' | 'success'; label: st
 
 function describeService(model: XiaojiuModelOption | undefined, status: PickerCatalog['availability']): Availability {
   if (!model) return { tone: 'warning', label: '原模型不在当前目录，请重新选择。' };
+  if (model.id === teachingProject) return { tone: 'info', label: '教学连接 · 每次发往小九前确认' };
   if (model.providerKey === 'personal') return { tone: 'info', label: '个人连接 · 仅用于本人独立助教' };
   if (status === undefined) return { tone: 'info', label: '正在读取服务状态…' };
   if (!status) return { tone: 'warning', label: '暂时无法读取服务状态。' };
@@ -136,7 +138,8 @@ export function XiaojiuModelPicker(input: {
   const defaultModel = models.find(model => model.id === input.catalog?.defaultModel);
   const selected = input.value === 'auto' ? defaultModel : models.find(model => model.id === input.value);
   const groups = ['OpenAI', 'xAI', '智谱', 'DeepSeek', 'Anthropic', '小米', '通义千问', '模型 API'] as const;
-  const personal = models.filter(model => model.providerKey === 'personal');
+  const personal = models.filter(model => model.providerKey === 'personal' && model.id !== teachingProject);
+  const teaching = models.find(model => model.id === teachingProject);
   const live = input.catalog?.availability;
   const connection = selected?.providerKey === 'personal' || selected?.providerKey === 'api';
   const state = describeService(selected, live);
@@ -160,9 +163,12 @@ export function XiaojiuModelPicker(input: {
   return <div className="xiaojiu-model-picker" data-compact={input.compact} data-presentation={input.presentation??'panel'}>
     <label><span>模型</span><select aria-label="选择大模型" value={input.value} aria-describedby={input.catalog ? checkId : undefined}
       disabled={input.disabled || !input.catalog} onChange={event => input.onChange(event.target.value)}>
+      {teaching && <optgroup label="教学连接"><option value={teaching.id}>{label(teaching)}</option></optgroup>}
       {personal.length > 0 && <optgroup label="个人连接">{personal.map(model =>
         <option key={model.id} value={model.id}>{label(model)}</option>)}</optgroup>}
-      {input.catalog && input.value && input.value !== 'auto' && !selected && <option value={input.value} disabled>原模型已不在目录</option>}
+      {input.catalog && input.value && input.value !== 'auto' && !selected && <option value={input.value} disabled>
+        {input.value === teachingProject ? '小九教学连接 · 请刷新授权' : '原模型已不在目录'}
+      </option>}
       <option value="auto" disabled={!defaultModel}>Auto · {defaultModel ? '平台默认 ' + label(defaultModel) : '平台默认模型'}</option>
       <optgroup label="常用模型">{input.catalog?.models.filter(model => model.primary).map(model =>
         <option key={model.id} value={model.id}>{label(model)}{model.default ? ' · 默认' : ''}</option>)}</optgroup>

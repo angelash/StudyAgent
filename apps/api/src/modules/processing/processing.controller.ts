@@ -10,6 +10,23 @@ import { InMemoryStoreService } from '../../infrastructure/in-memory-store.servi
 import { DomainEventBusService } from '../../infrastructure/domain-event-bus.service';
 import { TaskRow } from '../../infrastructure/task-repository';
 import { assertImportAdmin, ImportFilesService } from './import-files.service';
+import { isTeachingPortalModel } from '../ai/teaching-portal-project';
+
+function isTeachingProjectTask(store: InMemoryStoreService, task: TaskRow) {
+  if (task.kind === 'learning.course-craft.prepare') {
+    const run = store.find('courseCraftRuns', { id: String(task.payload.runId) });
+    return isTeachingPortalModel(run?.modelId) || Boolean(run?.projectVersion);
+  }
+  if (task.kind === 'learning.source-course.generate') {
+    const course = store.find('sourceCourses', { id: String(task.payload.courseId) });
+    return isTeachingPortalModel(course?.input.modelId) || isTeachingPortalModel(course?.generation?.modelId);
+  }
+  if (task.kind === 'classroom.turn.reply') {
+    const turn = store.find('classroomTurns', { id: String(task.payload.turnId), taskId: task.id });
+    return isTeachingPortalModel(turn?.modelId) || Boolean(turn?.authorization.project);
+  }
+  return false;
+}
 
 export const taskView = (task: TaskRow) => ({ id: task.id, kind: task.kind, state: task.state, attempts: task.attempts, maxAttempts: task.maxAttempts,
   generation: task.generation, version: task.version, createdAt: task.createdAt, updatedAt: task.updatedAt, availableAt: task.availableAt,
@@ -59,6 +76,7 @@ export class ProcessingController {
   @Post('tasks/:id/retry') async retry(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) {
     assertImportAdmin(req.user); const data = validate(z.object({ expectedVersion: z.number().int().positive() }).strict(), body);
     const previous = await this.requireTask(id);
+    if (isTeachingProjectTask(this.store, previous)) throw new ConflictException('请由本人在原建课或课堂页面确认后重试教学项目。');
     if (previous.kind === 'question.local_explain') throw new GoneException('本地辅助审阅已停用，请对照原页人工审阅');
     if (previous.kind === 'image.handwriting.preview') this.requireHandwritingProcessor();
     const owner = this.store.find('users', { id: previous.ownerUserId });

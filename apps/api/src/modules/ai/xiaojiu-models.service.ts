@@ -165,7 +165,7 @@ export class XiaojiuModelsService {
         if (value.visibility === 'hide') return [];
         const slug = value.slug.trim(), catalogLabel = typeof value.display_name === 'string' && value.display_name.trim()
           ? value.display_name.trim() : slug;
-        if (/^(api-|personal-)/.test(slug)) return [];
+        if (/^(api-|personal-|teaching-)/.test(slug)) return [];
         const description = typeof value.description === 'string' ? value.description.trim() : catalogLabel;
         const modalities = Array.isArray(value.input_modalities)
           ? value.input_modalities.filter((item): item is string => typeof item === 'string') : ['text'];

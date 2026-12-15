@@ -140,8 +140,194 @@ describe('model course crafting with real SQLite transactions and source-course 
     expect(writing.length).toBeGreaterThan(0);
     for (const [input] of writing) expect(JSON.parse(input.context)).not.toHaveProperty('learnerResults');
     const adult=await prepared('没有档案的自由主题');const before=profile.mock.calls.length;await call('post',base+'/'+adult.id+'/answers',answer(adult));expect(profile.mock.calls.length).toBe(before);
+    expect(await sourceWorker.runNext()).toBe(true);
+    expect((await call('get', base + '/' + adult.id)).status).toBe('awaiting_blueprint');
     }finally{profile.mockRestore();(chat.structured as any).mockImplementation(original);}
   });
   it('blocks a worker after its original login is revoked, allowing only explicit authenticated recovery',async()=>{const user=await call('post','/auth/register',{principal:'craft-revoked@test',credential:'Course-test-only'},null),run=await call('post',base,{prompt:'区分观察和推断',modelId:'auto',requestKey:randomUUID()},user);await call('post','/auth/logout',{},user);await worker.runNext();const login=await call('post','/auth/login',{principal:'craft-revoked@test',credential:'Course-test-only'},null);const saved=await call('get',base+'/'+run.id,undefined,login);expect(saved.status).toBe('failed');await call('post',base+'/'+run.id+'/retry',{expectedRevision:saved.revision,requestKey:randomUUID()},login);await worker.runNext();expect((await call('get',base+'/'+run.id,undefined,login)).status).toBe('awaiting_answers');});
   it('includes private runs in account/student deletion and exports no session authorization',async()=>{const {accountRecords,studentRecords,portableRecords}=require('../../../dist/apps/api/src/modules/privacy/privacy-records.js');await store.requestContext(()=>{const own=accountRecords(store,parent.user.id,parent.user.principal);expect(own.courseCraftRuns.length).toBeGreaterThan(0);const portable=portableRecords(own,parent.user.id);expect(JSON.stringify(portable.courseCraftRuns)).not.toContain('sessionTokenHash');expect(JSON.stringify(portable.sourceCourses)).not.toContain('sessionTokenHash');expect(studentRecords(store,studentId).courseCraftRuns.length).toBeGreaterThan(0);});});
+  it('confirms only the paired adult, never reads learner results, and preserves a topic-only course through the classroom', async () => {
+    const modelId = 'teaching-portal-project', origin = 'http://127.0.0.1:17883';
+    vi.stubEnv('CORS_ORIGINS', origin);
+    const auth = require('../../../dist/apps/api/src/modules/ai/xiaojiu-project.js');
+    const http = require('../../../dist/apps/api/src/modules/ai/portal-http.js');
+    const project = require('../../../dist/apps/api/src/modules/ai/teaching-portal-course.js');
+    const pending = new Set<string>();
+    const uncertain = vi.spyOn(project, 'teachingCourseUncertain').mockImplementation((_version: unknown, scope: unknown) =>
+      pending.has(String(scope)));
+    const diagnostics = app.get(require('../../../dist/apps/api/src/modules/diagnostics/diagnostics.service.js').DiagnosticsService);
+    const profile = vi.spyOn(diagnostics, 'profile');
+    let grant = randomUUID();
+    const pairing = vi.spyOn(auth, 'teachingAuthorization').mockImplementation((id: unknown) => id === parent.user.id ? grant : null);
+    const key = vi.spyOn(http, 'portalCredential').mockReturnValue('x'.repeat(43));
+    const enabled = vi.spyOn(chat, 'enabled', 'get').mockReturnValue(false);
+    const synth = chat.structured.getMockImplementation();
+    const before = chat.structured.mock.calls.length, searched = research.search.mock.calls.length;
+    const steps = vi.spyOn(project, 'generateCourseStep').mockImplementation(async (step: any, check: any, authorized: any) => {
+      if (!authorized()) throw Error('unexpected grant change');
+      const { modelId: _modelId, modelName: _modelName, ...result } = await synth(step.input, step.schema, check);
+      return result;
+    });
+    const post = async (path: string, body: object, status = 201, actor = parent) => {
+      const res = await request(app.getHttpServer()).post('/api' + path).set('Authorization', 'Bearer ' + actor.token)
+        .set('x-study-actor', actor.user.id).set('x-study-teaching', 'confirm-project').set('Origin', origin).send(body);
+      expect(res.status, JSON.stringify(res.body)).toBe(status);
+      return res.body.data;
+    };
+    const command = { prompt: '区分观察和解释', modelId, requestKey: randomUUID(), sourceMode: 'topic', studentId, subject: 'math' };
+    try {
+      await call('post', base, command, parent, 403);
+      await post(base, { ...command, modelId: 'auto' }, 400);
+      await post(base, { ...command, studentId: randomUUID() }, 403);
+      await post(base, { prompt: command.prompt, modelId, requestKey: randomUUID() }, 403, other);
+      await post('/learning/source-courses/preflight', { title: '个人资料', goal: '禁止上传项目', language: 'zh-CN', minutesPerSession: 15,
+        modelId, selections: [{ materialId: 'local', version: 'f'.repeat(64), pages: [1] }] }, 403);
+      const run = await post(base, command), path = base + '/' + run.id;
+      expect(run).toMatchObject({ modelId, sourceMode: 'topic', studentId });
+      expect(run).not.toHaveProperty('projectVersion');
+      expect(run).not.toHaveProperty('projectTask');
+      expect((await post(base, command)).id).toBe(run.id);
+      await post(base, { ...command, sourceMode: 'search' }, 409);
+      await call('post', base, command, parent, 403);
+      expect(await worker.runNext()).toBe(true);
+      const asked = await call('get', path);
+      expect(asked).toMatchObject({ status: 'awaiting_answers', sources: [{ kind: 'user_topic', url: null, retrievedAt: null }] });
+      const cancelled = await call('post', path + '/cancel', { expectedRevision: asked.revision, requestKey: randomUUID() });
+      expect(cancelled.status).toBe('cancelled');
+      const resume = { expectedRevision: cancelled.revision, requestKey: randomUUID() };
+      await call('post', path + '/retry', resume, parent, 403);
+      const resumed = await post(path + '/retry', resume);
+      expect(resumed).toMatchObject({ status: 'awaiting_answers', questions: asked.questions, sources: asked.sources });
+      expect((await post(path + '/retry', resume)).revision).toBe(resumed.revision);
+      expect(await worker.runNext()).toBe(false);
+      expect(steps).toHaveBeenCalledTimes(1);
+      const reply = answer(resumed);
+      await call('post', path + '/answers', reply, parent, 403);
+      const building = await post(path + '/answers', reply);
+      expect((await post(path + '/answers', reply)).courseId).toBe(building.courseId);
+      await sourceWorker.runNext();
+      const blueprint = await call('get', path);
+      expect(blueprint.status).toBe('awaiting_blueprint');
+      expect(blueprint.blueprint.scopeNote).toContain('未联网检索');
+      expect(blueprint.blueprint).not.toHaveProperty('learnerResults');
+      const revise = { expectedRevision: blueprint.revision, fingerprint: blueprint.blueprint.fingerprint,
+        requestKey: randomUUID(), instruction: '增加生活中的例子' };
+      await call('post', path + '/outline-revision', revise, parent, 403);
+      await post(path + '/outline-revision', revise);
+      await sourceWorker.runNext();
+      const next = await call('get', path);
+      const confirm = { expectedRevision: next.revision, fingerprint: next.blueprint.fingerprint, requestKey: randomUUID() };
+      await call('post', path + '/outline', confirm, parent, 403);
+      await post(path + '/outline', confirm);
+      steps.mockRejectedValueOnce(new auth.ConnectionError('assistant_portal_failed', 'private transport data'));
+      await sourceWorker.runNext();
+      const failed = await call('get', path);
+      expect(failed).toMatchObject({ status: 'failed', errorCode: 'assistant_portal_failed' });
+      expect(JSON.stringify(failed)).not.toContain('private transport data');
+      expect(await sourceWorker.runNext()).toBe(false);
+      const coursePath = '/learning/source-courses/' + failed.courseId;
+      const partial = await call('get', coursePath);
+      await post(coursePath + '/retry', { expectedRevision: partial.revision, requestKey: randomUUID(), expectedTaskVersion: partial.task.version }, 403);
+      const admin = await call('post', '/auth/register', { principal: 'craft-admin@test', credential: 'Course-test-only' }, null);
+      await store.transaction(() => { store.find('users', { id: admin.user.id }).role = 'admin'; });
+      const adminRetry = (task: { id: string; version: number }) =>
+        call('post', '/admin/processing/tasks/' + task.id + '/retry', { expectedVersion: task.version }, admin, 409);
+      await adminRetry(partial.task);
+      const attempts = steps.mock.calls.length;
+      await store.transaction(() => store.controlTask({ id: partial.task.id, action: 'retry',
+        expectedVersion: partial.task.version, actorId: admin.user.id }));
+      expect(await sourceWorker.runNext()).toBe(true);
+      expect(steps.mock.calls).toHaveLength(attempts);
+      expect((await call('get', path)).status).toBe('failed');
+      const retry = { expectedRevision: failed.revision, requestKey: randomUUID() };
+      await call('post', path + '/retry', retry, parent, 403);
+      await post(path + '/retry', retry);
+      await sourceWorker.runNext();
+      expect((await call('get', path)).status).toBe('completed');
+      expect(steps.mock.calls.map(([s]: any[]) => s.operation)).toEqual([
+        'questions', 'outline-0', 'outline-1', 'lesson-1-0', 'lesson-1-0', 'review-1-0', 'lesson-1-1', 'review-1-1'
+      ]);
+      for (const [step] of steps.mock.calls as any[]) {
+        expect(step.scope).toBe(run.id);
+        expect(step.input.modelId).toBe(modelId);
+        if (step.input.purpose === 'lesson') {
+          expect(step.input.system).toContain('misconception.board 为2至3条');
+          expect(step.input.system).not.toContain('板书2至4条短要点');
+          expect(step.input.system).toContain('每题的4个选项互不重复');
+        }
+        if (step.input.purpose === 'review') expect(step.input.system).toContain('未改字段填 null');
+        const wire = JSON.stringify(step.input);
+        for (const value of [studentId, parent.user.id, parent.token, grant, step.version, 'learnerResults', '合成测试', '检索摘要']) {
+          expect(wire).not.toContain(value);
+        }
+      }
+      expect(profile).not.toHaveBeenCalled();
+      expect(research.search.mock.calls.length).toBe(searched);
+      const course = await call('get', coursePath);
+      expect(course.sources[0].title).toBe('用户学习主题');
+      expect(course.lessons).toHaveLength(2);
+      await call('post', coursePath + '/confirm', { expectedRevision: course.revision, fingerprint: course.fingerprint, requestKey: randomUUID() });
+      const session = await call('post', '/learning/classroom/sessions', { sourceCourseId: course.id, lessonId: course.lessons[0].id });
+      expect(session.lesson.questions).toHaveLength(2);
+      const search = await post(base, { modelId, prompt: command.prompt, requestKey: randomUUID() });
+      expect(search.sourceMode).toBe('search');
+      const realSearch = Object.getPrototypeOf(research).search.bind(research);
+      research.search.mockImplementationOnce(realSearch);
+      const html = '<div class="vrwrap"><h3><a href="https://example.org/info">观察与解释</a></h3>' +
+        '<p>课堂学习分为观察、比较、解释与分析，需要结合条件来区分哪些内容是事实。</p></div>';
+      const web = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(html));
+      steps.mockImplementationOnce(async (step: any, check: any) => check({ queries: ['观察与解释'] }));
+      try {
+        expect(await worker.runNext()).toBe(true);
+        expect(web).toHaveBeenCalledTimes(1);
+        expect(new URL(String(web.mock.calls[0][0])).searchParams.get('query')).toBe('观察与解释');
+      } finally { web.mockRestore(); }
+      expect(steps.mock.calls.slice(-2).map(([step]: any[]) => step.operation)).toEqual(['research', 'questions']);
+      expect(research.search.mock.calls.length).toBe(searched + 1);
+      expect((await call('get', base + '/' + search.id)).sources[0].kind).toBe('search_excerpt');
+      const interrupted = await post(base, { ...command, requestKey: randomUUID() });
+      const interruptedPath = base + '/' + interrupted.id;
+      steps.mockImplementationOnce(async () => {
+        pending.add(interrupted.id);
+        const active = await call('get', interruptedPath);
+        await call('post', interruptedPath + '/cancel', { expectedRevision: active.revision, requestKey: randomUUID() });
+        throw new auth.ConnectionError('assistant_portal_uncertain', 'private transport data');
+      });
+      expect(await worker.runNext()).toBe(true);
+      const stopped = await call('get', interruptedPath);
+      expect(stopped).toMatchObject({ status: 'cancelled', errorCode: 'assistant_portal_uncertain' });
+      expect(stopped.error).toContain('另起一个学习主题');
+      const retryStopped = { expectedRevision: stopped.revision, requestKey: randomUUID() };
+      await call('post', interruptedPath + '/retry', retryStopped, parent, 403);
+      await post(interruptedPath + '/retry', retryStopped, 409);
+      expect(await worker.runNext()).toBe(false);
+      const unclear = await post(base, { ...command, requestKey: randomUUID() });
+      steps.mockRejectedValueOnce(new auth.ConnectionError('assistant_portal_uncertain', 'private transport data'));
+      expect(await worker.runNext()).toBe(true);
+      const lost = await call('get', base + '/' + unclear.id);
+      expect(lost).toMatchObject({ status: 'failed', errorCode: 'assistant_portal_uncertain' });
+      expect(lost.error).toContain('核对项目会话');
+      await post(base + '/' + unclear.id + '/retry', { expectedRevision: lost.revision, requestKey: randomUUID() }, 409);
+      expect(await worker.runNext()).toBe(false);
+      const revoked = await post(base, { ...command, requestKey: randomUUID() });
+      const count = steps.mock.calls.length;
+      grant = randomUUID();
+      await post(interruptedPath + '/retry', retryStopped, 403);
+      expect(await worker.runNext()).toBe(true);
+      expect((await call('get', base + '/' + revoked.id)).status).toBe('failed');
+      expect(steps.mock.calls).toHaveLength(count);
+      const prepId = await store.requestContext(() => store.find('courseCraftRuns', { id: revoked.id }).taskId);
+      const prepTask = await store.tasks.get(prepId);
+      await adminRetry(prepTask);
+      expect(chat.structured.mock.calls).toHaveLength(before);
+    } finally {
+      uncertain.mockRestore();
+      steps.mockRestore();
+      enabled.mockReturnValue(true);
+      key.mockRestore();
+      pairing.mockRestore();
+      profile.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
 });

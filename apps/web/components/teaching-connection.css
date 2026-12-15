@@ -1,0 +1,47 @@
+.teaching-connection {
+  margin: 6px 0;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #51647e;
+  text-align: left;
+}
+.teaching-connection summary { cursor: pointer; padding: 5px 2px; }
+.teaching-connection summary span { margin-left: 6px; }
+.teaching-connection[data-selected=true] summary { color: var(--study-info); font-weight: 600; }
+.teaching-connection > div {
+  background: #f3f7fc;
+  border: 1px solid #dce5f0;
+  border-radius: 12px;
+  padding: 10px 14px;
+  max-height: min(34dvh, 300px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.teaching-connection p { margin: 0 0 6px; color: inherit; font: inherit; }
+.teaching-connection code { user-select: all; white-space: normal; color: #284a81; }
+.teaching-connection > div > button[type=button] {
+  cursor: pointer;
+  width: auto;
+  height: auto;
+  padding: 6px 10px;
+  border: 1px solid #bbcee6;
+  color: #284a81;
+  background: white;
+  border-radius: 9px;
+  font: inherit;
+}
+.sa-composer .teaching-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  border: 0;
+  padding: 6px 0 12px;
+  min-width: 0;
+  color: #405779;
+  font-size: 13px;
+}
+.sa-composer .teaching-source legend { font-weight: 600; }
+.sa-composer .teaching-source label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.sa-composer .teaching-source input[type=radio] { width: 16px; height: 16px; margin: 0; accent-color: #315fc0; }
+.sa-composer .teaching-source small { color: var(--study-success); }

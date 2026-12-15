@@ -36,7 +36,7 @@ export type ClassroomAnswerReceipt = { questionId: string; selectedIndex: number
   selectedIndices?: number[]; correctIndices?: number[]; optionExplanations?: string[];
   explanation: string; hintUsed: boolean; at: string; disposition?: 'answered' | 'skip' | 'dont_know'; hintLevel?: number; answerExposure?: 'authorship' };
 export type ClassroomHintReceipt = { questionId: string; level: number; text: string; at: string };
-export type ClassroomChatMessage = { id: string; role: 'user' | 'assistant'; content: string; at: string; modelName?: string;
+export type ClassroomChatMessage = { id: string; role: 'user' | 'assistant'; content: string; at: string; modelName?: string; modelId?: string;
   speech?: ClassroomSpeechTrack;
   board?: ClassroomReplyBoard & { page: number } };
 export type ClassroomSession = { id: string; ownerUserId: string; studentId: string | null; courseId: string;

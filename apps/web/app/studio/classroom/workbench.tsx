@@ -12,6 +12,8 @@ import { sharedRequest } from '../../../lib/shared-resource';
 import { playClassroomAudio, readClassroomAudio, releaseClassroomAudio } from '../../../lib/classroom-audio';
 import { useSessionUser } from '../../../lib/session-user';
 import { XiaojiuModelPicker, useXiaojiuModels } from '../../../components/xiaojiu-model-picker';
+import { useTeachingConnection } from '../../../components/teaching-connection';
+import { teachingProject, teachingProjectName, teachingDisclosure } from '../../../lib/teaching-project';
 import { CourseCover } from './diagram';
 import { BoardStep } from './board-step';
 import { useClassroomVisuals,VisualPanel,VisualImage,downloadVisualNotes,waitForVisualPrint } from './visuals';
@@ -280,7 +282,13 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
     update(); query.addEventListener('change', update); return () => query.removeEventListener('change', update);
   }, []);
   function closePracticeAssistant() { cancelVoice(); setShowChat(false); if (standalonePractice) requestAnimationFrame(() => practiceAssistantButton.current?.focus()); }
-  const { catalog, modelId, setModelId, error: modelCatalogError, reload: reloadModelCatalog } = useXiaojiuModels();
+  const platform = useXiaojiuModels();
+  const teaching = useTeachingConnection(session.ownerUserId, session.studentId ? 'linked-classroom' : 'classroom', platform);
+  const { catalog, modelId, setModelId } = teaching;
+  const linkedTeaching = teaching.selected && Boolean(session.studentId);
+  // A prefilled lesson title, hint or practice prompt must never become an adult's own question.
+  const [typedQuestion, setTypedQuestion] = React.useState('');
+  const shownQuestion = linkedTeaching && typedQuestion !== question ? '' : question;
   const revisionQueue = React.useRef<Promise<unknown>>(Promise.resolve());
   const cloudAudio = React.useRef<HTMLAudioElement | null>(null), cache = React.useRef(new Map<string, Blob>());
   const playEpoch=React.useRef(0),narrationAbort=React.useRef<AbortController|null>(null);
@@ -295,7 +303,7 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
     beforeChange:async()=>{pause();await revisionQueue.current.catch(()=>undefined);},
     onSession:value=>{cache.current.clear();return receive(value);},onNotice:setNotice,onClose:()=>setSettings(false)});
   const [intent,setIntent]=React.useState<ClassroomTurnIntent>('question');
-  const turns=useClassroomTurns({session,onSession:receive,onNotice:setNotice});
+  const turns=useClassroomTurns({session,onSession:receive,onNotice:setNotice,authorize:teaching.authorize});
   const practiceDraft = usePracticeDraft(session, receive);
   const busy=operationBusy||captions.busy||turns.working||turns.active||practiceDraft.working;
   const unprotectedPractice=Boolean(practiceDraft.storageNotice&&(Object.values(practiceDraft.choices).some(value=>value.length)||practiceDraft.pending||practiceDraft.rejected));
@@ -507,6 +515,7 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
       if (operation.abort.signal.aborted) return;
       const message = row.current.messages.find(item => item.id === messageId);
       if (!message) throw new Error('回答记录不存在，请重新读取课堂');
+      if ((message.modelId === teachingProject || message.modelName === teachingProjectName) && mode === 'audio') throw Error('小九项目回答仅支持按句阅读。');
       const units = classroomReplyUnits(message);
       setReplyUnit({messageId,unitId:null});
       if (message.board) locateBoard(messageId,message.board.page);
@@ -549,16 +558,18 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
       if (last && value.status !== 'completed') setAward(true);
     } catch (error) { setNotice((error as Error).message); } finally { setBusy(false); }
   }
-  async function ask(event: React.FormEvent) { event.preventDefault(); await askQuestion(question); }
+  async function ask(event: React.FormEvent) { event.preventDefault(); await askQuestion(shownQuestion); }
   async function askQuestion(text: string) {
-    if (!text.trim() || busy || !turns.loaded) return;
+    if (!text.trim() || busy || !turns.loaded || teaching.selected && !teaching.canSend) return;
     pause(); following.current = true; setBusy(true); setNotice('');
     try {
       await revisionQueue.current;
       if (row.current.revealed <= row.current.cursor) await save({ revealed: row.current.cursor + 1 });
       const latest = row.current, step = latest.lesson.steps[latest.cursor], unit = classroomStepUnits(latest, step)[latest.sentenceCursor ?? 0];
       const previous = turns.uncertain;
-      const command = { message: text.trim(), modelId, intent, ...(standalonePractice && questionItem ? { questionId: questionItem.id } : {}),
+      // The local classroom needs the question ID to record help. Only the typed text reaches a linked project.
+      const command = { message: text.trim(), modelId, intent: linkedTeaching ? 'question' as const : intent,
+        ...(standalonePractice && questionItem ? { questionId: questionItem.id } : {}),
         contentFingerprint: latest.contentFingerprint, stepId: step.id, sentenceCursor: latest.sentenceCursor ?? 0,
         presentationVersion: latest.presentation!.version, unitId: unit.id };
       const same = previous && Object.entries(command).every(([key,value]) => previous[key as keyof typeof previous] === value) && previous.questionId === command.questionId;
@@ -620,14 +631,14 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
       if (!spoken.trim()) return fallback('没有听清，可以直接输入问题。');
       setListening(false);
       // A spoken question does not replace an unfinished typed question.
-      if (!question.trim()) setQuestion(spoken);
+      if (!shownQuestion.trim()) { setTypedQuestion(spoken); setQuestion(spoken); }
       void askQuestion(spoken);
     }
     if (serverVoice.available) {
       setListening(true); setNotice('正在等待麦克风权限，讲解已暂停。按 Esc 可取消。');
       void serverVoice.start({
-        onRecording: () => setNotice('正在录音提问，讲解已暂停。再点一次结束，识别后自动发送。最长 ' + serverVoice.maxSeconds + ' 秒，录音不保存。'),
-        onTranscribing: () => setNotice('正在转写，识别后自动发送。按 Esc 可取消提问。'),
+        onRecording: () => setNotice('正在录音提问，讲解已暂停。再点一次结束，识别后' + (teaching.selected ? '请确认发送到小九' : '自动发送') + '。最长 ' + serverVoice.maxSeconds + ' 秒，录音不保存。'),
+        onTranscribing: () => setNotice('正在转写，识别后' + (teaching.selected ? '请确认发送到小九' : '自动发送') + '。按 Esc 可取消提问。'),
         onText: submit, onError: fallback,
       });
       return;
@@ -662,15 +673,17 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
       fallback((error as Error)?.name === 'NotAllowedError' ? denied : unavailable);
     }
   }
+  const noteMessages = session.studentId ? session.messages.filter(message =>
+    message.modelId !== teachingProject && message.modelName !== teachingProjectName) : session.messages;
   async function exportNotes(format: 'auto'|'markdown' = 'auto') {
     const source = ['# ' + lesson.title, '\n' + lesson.objective, ...lesson.steps.slice(0, session.revealed).map(step => '\n## ' + step.title + '\n\n' + step.blocks.filter(block => block.kind !== 'heading').map(block => block.items?.map(point => '- ' + point).join('\n') ?? (block.table ? [block.table.headers.join(' | '), ...block.table.rows.map(cells => cells.join(' | '))].join('\n') : block.image ? '![' + block.image.alt + '](' + block.image.src + ')' : block.math ? block.text + '\n\n' + classroomMathMarkdown(block.math) : block.experiment ? [block.text + '（模型演示）', block.experiment.prediction.question, block.experiment.observation, block.experiment.explanation, block.experiment.limitation].join('\n\n') : block.text)).join('\n\n')),
       ...(session.materialNotice || lesson.generatedNotice ? ['\n' + (session.materialNotice ?? lesson.generatedNotice)] : []),
       ...(lesson.sourceReferences?.map(reference => '\n## 本课来源\n' + reference.title + '\n' + (reference.locator ?? `来源 ${reference.page}`) + '\n' + reference.quote + '\n' + reference.href) ?? []),
-      '\n## 课堂插问', ...session.messages.map(message => '\n**' + (message.role === 'user' ? '我' : '老师') + '** ' + message.content +
+      '\n## 课堂插问', ...noteMessages.map(message => '\n**' + (message.role === 'user' ? '我' : '老师') + '** ' + message.content +
         (message.board ? '\n\n' + replyBoardMarkdown(message.board) : '')),
       '\n## 项目草稿\n' + projectDraft, '\n学习记录仅表示接触和本次课堂题目表现，不代表经过校准的能力掌握。'].join('\n');
     const selectedVisuals=visuals.rows.filter(row=>row.selected&&lesson.steps.slice(0,session.revealed).some(step=>step.id===row.stepId));
-    const richBoards=session.messages.filter(message=>message.board?.table||message.board?.formulas?.length);
+    const richBoards=noteMessages.filter(message=>message.board?.table||message.board?.formulas?.length);
     if(format!=='markdown'&&(selectedVisuals.length||richBoards.length)){try{await downloadVisualNotes(source,lesson.title,selectedVisuals,richBoards);}catch(error){setNotice((error as Error).message);}return;}
     const url = URL.createObjectURL(new Blob([source], { type: 'text/markdown;charset=utf-8' })), anchor = document.createElement('a');
     anchor.href = url; anchor.download = lesson.title + '.md'; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -765,7 +778,11 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
               <button className="cl-board-link" onClick={() => void selectBoard(step.id,Math.floor(index / 3))}>♧ {step.title}</button></article>)}
             {session.messages.map(message => <article className="cl-chat-turn" key={message.id} data-role={message.role}><small>{message.role === 'user' ? '我' : '老师'} · {time(message.at)}</small><p>{message.content}</p>{message.modelName && <small>{message.modelName}</small>}
               {message.board && <button className="cl-board-link" onClick={() => void selectBoard(message.id,message.board!.page)}>♧ {message.board.title}</button>}
-              {message.role === 'assistant' && <div className="cl-reply-reading-controls">{readingReply===message.id?<button className="cl-read-reply" onClick={pause}>{replyReadingMode==='audio'?'■ 停止朗读':'■ 停止阅读'}</button>:<><button className="cl-read-reply" onClick={()=>void readReply(message.id,'text')}>按句阅读这段回答</button>{session.speech.available&&<button className="cl-read-reply" onClick={()=>void readReply(message.id,'audio')}>♪ 朗读这段回答</button>}</>}</div>}</article>)}
+              {message.role === 'assistant' && <div className="cl-reply-reading-controls">{readingReply===message.id
+                ? <button className="cl-read-reply" onClick={pause}>{replyReadingMode==='audio'?'■ 停止朗读':'■ 停止阅读'}</button>
+                : <><button className="cl-read-reply" onClick={()=>void readReply(message.id,'text')}>按句阅读这段回答</button>
+                  {session.speech.available && message.modelId !== teachingProject && message.modelName !== teachingProjectName &&
+                    <button className="cl-read-reply" onClick={()=>void readReply(message.id,'audio')}>♪ 朗读这段回答</button>}</>}</div>}</article>)}
             <div className="cl-speaking" role="status">{busy ? '● 正在思考你的问题…' : readingReply ? replyReadingMode==='audio'?'● 正在朗读回答…':'● 正在按句阅读…' : playing ? '● ' + audioState : '••• Paused'}{session.status === 'completed' ? ' · 讲解已读' : ''}</div>
           </>}
           {tab === 'practice' && <>
@@ -789,25 +806,33 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
         <div className="cl-room-notice" role="status">{session.contentStatus && session.contentStatus !== 'current' && !standalonePractice && <span>正在查看保留的旧版课堂，内容与作答按当时版本保存。{session.contentStatus === 'archived' && <button onClick={() => onNext(lesson.id, 'history', true)}>打开新版讲解</button>}</span>}{notice}{notice && <button onClick={() => setNotice('')} aria-label="关闭提示">×</button>}{narrationFailed && <button onClick={() => { setNarrationFailed(false); setMuted(true); setPlaying(true); setNotice('已切到文字讲解。'); }}>文字继续</button>}</div>
         <div className="cl-session-navigation"><button onClick={() => { pause(); setTab('history'); void save(latest=>({cursor:Math.max(0,latest.cursor-1)})).then(value => setPage(Math.floor(value.cursor / 3))).catch(error => setNotice(error.message)); }} disabled={session.cursor === 0 || busy}>‹ 上一步</button>
           <span>{session.cursor + 1} / {lesson.steps.length}</span><button onClick={() => void advance()} disabled={busy}>下一步 ›</button>{session.status === 'completed' && nextLesson && <button onClick={() => onNext(nextLesson.id)}>下一课 →</button>}</div>
-        <ClassroomTurnStatus state={turns} onReturn={turn=>void returnToTurn(turn)} onEdit={command=>{setQuestion(command.message);setIntent(command.intent);setModelId(command.modelId);}}/>
+        <ClassroomTurnStatus state={turns} onReturn={turn=>void returnToTurn(turn)} onEdit={command=>{
+          if (command.modelId === teachingProject) setTypedQuestion(command.message);
+          setQuestion(command.message);setIntent(command.intent);setModelId(command.modelId);
+        }}/>
         <form className="cl-input" onSubmit={event => void ask(event)}>
-          <ClassroomIntentPicker value={intent} disabled={busy} onChange={(value,prompt)=>{pause();setIntent(value);if(prompt)setQuestion(prompt);}}/>
+          {linkedTeaching ? <small>{teachingDisclosure['linked-classroom']}</small> :
+            <ClassroomIntentPicker value={intent} disabled={busy} onChange={(value,prompt)=>{pause();setIntent(value);if(prompt)setQuestion(prompt);}}/>}
           <div className="cl-compose-row">
-          <textarea ref={questionInput} aria-label="向课堂老师提问" value={question} placeholder="输入问题，Ctrl + 回车发送" maxLength={2000}
+          <textarea ref={questionInput} aria-label="向课堂老师提问" value={shownQuestion} placeholder="输入问题，Ctrl + 回车发送" maxLength={2000}
             aria-keyshortcuts="Control+Enter Meta+Enter" onChange={event => {
               if (playing || readingReply || listening) pause();
-              setQuestion(event.target.value);
+              setTypedQuestion(event.target.value); setQuestion(event.target.value);
             }} onKeyDown={event => {
               if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.nativeEvent.isComposing) return;
               event.preventDefault();
               if (!event.repeat && !busy && turns.loaded && !turns.uncertain) event.currentTarget.form?.requestSubmit();
             }}/>
-          <button data-classroom-tour="microphone" type="button" title="语音识别成功后自动发送，按 Esc 取消"
-            aria-description="语音识别成功后自动发送，按 Esc 取消" aria-label={listening ? '停止语音输入' : '语音提问'}
-            disabled={!listening && (busy || !turns.loaded || Boolean(turns.uncertain))} onClick={microphone} data-listening={listening}>♩</button>
+          <button data-classroom-tour="microphone" type="button" title={teaching.selected ? '语音识别后请确认发送到小九' : '语音识别成功后自动发送，按 Esc 取消'}
+            aria-description={teaching.selected ? '语音识别后请确认发送到小九' : '语音识别成功后自动发送，按 Esc 取消'} aria-label={listening ? '停止语音输入' : '语音提问'}
+            disabled={!listening && (busy || !turns.loaded || Boolean(turns.uncertain) || teaching.selected && !teaching.canSend)} onClick={microphone} data-listening={listening}>♩</button>
           <button data-classroom-tour="playback" type="button" aria-label={playing ? '暂停讲解' : '继续讲解'} disabled={busy} onClick={() => { const resume = !playing; pause(); setTab('history'); setPlaying(resume); }}>{playing ? 'Ⅱ' : '▷'}</button>
-          {question.trim() ? <button type="submit" aria-label="发送课堂问题" disabled={busy||!turns.loaded||Boolean(turns.uncertain)}>↑</button> : <button type="button" aria-label="停止课堂讲解" onClick={pause}>■</button>}</div>
-          <XiaojiuModelPicker error={modelCatalogError} onRetry={reloadModelCatalog} catalog={catalog} value={modelId} onChange={setModelId} compact disabled={busy}/></form>
+          {shownQuestion.trim() ? <button type="submit" aria-label="发送课堂问题"
+            disabled={busy||!turns.loaded||Boolean(turns.uncertain)||teaching.selected&&!teaching.canSend}>↑</button>
+            : <button type="button" aria-label="停止课堂讲解" onClick={pause}>■</button>}</div>
+          <XiaojiuModelPicker error={platform.error} onRetry={platform.reload} catalog={catalog} value={modelId} onChange={setModelId} compact disabled={busy || listening}/>
+          {teaching.panel}
+        </form>
       </aside></WorkspaceDialog></>}
     {!showChat && !standalonePractice && <button className="cl-show-chat" onClick={() => setShowChat(true)}>打开对话与控制 ▤</button>}
     {settings && <WorkspaceDialog onClose={()=>{pause();setSettings(false);}}><div className="cl-modal-backdrop"><section className="cl-settings" role="dialog" aria-modal="true" aria-label="课堂设置"><header><h2>课堂设置</h2><button aria-label="关闭课堂设置" onClick={() => setSettings(false)}>×</button></header>
@@ -830,6 +855,7 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
       <h3>显示</h3><button className="cl-toggle" role="switch" aria-checked={dots} onClick={() => setDots(!dots)}><div><b>背景点阵</b><small>白板背后的点阵背景</small></div><span data-checked={dots}/></button>
       <h3>帮助</h3><button className="cl-toggle" onClick={openTour}><div><b>重新查看引导</b><small>重新了解课堂里的七个常用控件</small></div>↗</button>
       <CaptionUpgradeControl state={captions}/>
+      {noteMessages.length !== session.messages.length && <p>本课堂关联孩子档案，导出和打印笔记均不含你在小九项目中的私人问答。</p>}
       <button className="cl-print" onClick={()=>void exportNotes('markdown')}>导出 Markdown 文字笔记</button>
       <button className="cl-print" disabled={printBusy||captions.busy} onClick={()=>void printNotes()}>{printBusy?'正在准备参考图…':'打印 / 保存 PDF 笔记'}</button>{printBusy&&<p role="status">参考图完整读取后会打开打印。关闭设置可取消等待。</p>}<p className="cl-settings-note">音色在下一句生效，倍速同步当前音频。暂停后会从当前句开头继续。</p>
     </section></div></WorkspaceDialog>}
@@ -837,6 +863,9 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
     {exit && <WorkspaceDialog onClose={cancelExit} busy={busy} returnFocus={exitFocus.current}><div className="cl-modal-backdrop"><section className="cl-exit-dialog" role="dialog" aria-modal="true" aria-label="离开课堂确认"><h2>要暂时离开课堂吗？</h2><p>已读步骤与插问已保存。项目草稿也会在离开前保存；练习选择不会自动提交。</p>{unprotectedPractice&&!practiceProtected&&<p role="alert">本机暂不能保护完整练习草稿，请先下载副本后离开。</p>}{retentionUnsafe&&<p role="alert">原教学时间命令尚未完整保留，请返回“教学时间与复测间隔”下载副本，再离开。</p>}<footer><button onClick={cancelExit}>继续学习</button>{unprotectedPractice&&<button disabled={busy} onClick={()=>{try{practiceDraft.download();setPracticeProtected(true);}catch{setNotice('副本尚未生成，请继续保留当前页面。');}}}>下载练习副本</button>}<button disabled={busy||retentionUnsafe||unprotectedPractice&&!practiceProtected} onClick={() => { setBusy(true); void save({ projectDraft }).then(()=>{setBusy(false);navigationAllowed.current=true;const target=exitAction.current;exitAction.current=null;if(target)target();else onClose();}).catch(error => { setNotice(error.message); setBusy(false); setExit(false); }); }}>保存并离开</button></footer></section></div></WorkspaceDialog>}
     {award && <div className="cl-modal-backdrop"><section className="cl-award" role="dialog" aria-modal="true" aria-label="课堂学习里程碑"><span>✧</span><small>本课讲解已完成</small><h2>{lesson.title}</h2><p>已走完这段概念路线。接下来用新的情境检查理解，看看哪些地方还需要回顾。</p><button autoFocus onClick={() => { setAward(false); setTab('practice'); }}>去检查理解 →</button><button onClick={() => setAward(false)}>稍后再做</button></section></div>}
     <article className="cl-print-notes"><h1>{lesson.title}</h1><p>{lesson.objective}</p>{lesson.steps.slice(0, session.revealed).map(step => <section key={step.id}><BoardStep step={step} sentence={0} full print/>{visuals.rows.filter(row=>row.selected&&row.stepId===step.id).map(row=><VisualImage key={row.id} row={row}/>)}</section>)}
-      <h2>课堂插问</h2>{session.messages.map(message => <section key={message.id}><p><b>{message.role === 'user' ? '我：' : '老师：'}</b>{message.content}</p>{message.board && <ReplyBoard message={message} print/>}</section>)}<h2>项目草稿</h2><p>{projectDraft}</p></article>
+      <h2>课堂插问</h2>{noteMessages.map(message => <section key={message.id}>
+        <p><b>{message.role === 'user' ? '我：' : '老师：'}</b>{message.content}</p>
+        {message.board && <ReplyBoard message={message} print/>}</section>)}
+      <h2>项目草稿</h2><p>{projectDraft}</p></article>
   </main>;
 }

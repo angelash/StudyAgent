@@ -1,8 +1,10 @@
 import { z } from 'zod';
 const id = z.string().min(1).max(180), key = z.string().min(8).max(180);
 export const courseCraftStartSchema = z.object({ prompt: z.string().trim().min(2).max(2000), modelId: id,
+  sourceMode: z.enum(['search', 'topic']).optional(),
   studentId: id.optional(), subject: z.enum(['math','chinese','english','chemistry']).optional(), requestKey: key,
-}).strict().refine(v => Boolean(v.studentId) === Boolean(v.subject), '档案和学科需要同时选择');
+}).strict().refine(v => Boolean(v.studentId) === Boolean(v.subject), '档案和学科需要同时选择')
+  .refine(v => v.sourceMode === undefined || v.modelId === 'teaching-portal-project', '仅教学项目可以明确选择主题或公开检索');
 export const courseCraftQuestionSchema = z.object({ id: id, title: z.string().trim().min(1).max(250),
   kind: z.enum(['multiple','single','text']), options: z.array(z.object({ id: id, label: z.string().trim().min(1).max(180) }).strict()).max(10),
 }).strict();
@@ -15,10 +17,13 @@ export const courseCraftAnswerSchema = z.object({ expectedRevision: z.number().i
 export const courseCraftControlSchema = z.object({ expectedRevision: z.number().int().nonnegative(), requestKey: key }).strict();
 export type CourseCraftQuestion = z.infer<typeof courseCraftQuestionSchema>;
 export type CourseCraftAnswer = z.infer<typeof courseCraftAnswerSchema>;
-export type CourseCraftSource = { title: string; url: string; content: string; kind: 'search_excerpt'; retrievedAt: string };
+export type CourseCraftSource =
+  | { title: string; url: string; content: string; kind: 'search_excerpt'; retrievedAt: string }
+  | { title: string; url: null; content: string; kind: 'user_topic'; retrievedAt: null };
 export type CourseCraftLearnerResults = { measuredAt:string; secure:string[]; fragile:string[]; learning:string[]; notice:string;
   insufficientCount?: number; omittedCount?: number };
 export type CourseCraftView = { id: string; prompt: string; modelId: string; modelName: string; studentId: string | null;
+  sourceMode?: 'search' | 'topic';
   subject: string | null; revision: number; status: 'queued'|'researching'|'questioning'|'awaiting_answers'|'awaiting_blueprint'|'building'|'completed'|'failed'|'cancelled';
   title: string | null; overview: string | null; sources: CourseCraftSource[]; questions: CourseCraftQuestion[];
   answers: CourseCraftAnswer['answers'] | null; scale: CourseCraftAnswer['scale'] | null;

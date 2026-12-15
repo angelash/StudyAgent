@@ -10,7 +10,7 @@ import { Pool } from 'pg';
 
 describe('durable classroom turns, original position and explicit teaching modes', () => {
   const directory = mkdtempSync(join(tmpdir(), 'study-turns-'));
-  const names = ['NODE_ENV','STUDY_STORAGE','DATABASE_URL','STUDY_DATA_DIR','STUDY_WORKER_ENABLED','STUDY_SEED_FOUNDATION','XIAOJIU_CHAT_ENABLED'] as const;
+  const names = ['NODE_ENV','STUDY_STORAGE','DATABASE_URL','STUDY_DATA_DIR','STUDY_WORKER_ENABLED','STUDY_SEED_FOUNDATION','XIAOJIU_CHAT_ENABLED','CORS_ORIGINS'] as const;
   const prior = Object.fromEntries(names.map(name => [name, process.env[name]]));
   let app: any, store: any, worker: any, chat: any, parent: any, other: any, seed: any, pg: Pool | undefined, schema: string | undefined;
   const base = (id: string) => '/learning/classroom/sessions/' + id;
@@ -42,7 +42,7 @@ describe('durable classroom turns, original position and explicit teaching modes
     const opened = await call('post', '/learning/classroom/sessions', { lessonId: 'soc-5-1-1', useCurrentVersion: true });
     await store.requestContext(() => { seed = structuredClone(store.find('classroomSessions', { id: opened.id })); });
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
   afterAll(async () => {
     await app?.close(); if (pg) { if (!/^study_qa_turns_[a-f0-9]{32}$/.test(schema ?? '')) throw new Error('Invalid owned QA schema'); await pg.query('DROP SCHEMA "' + schema + '" CASCADE'); await pg.end(); }
     for (const [name, value] of Object.entries(prior)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
@@ -60,6 +60,133 @@ describe('durable classroom turns, original position and explicit teaching modes
   const create = (row: any, input = command(row), actor = parent) => call('post', base(row.id) + '/turns', input, actor);
   const read = (row: any, turn: any, actor = parent) => call('get', base(row.id) + '/turns/' + turn.id, undefined, actor);
   const control = (row: any, turn: any, action: string) => call('post', base(row.id) + '/turns/' + turn.id + '/' + action, { generation: turn.task.generation, version: turn.task.version });
+
+  const projectModel = 'teaching-portal-project';
+  const projectCommand = (row: any, extra = {}) => command(row, { modelId: projectModel, intent: 'question', message: '怎样比较两个条件？', ...extra });
+  async function confirmed(row: any, input: object, status = 201, actor = parent, suffix = '') {
+    const result = await request(app.getHttpServer()).post('/api' + base(row.id) + '/turns' + suffix)
+      .set('Authorization', 'Bearer ' + actor.token).set('Origin', 'https://study.example.test')
+      .set('x-study-actor', actor.user.id).set('x-study-teaching', 'confirm-project').send(input).expect(status);
+    return result.body.data;
+  }
+  function projectFixture() {
+    vi.stubEnv('CORS_ORIGINS', 'https://study.example.test');
+    const grant = require('../../../dist/apps/api/src/modules/ai/xiaojiu-project.js');
+    const http = require('../../../dist/apps/api/src/modules/ai/portal-http.js');
+    const portal = require('../../../dist/apps/api/src/modules/ai/xiaojiu-portal.js');
+    const generation = randomUUID(), grantSpy = vi.spyOn(grant, 'teachingAuthorization').mockImplementation(owner => owner === parent.user.id ? generation : null);
+    vi.spyOn(http, 'portalCredential').mockReturnValue('synthetic-credential');
+    const links: any[] = [];
+    const dispatch = vi.spyOn(portal, 'dispatchTeachingProject').mockImplementation(async (request: any) => {
+      const portalLink = { conversationId: request.prior?.conversationId ?? randomUUID(), remoteId: request.prior?.remoteId ?? randomUUID(), lastRef: randomUUID() };
+      links.push(portalLink);
+      return { reply: '先找出两者共同点，再比较各自的条件。', portalLink };
+    });
+    return { grant, grantSpy, dispatch, links };
+  }
+
+  it('continues the same confirmed project after restart without exporting it to other classrooms, models or speech', async () => {
+    const row = await fixture(), second = await fixture(), { dispatch, links } = projectFixture();
+    const input = projectCommand(row), first = await confirmed(row, input);
+    await call('post', base(row.id) + '/turns', input, parent, 403);
+    expect((await confirmed(row, input)).id).toBe(first.id);
+    await worker.runNext();
+    const done = await read(row, first);
+    expect(done.status).toBe('completed');
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch.mock.calls[0][0]).not.toHaveProperty('prior', expect.anything());
+    expect(dispatch.mock.calls[0][1]).toContain(done.position.sentenceText);
+    expect(dispatch.mock.calls[0][1]).toContain(input.message);
+    await app.close(); await boot();
+    const ordinary = reply(), followup = await confirmed(row, projectCommand(row, { message: '第二个条件呢？' }));
+    await worker.runNext();
+    expect((await read(row, followup)).status).toBe('completed');
+    expect(dispatch.mock.calls[1][0]).toMatchObject({ prior: links[0] });
+    const saved = await call('get', base(row.id));
+    expect(saved.messages.map((message: any) => message.modelId)).toEqual(Array(4).fill(projectModel));
+    expect(JSON.stringify([saved, done, followup])).not.toContain(links[0].remoteId);
+    await call('get', base(row.id), undefined, other, 403);
+    await call('get', base(row.id) + '/turns', undefined, other, 403);
+    await call('post', base(row.id) + '/narration/' + saved.messages[1].id, {}, parent, 403);
+    await confirmed(second, projectCommand(second)); await worker.runNext();
+    expect(dispatch.mock.calls[2][0]).not.toHaveProperty('prior', expect.anything());
+    expect(ordinary).not.toHaveBeenCalled();
+    await create(row); await worker.runNext();
+    await call('post', base(row.id) + '/messages', { message: '普通提问', requestKey: randomUUID() });
+    expect(ordinary.mock.calls[0][0]).toMatchObject({ history: [] });
+    expect(ordinary.mock.calls[1][0]).toMatchObject({ history: [expect.anything(), expect.anything()] });
+  });
+
+  it('sends only the adult question in a linked classroom, withholds results after revocation and rejects unsupported inputs', async () => {
+    const row = await fixture(), { dispatch, grantSpy } = projectFixture(), ordinary = reply();
+    const student = await call('post', '/students', { nickname: '关联课堂', grade: 4, preferredSessionMinutes: 15, defaultVersionMap: { math: '', chinese: '', english: '' } });
+    await store.transaction(() => { store.find('classroomSessions', { id: row.id }).studentId = student.profile.id; });
+    const questionId = row.lesson.questions[0].id, input = projectCommand(row, { questionId });
+    await confirmed(row, input, 403, other);
+    await confirmed(row, projectCommand(row, { intent: 'example' }), 400);
+    await confirmed(row, projectCommand(row, { message: '问'.repeat(684) }), 400);
+    await call('post', base(row.id) + '/messages', { message: input.message, requestKey: input.requestKey, modelId: projectModel }, parent, 400);
+    grantSpy.mockReturnValueOnce(null);
+    await confirmed(row, input, 403);
+    const first = await confirmed(row, input); await worker.runNext();
+    expect((await read(row, first)).status).toBe('completed');
+    const outgoing = (dispatch.mock.calls[0][1] as string).split('\n');
+    expect(outgoing.slice(2)).toEqual([input.message]);
+    expect(outgoing[0]).toMatch(/^StudyAgent 课堂答疑 · /);
+    expect(outgoing.join('')).not.toContain('当前一句：');
+    for (const local of [student.profile.id, questionId, row.lesson.questions[0].prompt])
+      expect(outgoing.join('\n')).not.toContain(local);
+    expect((await call('get', base(row.id))).hintedQuestionIds).toContain(questionId);
+    const answered = await call('post', base(row.id) + '/answers', { questionId, selectedIndex: 0, hintUsed: false, requestKey: randomUUID() });
+    expect(answered.answers[0]).toMatchObject({ questionId, hintUsed: true });
+    const next = await confirmed(row, projectCommand(row));
+    dispatch.mockImplementationOnce(async () => {
+      grantSpy.mockReturnValue(null);
+      return { reply: '撤权后不能展示', portalLink: { conversationId: randomUUID(), remoteId: randomUUID(), lastRef: randomUUID() } };
+    });
+    await worker.runNext();
+    expect((await read(row, next)).status).toBe('failed');
+    expect((await call('get', base(row.id))).messages).toHaveLength(2);
+    expect(ordinary).not.toHaveBeenCalled();
+  });
+
+  it('requires fresh confirmation for retries and never replays an uncertain project dispatch', async () => {
+    const row = await fixture(), { dispatch, grant } = projectFixture(), ordinary = reply();
+    const first = await confirmed(row, projectCommand(row));
+    dispatch.mockRejectedValueOnce(new grant.ConnectionError('assistant_portal_failed', 'synthetic unavailable'));
+    await worker.runNext();
+    const failed = await read(row, first), suffix = '/' + first.id + '/retry';
+    expect(failed.task.errorCode).toBe('classroom_project_unavailable');
+    const body = { generation: failed.task.generation, version: failed.task.version };
+    await call('post', base(row.id) + '/turns' + suffix, body, parent, 403);
+    await confirmed(row, body, 201, parent, suffix);
+    dispatch.mockRejectedValueOnce(new grant.ConnectionError('assistant_portal_uncertain', 'synthetic uncertain'));
+    await worker.runNext();
+    const uncertain = await read(row, first);
+    expect(uncertain.task.errorCode).toBe('classroom_project_uncertain');
+    await confirmed(row, { generation: uncertain.task.generation, version: uncertain.task.version }, 409, parent, suffix);
+    expect(await worker.runNext()).toBe(false);
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(dispatch.mock.calls[1][0]).toEqual(dispatch.mock.calls[0][0]);
+    expect(ordinary).not.toHaveBeenCalled();
+  });
+
+  it('does not authorize a new project dispatch through a generic task retry, even if the grant changes', async () => {
+    const row = await fixture(), { dispatch, grantSpy } = projectFixture(), ordinary = reply();
+    const turn = await confirmed(row, projectCommand(row));
+    const cancelled = await control(row, turn, 'cancel');
+    await store.transaction(async () => {
+      const record = store.find('classroomTurns', { id: turn.id });
+      await store.controlTask({ id: record.taskId, action: 'retry', expectedVersion: cancelled.task.version, actorId: parent.user.id });
+    });
+    grantSpy.mockReturnValue(null);
+    await worker.runNext();
+    const rejected = await read(row, turn);
+    expect(rejected.task.generation).toBe(cancelled.task.generation + 1);
+    expect(rejected.task.errorCode).toBe('classroom_project_uncertain');
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(ordinary).not.toHaveBeenCalled();
+  });
 
   it('commits one independent task and replays lost acknowledgments without repeated messages or board notes', async () => {
     const row = await fixture(), input = command(row), mock = reply(), turn = await create(row, input);
@@ -178,6 +305,18 @@ describe('durable classroom turns, original position and explicit teaching modes
     const code = await call('post', `/students/${studentId}/learning-access/codes`, { expectedVersion: access.version, requestKey: randomUUID() });
     const learner = await call('post', '/auth/learning-code', { code: code.code }, null);
     await store.transaction(() => { const saved = store.find('classroomSessions', { id: row.id }); saved.studentId = studentId; saved.ownerUserId = learner.user.id;const courseId='qa-allowlist-course-'+randomUUID();store.append('studioCourses',{id:courseId,studentId,subject:'math',grade:4,term:'upper',title:'合成授权入口课程',description:'仅核对字幕/插问授权，原课堂为合成快照，不创建正式知识映射。',objective:'核对学习码实际授权和撤回。',status:'active',source:'studyagent_curriculum',scopeVersion:1,textbookVersion:'synthetic-allowlist-only',focusAtomIds:[],units:[],materials:[],fingerprint:saved.contentFingerprint,createdAt:saved.createdAt,updatedAt:saved.updatedAt});saved.studioCourseId=courseId;saved.courseId=courseId; });
+    const { dispatch, grantSpy } = projectFixture();
+    grantSpy.mockReturnValue(randomUUID());
+    await confirmed(row, projectCommand(row), 403, learner);
+    expect(dispatch).not.toHaveBeenCalled();
+    const guardian = await fixture();
+    await store.transaction(() => { store.find('classroomSessions', { id: guardian.id }).studentId = studentId; });
+    const privateTurn = await confirmed(guardian, projectCommand(guardian));
+    await worker.runNext();
+    expect((await read(guardian, privateTurn)).status).toBe('completed');
+    await call('get', base(guardian.id), undefined, learner, 403);
+    await call('get', base(guardian.id) + '/turns', undefined, learner, 403);
+    await call('get', base(guardian.id) + '/turns/' + privateTurn.id, undefined, learner, 403);
     const turn = await create(row, command(row), learner); expect((await read(row, turn, learner)).status).toBe('queued');
     await call('get', base(row.id) + '/turns', undefined, parent, 403);
     await store.transaction(() => { store.find('studentLearningAccess', { studentId }).version++; }); const mock = reply();

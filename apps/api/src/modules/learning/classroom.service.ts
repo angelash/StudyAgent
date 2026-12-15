@@ -8,6 +8,8 @@ import { validate } from '../../common/validation';
 import { StudentsService } from '../students/students.service';
 import { SpeechService } from '../ai/speech.service';
 import { XiaojiuChatService } from '../ai/xiaojiu-chat.service';
+import { isTeachingPortalModel } from '../ai/teaching-portal-project';
+import { ordinaryHistory } from './classroom-turn-project';
 import { classroomAnswerKey, classroomCourse, classroomFingerprint, classroomHintKeys, classroomLesson, classroomTeachingFingerprint, curriculumClassroomLesson } from './classroom-curriculum';
 import { classroomMaterialNotice } from './course-origin';
 import { sourceCourseLesson, sourceCourseAnswerKeys } from './source-course-content';
@@ -313,6 +315,7 @@ export class ClassroomService {
     const row = this.record(user, id);
     const command = validate(z.object({ message: z.string().trim().min(1).max(2000), modelId: z.string().max(180).default('auto'),
       questionId: z.string().max(200).optional(), requestKey: z.string().min(8).max(180) }).strict(), input);
+    if (isTeachingPortalModel(command.modelId)) throw new BadRequestException('请在课堂插问中确认后使用小九项目。');
     const question = command.questionId ? row.lesson.questions.find(item => item.id === command.questionId) : undefined;
     if (command.questionId && !question) throw new BadRequestException('练习题目不存在');
     const hash = createHash('sha256').update(JSON.stringify([command.message, command.modelId, command.questionId ?? null])).digest('hex'), previous = row.requests.find(request => request.key === command.requestKey);
@@ -332,7 +335,7 @@ export class ClassroomService {
         ...(question ? { practiceQuestion: question, submitted: row.answers.some(answer => answer.questionId === question.id),feedback:row.answers.find(answer=>answer.questionId===question.id) } : {}),
         teaching: row.lesson.steps.slice(0, Math.max(1, row.revealed)).map(item => ({ title: item.title, narration: item.narration })),
         projectDraft: row.projectDraft.slice(0, 10000) }),
-      history: row.messages.map(message => ({ role: message.role, content: message.content })), message: command.message });
+      history: ordinaryHistory(row), message: command.message });
     if (signal?.aborted) throw new BadRequestException('课堂插问已停止');
     if (!guardTeachingOutput({ reply: response.reply, board: response.board ?? null }, learnerAudience(this.store, row.studentId)).allowed)
       throw new BadRequestException('这次回答没有通过教学内容检查，未保存。请换个问法再试。');
@@ -361,6 +364,7 @@ export class ClassroomService {
     const row = this.record(user, id), step = row.lesson.steps.find(item => item.id === stepId);
     const message = row.messages.find(item => item.id === stepId && item.role === 'assistant');
     if (!step && !message) throw new NotFoundException('讲解步骤不存在');
+    if (isTeachingPortalModel(message?.modelId)) throw new ForbiddenException('小九项目回复仅供阅读，不发送到语音服务。');
     const command = validate(z.object({ voice: z.string().min(1).max(120).optional(), sentenceIndex: z.number().int().min(0).optional(),
       presentationVersion:z.enum(['legacy-v1','speech-v2']).optional(),unitId:z.string().min(1).max(100).optional() }).strict(), input ?? {});
     const text = step?.narration ?? message!.content;
