@@ -65,6 +65,7 @@ export function assertTeachingPortalRequest(req: AuthenticatedRequest) {
 
 type ClassroomInput = {
   owner: string; version: string; requestId: string; text: string; prior?: PortalLink; signal?: AbortSignal;
+  beforeSend: () => Promise<void>;
 };
 
 export async function teachingReply(input: ClassroomInput) {
@@ -78,15 +79,15 @@ export async function teachingReply(input: ClassroomInput) {
   validatePortalText(prompt);
   const timeout = AbortSignal.timeout(120_000);
   return dispatchTeachingProject({ id: requestId, prior }, prompt, () => versionOf(owner) === version,
-    signal ? AbortSignal.any([signal, timeout]) : timeout);
+    signal ? AbortSignal.any([signal, timeout]) : timeout, input.beforeSend);
 }
 
 export async function teachingPortalStructured<T extends object>(owner: string, version: string, scope: string,
-  operation: string, input: XiaojiuChatRequest, schema: object, check: (value: unknown) => T) {
+  operation: string, input: XiaojiuChatRequest, schema: object, check: (value: unknown) => T, beforeSend: () => Promise<void>) {
   assertTeachingVersion(owner, version);
   if (input.modelId !== teachingPortalProject || !scope || !operation || input.history.length ||
     !['blueprint', 'lesson', 'review'].includes(input.purpose ?? '')) throw blocked();
-  const answer = await generateCourseStep({ scope, version, operation, input, schema }, check, () => versionOf(owner) === version);
+  const answer = await generateCourseStep({ scope, version, operation, input, schema, beforeSend }, check, () => versionOf(owner) === version);
   assertTeachingVersion(owner, version);
   return { ...answer, modelId: teachingPortalProject, modelName: label };
 }

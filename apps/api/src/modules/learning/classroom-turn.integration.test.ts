@@ -48,9 +48,9 @@ describe('durable classroom turns, original position and explicit teaching modes
     for (const [name, value] of Object.entries(prior)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
     rmSync(directory, { recursive: true, force: true });
   });
-  async function fixture() {
-    const row = structuredClone(seed); row.id = 'classroom_' + randomUUID(); row.revealed = 1; row.cursor = 0; row.sentenceCursor = 0;
-    await store.transaction(() => store.append('classroomSessions', row)); return call('get', base(row.id));
+  async function fixture(owner = parent) {
+    const row = structuredClone(seed); row.ownerUserId = owner.user.id; row.id = 'classroom_' + randomUUID(); row.revealed = 1; row.cursor = 0; row.sentenceCursor = 0;
+    await store.transaction(() => store.append('classroomSessions', row)); return call('get', base(row.id), undefined, owner);
   }
   const command = (row: any, extra: object = {}) => ({ requestKey: randomUUID(), message: '请用新例子解释这个条件。', modelId: 'deepseek-v4-flash', intent: 'example',
     contentFingerprint: row.contentFingerprint, stepId: row.lesson.steps[row.cursor].id, sentenceCursor: row.sentenceCursor ?? 0,
@@ -59,7 +59,7 @@ describe('durable classroom turns, original position and explicit teaching modes
   const reply = () => vi.spyOn(chat, 'reply').mockResolvedValue(structuredReply());
   const create = (row: any, input = command(row), actor = parent) => call('post', base(row.id) + '/turns', input, actor);
   const read = (row: any, turn: any, actor = parent) => call('get', base(row.id) + '/turns/' + turn.id, undefined, actor);
-  const control = (row: any, turn: any, action: string) => call('post', base(row.id) + '/turns/' + turn.id + '/' + action, { generation: turn.task.generation, version: turn.task.version });
+  const control = (row: any, turn: any, action: string, actor = parent) => call('post', base(row.id) + '/turns/' + turn.id + '/' + action, { generation: turn.task.generation, version: turn.task.version }, actor);
 
   const projectModel = 'teaching-portal-project';
   const projectCommand = (row: any, extra = {}) => command(row, { modelId: projectModel, intent: 'question', message: '怎样比较两个条件？', ...extra });
@@ -69,15 +69,16 @@ describe('durable classroom turns, original position and explicit teaching modes
       .set('x-study-actor', actor.user.id).set('x-study-teaching', 'confirm-project').send(input).expect(status);
     return result.body.data;
   }
-  function projectFixture() {
+  function projectFixture(account = parent) {
     vi.stubEnv('CORS_ORIGINS', 'https://study.example.test');
     const grant = require('../../../dist/apps/api/src/modules/ai/xiaojiu-project.js');
     const http = require('../../../dist/apps/api/src/modules/ai/portal-http.js');
     const portal = require('../../../dist/apps/api/src/modules/ai/xiaojiu-portal.js');
-    const generation = randomUUID(), grantSpy = vi.spyOn(grant, 'teachingAuthorization').mockImplementation(owner => owner === parent.user.id ? generation : null);
+    const generation = randomUUID(), grantSpy = vi.spyOn(grant, 'teachingAuthorization').mockImplementation(owner => owner === account.user.id ? generation : null);
     vi.spyOn(http, 'portalCredential').mockReturnValue('synthetic-credential');
     const links: any[] = [];
-    const dispatch = vi.spyOn(portal, 'dispatchTeachingProject').mockImplementation(async (request: any) => {
+    const dispatch = vi.spyOn(portal, 'dispatchTeachingProject').mockImplementation(async (request: any, _text: unknown, _auth: unknown, _signal: unknown, beforeSend: any) => {
+      await beforeSend();
       const portalLink = { conversationId: request.prior?.conversationId ?? randomUUID(), remoteId: request.prior?.remoteId ?? randomUUID(), lastRef: randomUUID() };
       links.push(portalLink);
       return { reply: '先找出两者共同点，再比较各自的条件。', portalLink };
@@ -115,6 +116,73 @@ describe('durable classroom turns, original position and explicit teaching modes
     await call('post', base(row.id) + '/messages', { message: '普通提问', requestKey: randomUUID() });
     expect(ordinary.mock.calls[0][0]).toMatchObject({ history: [] });
     expect(ordinary.mock.calls[1][0]).toMatchObject({ history: [expect.anything(), expect.anything()] });
+  });
+
+  const secondLogin = () => call('post', '/auth/login', { principal: other.user.principal, credential: 'Turns-QA-only-20261025' }, null);
+  it('stops queued project turns after logout and accepts only a freshly confirmed login without exposing it in exports', async () => {
+    const row = await fixture(other), actor = await secondLogin(), { dispatch, links } = projectFixture(other);
+    const first = await confirmed(row, projectCommand(row), 201, actor);
+    await call('post', '/auth/logout', {}, actor);
+    await worker.runNext();
+    const failed = await read(row, first, other);
+    expect(failed.status).toBe('failed');
+    expect(dispatch).not.toHaveBeenCalled();
+    const body = { generation: failed.task.generation, version: failed.task.version }, suffix = '/' + first.id + '/retry';
+    await call('post', base(row.id) + '/turns' + suffix, body, other, 403);
+    await confirmed(row, body, 201, other, suffix);
+    await worker.runNext();
+    const done = await read(row, first, other);
+    expect(done.status).toBe('completed');
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    const { accountRecords, portableRecords } = require('../../../dist/apps/api/src/modules/privacy/privacy-records.js');
+    await store.requestContext(() => {
+      const own = accountRecords(store, other.user.id, other.user.principal);
+      const exported = portableRecords(own, other.user.id).classroomTurns.find((turn: any) => turn.id === first.id);
+      const internal = store.find('classroomTurns', { id: first.id }).authorization.project;
+      expect(exported.id).toBe(first.id);
+      for (const value of [internal.loginId, internal.requestId, internal.version, links[0].remoteId])
+        expect(JSON.stringify([done, exported])).not.toContain(value);
+    });
+  });
+
+  it('fences the actual project POST after logout or cancellation during portal readiness checks', async () => {
+    const { dispatch, grant } = projectFixture(other);
+    for (const reason of ['logout', 'cancel']) {
+      const row = await fixture(other), actor = await secondLogin();
+      const turn = await confirmed(row, projectCommand(row), 201, actor);
+      let blocked = false;
+      dispatch.mockImplementationOnce(async (_request: unknown, _text: unknown, _auth: unknown, _signal: unknown, beforeSend: any) => {
+        if (reason === 'logout') await call('post', '/auth/logout', {}, actor);
+        else await control(row, await read(row, turn, other), 'cancel', other);
+        try { await beforeSend(); } catch { blocked = true; }
+        throw new grant.ConnectionError('assistant_portal_failed', 'stopped before dispatch');
+      });
+      await worker.runNext();
+      expect(blocked).toBe(true);
+      expect((await read(row, turn, other)).status).toBe(reason === 'logout' ? 'failed' : 'cancelled');
+      expect((await call('get', base(row.id), undefined, other)).messages).toHaveLength(0);
+    }
+  });
+
+  it('requires an administrator to retain their own binding for a linked project on create, replay, execution and retry', async () => {
+    const row = await fixture(), { dispatch, grantSpy } = projectFixture();
+    const admin = await call('post', '/auth/register', { principal: 'turns-admin@local.test', credential: 'Turns-QA-only-20261025' }, null);
+    await store.transaction(() => { store.find('users', { id: admin.user.id }).role = 'admin'; });
+    grantSpy.mockReturnValue(randomUUID());
+    const profile = await call('post', '/students', { nickname: '本人监护授权', grade: 4, preferredSessionMinutes: 15, defaultVersionMap: { math: '', chinese: '', english: '' } }, admin);
+    const studentId = profile.profile.id;
+    await store.transaction(() => {
+      Object.assign(store.find('classroomSessions', { id: row.id }), { studentId, ownerUserId: admin.user.id });
+    });
+    const input = projectCommand(row), turn = await confirmed(row, input, 201, admin);
+    await store.transaction(() => { store.find('bindings', { studentId, parentUserId: admin.user.id }).status = 'revoked'; });
+    await confirmed(row, input, 403, admin);
+    await confirmed(row, projectCommand(row), 403, admin);
+    await worker.runNext();
+    const failed = await read(row, turn, admin);
+    expect(failed.status).toBe('failed');
+    await confirmed(row, { generation: failed.task.generation, version: failed.task.version }, 403, admin, '/' + turn.id + '/retry');
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it('sends only the adult question in a linked classroom, withholds results after revocation and rejects unsupported inputs', async () => {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkPortal, portalAnswer, portalProject, portalReply, portalState, portalVersion, validatePortalText } from './xiaojiu-portal';
+import { checkPortal, dispatchTeachingProject, portalAnswer, portalProject, portalReply, portalState, portalVersion, validatePortalText } from './xiaojiu-portal';
 import type { AssistantPreparation } from './assistant-turn-record';
 import { PortalHttpError } from './portal-http';
 
@@ -37,6 +37,18 @@ beforeEach(() => {
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllEnvs(); });
 
 describe('local project portal authorization and transport', () => {
+  it('checks the active task after desktop preflight, before writing anything to the project', async () => {
+    reply(local, { projects: [target] }, source);
+    const check = vi.fn(async () => {
+      expect(mock.http.mock.calls.at(-1)?.[1]).toBe('/projects/studyagent/conversation-sources');
+      throw Error('revoked session');
+    });
+    await expect(dispatchTeachingProject({ id: randomUUID() }, text, () => true, AbortSignal.timeout(3000), check))
+      .rejects.toMatchObject({ taskCode: 'assistant_portal_failed' });
+    expect(check).toHaveBeenCalledOnce();
+    expect(mock.http.mock.calls.map(c => c[1])).toEqual(['/session', '/projects', '/projects/studyagent/conversation-sources']);
+    expect(mock.http.mock.calls.every(c => !c[3])).toBe(true);
+  });
   it('does not read a terminal credential or call HTTP for old or absent bindings', async () => {
     for (const grant of [null, { generation: version }]) {
       mock.authorization.mockReturnValue(grant);

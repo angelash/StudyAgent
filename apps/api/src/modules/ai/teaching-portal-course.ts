@@ -11,6 +11,7 @@ import { portalCredential, portalHttp } from './portal-http';
 
 type Step = {
   version: string; scope: string; operation: string; input: XiaojiuChatRequest; schema: object;
+  beforeSend: () => Promise<void>;
 };
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 const uuid = z.string().uuid();
@@ -128,7 +129,7 @@ export async function generateCourseStep<T extends object>(step: Step, check: (v
       text = prompt(step, path, '');
     }
     uncertainSend = true;
-    const result = await dispatchTeachingProject({ id, prior: previous?.link }, text, authorized, signal);
+    const result = await dispatchTeachingProject({ id, prior: previous?.link }, text, authorized, signal, step.beforeSend);
     if (!authorized() || signal.aborted) throw uncertain();
     const next = { v: 1 as const, step: digest, link: result.portalLink, result: null };
     let checked: T;

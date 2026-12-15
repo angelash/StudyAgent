@@ -42,7 +42,7 @@ function course(version: string, scope = 'scope', operation = 'outline-0') {
   return teachingPortalStructured(actor, version, scope, operation, input, { type: 'object' }, raw => {
     if ((raw as { count?: number }).count !== 1) throw Error('invalid result');
     return { count: 1 };
-  });
+  }, async () => {});
 }
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'teaching-qa-'));
@@ -106,7 +106,7 @@ describe('explicit teaching grant', () => {
   it('does not make a request after rotating the key or switching the project', async () => {
     const version = grant();
     vi.stubEnv('XIAOJIU_PORTAL_TOKEN', 'y'.repeat(43));
-    await expect(teachingReply({ owner: actor, version, text: '计算', requestId: randomUUID() })).rejects.toThrow();
+    await expect(teachingReply({ owner: actor, version, text: '计算', requestId: randomUUID(), beforeSend: async () => {} })).rejects.toThrow();
     vi.stubEnv('XIAOJIU_PORTAL_TOKEN', 'x'.repeat(43));
     vi.stubEnv('STUDY_XIAOJIU_PORTAL_PROJECT_ID', 'other');
     await expect(course(version)).rejects.toThrow();

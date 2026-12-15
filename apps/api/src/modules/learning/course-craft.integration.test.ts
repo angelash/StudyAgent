@@ -165,6 +165,7 @@ describe('model course crafting with real SQLite transactions and source-course 
     const before = chat.structured.mock.calls.length, searched = research.search.mock.calls.length;
     const steps = vi.spyOn(project, 'generateCourseStep').mockImplementation(async (step: any, check: any, authorized: any) => {
       if (!authorized()) throw Error('unexpected grant change');
+      await step.beforeSend();
       const { modelId: _modelId, modelName: _modelName, ...result } = await synth(step.input, step.schema, check);
       return result;
     });
@@ -276,7 +277,10 @@ describe('model course crafting with real SQLite transactions and source-course 
       const html = '<div class="vrwrap"><h3><a href="https://example.org/info">观察与解释</a></h3>' +
         '<p>课堂学习分为观察、比较、解释与分析，需要结合条件来区分哪些内容是事实。</p></div>';
       const web = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(html));
-      steps.mockImplementationOnce(async (step: any, check: any) => check({ queries: ['观察与解释'] }));
+      steps.mockImplementationOnce(async (step: any, check: any) => {
+        await step.beforeSend();
+        return check({ queries: ['观察与解释'] });
+      });
       try {
         expect(await worker.runNext()).toBe(true);
         expect(web).toHaveBeenCalledTimes(1);
@@ -309,6 +313,34 @@ describe('model course crafting with real SQLite transactions and source-course 
       expect(lost.error).toContain('核对项目会话');
       await post(base + '/' + unclear.id + '/retry', { expectedRevision: lost.revision, requestKey: randomUUID() }, 409);
       expect(await worker.runNext()).toBe(false);
+      // The portal can finish preflight after the login or learner binding has changed.
+      const anotherSession = await call('post', '/auth/login', { principal: 'craft-parent@test', credential: 'Course-test-only' }, null);
+      const expired = await post(base, { ...command, requestKey: randomUUID() }, 201, anotherSession);
+      const send = vi.fn();
+      steps.mockImplementationOnce(async (step: any) => {
+        await call('post', '/auth/logout', {}, anotherSession);
+        await step.beforeSend();
+        return send();
+      });
+      expect(await worker.runNext()).toBe(true);
+      expect((await call('get', base + '/' + expired.id)).status).toBe('failed');
+      expect(send).not.toHaveBeenCalled();
+      const planning = await post(base, { ...command, requestKey: randomUUID() });
+      const planningPath = base + '/' + planning.id;
+      expect(await worker.runNext()).toBe(true);
+      await post(planningPath + '/answers', answer(await call('get', planningPath)));
+      const setBinding = (status: string) => store.transaction(() => {
+        store.find('bindings', { parentUserId: parent.user.id, studentId }).status = status;
+      });
+      steps.mockImplementationOnce(async (step: any) => {
+        await setBinding('inactive');
+        await step.beforeSend();
+        return send();
+      });
+      try { expect(await sourceWorker.runNext()).toBe(true); }
+      finally { await setBinding('active'); }
+      expect((await call('get', planningPath)).status).toBe('failed');
+      expect(send).not.toHaveBeenCalled();
       const revoked = await post(base, { ...command, requestKey: randomUUID() });
       const count = steps.mock.calls.length;
       grant = randomUUID();

@@ -69,10 +69,13 @@ export async function portalState(owner: string, local: boolean): Promise<Portal
 }
 
 type Dispatch = { id: string; prior?: PortalLink };
-async function dispatch(mode: string, token: string, turn: Dispatch, message: string, authorized: () => boolean, signal: AbortSignal) {
+async function dispatch(mode: string, token: string, turn: Dispatch, message: string, authorized: () => boolean, signal: AbortSignal,
+  beforeSend?: () => Promise<void>) {
   let sent = false;
   const id = projectId();
   async function call(path: string, body?: object) {
+    // Project preflight and conversation readback can outlive the login or task lease.
+    if (body && beforeSend) await beforeSend();
     signal.throwIfAborted();
     if (!authorized()) throw Error('binding_changed');
     if (body) sent = true;
@@ -102,11 +105,12 @@ async function dispatch(mode: string, token: string, turn: Dispatch, message: st
 }
 
 /** Server-side callers supply a fresh, revocable grant, never a target or a browser-supplied credential. */
-export async function dispatchTeachingProject(turn: Dispatch, text: string, authorized: () => boolean, signal: AbortSignal) {
+export async function dispatchTeachingProject(turn: Dispatch, text: string, authorized: () => boolean, signal: AbortSignal,
+  beforeSend: () => Promise<void>) {
   validatePortalText(text);
   const token = portalCredential();
-  if (!token || !authorized()) throw new ConnectionError('assistant_portal_failed', '教学连接未授权');
-  const result = await dispatch(portalProject, token, turn, text, () => token === portalCredential() && authorized(), signal);
+  if (!token || !authorized() || typeof beforeSend !== 'function') throw new ConnectionError('assistant_portal_failed', '教学连接未授权');
+  const result = await dispatch(portalProject, token, turn, text, () => token === portalCredential() && authorized(), signal, beforeSend);
   if (!result.portalLink || !authorized()) throw new ConnectionError('assistant_portal_uncertain', '请在小九核对本次教学请求');
   return { reply: result.reply, portalLink: result.portalLink };
 }

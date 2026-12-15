@@ -81,6 +81,20 @@ export class ClassroomTurnWorkerService implements OnApplicationBootstrap, OnMod
       const result = project ? await teachingReply({
         owner: snapshot.ownerUserId, version: project.version, requestId: project.requestId,
         text: snapshot.context, prior: project.prior, signal: abort.signal,
+        beforeSend: async () => {
+          abort.signal.throwIfAborted();
+          // Portal readiness and conversation checks may take time. Fence each POST
+          // against cancellation, lease loss, logout and changes to the original grant.
+          await this.store.transaction(() => {
+            const turn = this.store.find('classroomTurns', { id, taskId: task.id, ownerUserId: task.ownerUserId });
+            const current = turn?.authorization.project;
+            if (!turn || turn.status !== 'running' || turn.inputHash !== snapshot.inputHash || !current?.attempted ||
+                current.requestId !== project.requestId || current.loginId !== project.loginId || current.generation !== task.generation)
+              throw Error('turn_unavailable');
+            turnAuthority(this.store, this.students, turn);
+          }, { ...fence, mode: 'checkpoint', progress: { stage: 'explaining' } });
+          abort.signal.throwIfAborted();
+        },
       }) : undefined;
       if (project && (!result?.portalLink || !result.reply.trim() || result.reply.length > 4000)) throw Error('invalid_project_reply');
       const response = result ? { reply: result.reply, modelName: snapshot.modelName, board: undefined } :
@@ -108,7 +122,7 @@ export class ClassroomTurnWorkerService implements OnApplicationBootstrap, OnMod
         if (session.messages.length >= 100) throw new Error('turn_message_limit');
         if (result) {
           const current = turn.authorization.project;
-          if (!current?.attempted || current.requestId !== project?.requestId || current.generation !== task.generation)
+          if (!current?.attempted || current.requestId !== project?.requestId || current.loginId !== project?.loginId || current.generation !== task.generation)
             throw Error('turn_unavailable');
           current.link = result.portalLink;
         }

@@ -49,13 +49,20 @@ export function checkCraftTask(row: CourseCraftRecord, task: TaskRow) {
     task.attempts !== 1 || task.maxAttempts !== 1) denied();
 }
 
+/** A cancellation or expired lease during portal preflight must stop the outgoing request. */
+export async function checkCraftLease(store: InMemoryStoreService, task: TaskRow, signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (!task.leaseToken || !await store.tasks.heartbeat(task.id, task.leaseToken)) denied();
+  signal.throwIfAborted();
+}
+
 export function craftStructured<T extends object>(chat: XiaojiuChatService, row: CourseCraftRecord | undefined,
-  operation: string, input: XiaojiuChatRequest, schema: object, check: (raw: unknown) => T) {
+  operation: string, input: XiaojiuChatRequest, schema: object, check: (raw: unknown) => T, beforeSend: () => Promise<void>) {
   if (row && row.modelId !== input.modelId) denied();
   if (!isTeachingPortalModel(input.modelId)) return chat.structured(input, schema, check);
-  if (!row?.projectVersion || row.authorization.role === 'student') denied();
+  if (!row?.projectVersion || row.authorization.role === 'student' || !beforeSend) denied();
   assertTeachingVersion(row.ownerUserId, row.projectVersion);
-  return teachingPortalStructured(row.ownerUserId, row.projectVersion, row.id, operation, input, schema, check);
+  return teachingPortalStructured(row.ownerUserId, row.projectVersion, row.id, operation, input, schema, check, beforeSend);
 }
 
 export function craftFailure(error: unknown, fallback: string) {
