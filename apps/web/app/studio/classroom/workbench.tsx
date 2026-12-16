@@ -6,6 +6,7 @@ import { courseCraftHref } from '../../../lib/course-craft-navigation';
 import { RoundingExperiment } from './rounding-experiment';
 import { classroomMathMarkdown } from '@study-agent/contracts';
 import { LoginLink } from '../../../components/login-link';
+import { ReplyText } from '../../../components/reply-text';
 import {commitWorkspaceNavigation} from '../../../lib/workspace-exit-guard';
 import * as React from 'react';
 import Link from 'next/link';
@@ -917,7 +918,9 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
     assistantOpen={showChat} assistantButtonRef={practiceAssistantButton} inactive={standalone && showChat && practiceNarrow}
     onClose={() => requestExit()} onAssistant={() => { if (showChat) closePracticeAssistant(); else { setShowChat(true); setTab('history'); } }}/>; }
   function renderMessage(message: ClassroomChatMessage) {
-    return <article className="cl-chat-turn" key={message.id} data-role={message.role}><small>{message.role === 'user' ? '我' : '老师'} · {time(message.at)}</small><p>{message.content}</p>{message.modelName && <small>{message.modelName}</small>}
+    return <article className="cl-chat-turn" key={message.id} data-role={message.role}><small>{message.role === 'user' ? '我' : '老师'} · {time(message.at)}</small>
+      <p>{message.role === 'assistant' ? <ReplyText text={message.content}/> : message.content}</p>
+      {message.modelName && <small>{message.modelName}</small>}
               {message.board && <button className="cl-board-link" onClick={() => void selectBoard(message.id,message.board!.page)}>♧ {message.board.title}</button>}
               {message.role === 'assistant' && message.modelName !== teachingProjectName &&
                 <TurnFollowup message={message} session={session} busy={busy} canReply={!teaching.selected && !turns.uncertain}
@@ -1020,7 +1023,7 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
                 <button className="cl-board-link" onClick={()=>void selectBoard(step.id,Math.floor(index/3))}>♧ {step.title}</button>
               </article>;
             })}
-            <div className="cl-speaking" role="status">{busy ? '● 正在思考你的问题…' : readingReply ? replyReadingMode==='audio'?'● 正在朗读回答…':'● 正在按句阅读…' : playing ? '● ' + audioState : '••• Paused'}{session.status === 'completed' ? ' · 讲解已读' : ''}</div>
+            <div className="cl-speaking" role="status">{busy ? '● 正在思考你的问题…' : readingReply ? replyReadingMode==='audio'?'● 正在朗读回答…':'● 正在按句阅读…' : playing ? '● ' + audioState : '讲解已暂停'}{session.status === 'completed' ? ' · 讲解已读' : ''}</div>
           </>}
           {tab === 'practice' && <>
             {checkpointOpen && <section className="cl-checkpoint-guide" aria-label="白板检查点">
@@ -1147,7 +1150,7 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
     {award && <div className="cl-modal-backdrop"><section className="cl-award" role="dialog" aria-modal="true" aria-label="课堂学习里程碑"><span>✧</span><small>本课讲解已完成</small><h2>{lesson.title}</h2><button autoFocus onClick={() => { setAward(false); setTab('practice'); }}>去检查理解 →</button><button onClick={() => setAward(false)}>稍后再做</button></section></div>}
     <article className="cl-print-notes"><h1>{lesson.title}</h1><p>{lesson.objective}</p>{lesson.steps.slice(0, session.revealed).map(step => <section key={step.id}><BoardStep step={step} sentence={0} full print/>{visuals.rows.filter(row=>row.selected&&row.stepId===step.id).map(row=><VisualImage key={row.id} row={row}/>)}</section>)}
       <h2>课堂插问</h2>{noteMessages.map(message => <section key={message.id}>
-        <p><b>{message.role === 'user' ? '我：' : '老师：'}</b>{message.content}</p>
+        <p><b>{message.role === 'user' ? '我：' : '老师：'}</b>{message.role === 'assistant' ? <ReplyText text={message.content}/> : message.content}</p>
         {message.board && <ReplyBoard message={message} print/>}</section>)}
       <h2>项目草稿</h2><p>{projectDraft}</p></article>
   </main>;

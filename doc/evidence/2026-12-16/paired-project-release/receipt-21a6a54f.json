@@ -1,0 +1,165 @@
+{
+  "release": {
+    "revision": "21a6a54fe46d456bf7504c984b064283cce7ea5d",
+    "run": "https://github.com/angelash/StudyAgent/actions/runs/49738640737",
+    "passed": 6,
+    "build": "LyPGgdnQMpfcs_bJrzdtd",
+    "previous": "2r3xgmhuBmexUYIv5mqDB",
+    "sourceFiles": 3422,
+    "sourceDigest": "ac07bd9c50cc55ab1825049dfc73f4717e15722a1b653f530742380eb94886b9",
+    "runtimeManifestSha256": {
+      "new": "c78053b2ca66cd3553cfc3e453b5a8fe84bad7681e1687a91980aec13ea8a4d2",
+      "old": "8abd610498d8545330bf4ce42f974ddd409184e4f92112d4bc50e92777769418",
+      "pre": "ea36e8961563520e479789173f53f01ff28dd08f98baf38c551ca84420dc1d7f"
+    },
+    "stages": [
+      "2026-12-16T15:25:28.3453571+08:00 ci-accepted",
+      "2026-12-16T15:25:43.0572181+08:00 pausing-health",
+      "2026-12-16T15:25:45.8588774+08:00 stop-web",
+      "2026-12-16T15:25:51.7472172+08:00 stopped-legacy",
+      "2026-12-16T15:26:21.3584689+08:00 confirmed-absent",
+      "2026-12-16T15:26:34.3266470+08:00 offline-snapshot-verified",
+      "2026-12-16T15:26:36.9679595+08:00 artifacts-switched",
+      "2026-12-16T15:26:40.4113386+08:00 pm2-started",
+      "2026-12-16T15:26:59.2491931+08:00 ready",
+      "2026-12-16T15:27:06.8653684+08:00 registered",
+      "2026-12-16T15:27:11.0046722+08:00 data-verified"
+    ]
+  },
+  "backup": {
+    "check-online": {
+      "schema": 38,
+      "original": 90044,
+      "missing": 0,
+      "changed": 0,
+      "tasks": 0,
+      "integrity": "ok",
+      "backupIntegrity": "ok",
+      "envMatch": true,
+      "manifest": "1ceaee36ec96ae2d8700aefa9b75c182f20ada6acd47526c53d802adf84009cc"
+    },
+    "audit-stopped": {
+      "schema": 38,
+      "original": 90044,
+      "missing": 0,
+      "changed": 0,
+      "tasks": 0,
+      "integrity": "ok",
+      "backupIntegrity": "ok",
+      "envMatch": true,
+      "manifest": "ee0bc3c65d97bcea7115c6ebca1af68ee914b14ed4d483126953fe0ca18765c6"
+    },
+    "audit-activated": {
+      "schema": 38,
+      "original": 90044,
+      "missing": 0,
+      "changed": 0,
+      "tasks": 0,
+      "integrity": "ok",
+      "backupIntegrity": "ok",
+      "envMatch": true,
+      "manifest": "ee0bc3c65d97bcea7115c6ebca1af68ee914b14ed4d483126953fe0ca18765c6"
+    }
+  },
+  "checks": {
+    "http": 33,
+    "unauthenticated401": 18,
+    "visitorScreens": [
+      {
+        "origin": "https://study-agent.iepose.cn",
+        "width": 390,
+        "digest": "c938e3ca73afbb543342cbce640ded199b0e4848a65f2eebc9b13f3ac038df74"
+      },
+      {
+        "origin": "https://study-agent.iepose.cn",
+        "width": 768,
+        "digest": "feec53a8ce8737d34da32094d2f9b1bda7b07688d59493b08b47f5c970ca3f1e"
+      },
+      {
+        "origin": "https://study-agent.iepose.cn",
+        "width": 1400,
+        "digest": "fcc5c04d9fb0b089475d4b041a6fe972e215945c6c337e58c420c539a7d8aa5a"
+      },
+      {
+        "origin": "http://localhost:3217",
+        "width": 390,
+        "digest": "c938e3ca73afbb543342cbce640ded199b0e4848a65f2eebc9b13f3ac038df74"
+      },
+      {
+        "origin": "http://localhost:3217",
+        "width": 768,
+        "digest": "feec53a8ce8737d34da32094d2f9b1bda7b07688d59493b08b47f5c970ca3f1e"
+      },
+      {
+        "origin": "http://localhost:3217",
+        "width": 1400,
+        "digest": "fcc5c04d9fb0b089475d4b041a6fe972e215945c6c337e58c420c539a7d8aa5a"
+      }
+    ],
+    "availabilitySamples": 14,
+    "elapsedSeconds": 650.0,
+    "failures": 0,
+    "restarts": [
+      0,
+      0,
+      0
+    ],
+    "instances": [
+      1,
+      1,
+      1
+    ]
+  },
+  "teaching": {
+    "course": {
+      "requested": "gpt-6.3-astra",
+      "runtime": [
+        "gpt-6.3-astra"
+      ],
+      "turns": 4,
+      "matched": 4,
+      "readback": true,
+      "phases": [
+        "学习目标与追问",
+        "课程蓝图",
+        "编写课时",
+        "逐课复核"
+      ]
+    },
+    "classroom": {
+      "requested": "gpt-6.3-astra",
+      "runtime": [
+        "gpt-6.3-astra"
+      ],
+      "turns": 2,
+      "matched": 2,
+      "readback": true
+    },
+    "project": "StudyAgent",
+    "sessions": 2,
+    "sourceMode": "topic",
+    "authenticatedScope": "adult",
+    "lessons": 1,
+    "reviewed": 1,
+    "questions": 3,
+    "studentAnswers": 0,
+    "mode": "public browser and desktop readback",
+    "checks": [
+      "Total of 3, 5 and 7 stays at 15 after redistribution.",
+      "Questions reviewed for one correct answer and consistent explanations.",
+      "First classroom answer gives 18 divided by 3, with 3 and 1 transferred from the last box.",
+      "After reload the same conversation subtracts 3 from 18 and gives 15 divided by 3."
+    ]
+  },
+  "local": {
+    "api": 174,
+    "focusedBrowser": 15
+  },
+  "recovery": [
+    "An initial preflight assertion raced the confirmation dialog. Checked confirmation without any submit on cancel.",
+    "The previous browser shard failed on two queued previous-step cases. Fixed cursor reconciliation and exercised success, rejection and lost replies.",
+    "Two local test hooks timed out during parallel builds. All 174 passed serially with the same timeout.",
+    "A superseded release script expected an unpaired host after checking anonymous requests. Rechecked all denials and verified both adult grants.",
+    "Public testing found a transient unavailable label while loading and visible formatting marks in saved text. Tracked in the follow-up display patch."
+  ]
+}

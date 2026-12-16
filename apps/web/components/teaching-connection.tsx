@@ -89,8 +89,10 @@ export function useTeachingConnection(ownerId: string, scope: TeachingScope,
   const live = owner && receipt?.owner === owner ? receipt : undefined;
   const status = live?.status ?? 'loading', ready = status === 'ready';
   const selected = Boolean(owner && (preference?.owner === owner ? preference.project : previous === 'project'));
-  const model = useProjectModel(owner, selected, live?.desktopCatalog, platform.catalog);
-  const catalog = ready ? { ...(platform.catalog ?? { defaultModel: '' }), models: [option, ...(platform.catalog?.models ?? [])] } : platform.catalog;
+  const checking = selected && status === 'loading';
+  const model = useProjectModel(owner, selected, live?.desktopCatalog, platform.catalog, 'teaching', checking);
+  const catalog = ready || checking
+    ? { ...(platform.catalog ?? { defaultModel: '' }), models: [option, ...(platform.catalog?.models ?? [])] } : platform.catalog;
   function setModelId(id: string) {
     if (!owner) { platform.setModelId(id); return; }
     const project = id === teachingProject;

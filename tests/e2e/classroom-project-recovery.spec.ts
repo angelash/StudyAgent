@@ -12,10 +12,11 @@ async function lostReceipt(page: Page) {
   const registration = await page.request.post('/api/auth/register', { headers, data: { principal, credential } });
   expect(registration.status()).toBe(201);
   const owner = (await registration.json()).data.user.id;
-  const state = { ready: true, available: true, approve: true, saved: '', checks: 0 };
+  const state = { ready: true, available: true, approve: true, saved: '', checks: 0, wait: Promise.resolve() };
   const posts: Request[] = [], grants: string[] = [];
-  await page.route('**/api/ai/assistant/connections', route => {
+  await page.route('**/api/ai/assistant/connections', async route => {
     state.checks++;
+    await state.wait;
     return route.fulfill({ json: { data: {
       pairCode: 'ab'.repeat(16), paired: false, teachingPortalProject: state.ready ? 'ready' : 'unpaired', models: [],
       desktopCatalog: state.ready ? { at: Date.now(), models: [
@@ -66,9 +67,35 @@ async function lostReceipt(page: Page) {
   await page.reload();
   await expect(recover).toBeEnabled();
   await expect(model).toHaveValue(astra);
+  await expect(model).toBeEnabled();
   expect(posts).toHaveLength(1);
   return { state, posts, grants, model, question, send, recover, edit };
 }
+
+test('课堂刷新等候配对和目录时保留项目，不误报已下架或允许发送', async ({ page }) => {
+  const { state, posts, grants, model, question, send, edit } = await lostReceipt(page);
+  let release!: () => void;
+  state.wait = new Promise<void>(resolve => { release = resolve; });
+  try {
+    await page.reload();
+    const service = page.locator('.cl-input .xiaojiu-model-picker select');
+    await expect(service).toHaveValue(project);
+    await expect(service.locator('option:checked')).toContainText('StudyAgent 项目');
+    await expect(model).toBeDisabled();
+    await expect(model.locator('option:checked')).toHaveText('正在核对项目型号…');
+    await expect(page.locator('.cl-input')).not.toContainText(/已下架|请刷新授权|目录暂时不可用/);
+    // Clear the lost-receipt guard so only the unfinished model check prevents sending.
+    await edit.click();
+    await expect(question).toHaveValue(topic);
+    await expect(send).toBeDisabled();
+  } finally { release(); }
+  await expect(model).toBeEnabled();
+  await expect(model).toHaveValue(astra);
+  await expect(model.locator('option:checked')).toHaveText('GPT-6.3 Astra');
+  await expect(send).toBeEnabled();
+  expect(posts).toHaveLength(1);
+  expect(grants).toHaveLength(1);
+});
 
 test('课堂断线后编辑还原指定型号，原样重发沿用同一请求，改写后重新确认', async ({ page }) => {
   const { state, posts, grants, model, question, send, recover, edit } = await lostReceipt(page);

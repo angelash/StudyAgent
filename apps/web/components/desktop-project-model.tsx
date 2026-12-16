@@ -25,7 +25,7 @@ function saved(owner: string, scope: Scope) {
 }
 
 export function useProjectModel(owner: string | null, enabled: boolean, live?: ProjectCatalog | null,
-  fallback?: XiaojiuModelCatalog | null, scope: Scope = 'teaching') {
+  fallback?: XiaojiuModelCatalog | null, scope: Scope = 'teaching', checking = false) {
   const [choice, setChoice] = React.useState({ owner: '', id: '' });
   const initial = React.useMemo(() => owner ? saved(owner, scope) : '', [owner, scope]);
   const storedProject = React.useMemo(() => {
@@ -47,17 +47,19 @@ export function useProjectModel(owner: string | null, enabled: boolean, live?: P
   const options = live?.models ?? (fallback?.models ?? [])
     .filter(model => !['personal', 'api'].includes(model.providerKey) && model.id !== 'auto')
     .map(model => ({ id: model.id, label: model.label, available: false }));
-  const valid = !id || Boolean(live?.models.some(model => model.id === id && model.available));
+  const valid = !checking && (!id || Boolean(live?.models.some(model => model.id === id && model.available)));
   const field = enabled && owner ? <label className="sa-project-model">
     <span>小九项目模型</span>
-    <select value={id} onChange={event => restore(event.target.value)}>
+    {checking ? <select value={id} disabled aria-busy="true">
+      <option value={id}>正在核对项目型号…</option>
+    </select> : <select value={id} onChange={event => restore(event.target.value)}>
       <option value="">跟随小九桌面</option>
-      {id && !options.some(model => model.id === id) && <option value={id} disabled>{id} · 已下架</option>}
+      {id && !options.some(model => model.id === id) && <option value={id} disabled>{id} · {live ? '已下架' : '待核对'}</option>}
       {options.map(model => <option key={model.id} value={model.id} disabled={!model.available}>
         {model.label}{model.available ? '' : live ? ' · 暂不可用' : ' · 缓存'}
       </option>)}
-    </select>
-    {!live && <small role="status">目录暂时不可用，刷新连接后可指定型号。</small>}
+    </select>}
+    {!live && !checking && <small role="status">目录暂时不可用，刷新连接后可指定型号。</small>}
     {live && !valid && <small role="alert">已选型号不可用，请重新选择。</small>}
   </label> : null;
   return { field, valid, desktopModelId: id || undefined, restore };

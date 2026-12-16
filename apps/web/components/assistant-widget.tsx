@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import { AssistantDock } from '@study-agent/ui';
+import { ReplyText } from './reply-text';
 import type { AssistantFeedback, AssistantHistoryMessage, AssistantHistorySearch, AssistantTurnView, AssistantTeachingSelection } from '@study-agent/contracts';
 import { taskErrorText, taskRequest } from '../lib/model-task-feedback';
 import { useSessionUser } from '../lib/session-user';
@@ -195,7 +196,7 @@ export function AssistantWidget(props:AssistantWidgetProps){
           {!reusableReply(m) ? <p className="assistant-withheld" role="status">
             {m.reviewStatus === 'withdrawn' ? '管理员已撤回这条回答。' : '这条回答已隐藏，等待审核。'}
           </p> : <>
-          <p>{m.content}</p>
+          <p>{m.sender === 'assistant' ? <ReplyText text={m.content}/> : m.content}</p>
           {m.reviewStatus === 'restored' && <small>管理员已审核并恢复这条回答。</small>}
           {m.sender==='assistant'&&!!m.sourceReferences?.length&&<nav className="assistant-source-references" aria-label="本次回答的教学出处">{m.sourceReferences.map(ref=>{
             const href=internalAssistantHref(ref.href);if(!href)return null;const url=new URL(href,'https://study.invalid');
