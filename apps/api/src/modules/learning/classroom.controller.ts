@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard, AuthenticatedRequest } from '../../common/auth.guard';
 import { ClassroomService } from './classroom.service';
 import { RetentionService } from '../diagnostics/retention.service';
@@ -23,6 +23,12 @@ export class ClassroomController {
   }
   @Post('sessions/:id/corrections') correct(@Req() req: AuthenticatedRequest, @Param('id') id:string, @Body() input:unknown) {
     return this.classroom.correct(req.user,id,input);
+  }
+  @Get('sessions/:id/scratch') scratch(@Req() req:AuthenticatedRequest,@Param('id') id:string,@Query() query:unknown) {
+    return this.classroom.scratch(req.user,id,query);
+  }
+  @Post('sessions/:id/scratch') saveScratch(@Req() req:AuthenticatedRequest,@Param('id') id:string,@Body() input:unknown) {
+    return this.classroom.saveScratch(req.user,id,input);
   }
   @Post('sessions/:id/answers') answer(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() input: unknown) {
     return this.classroom.answer(req.user, id, input);

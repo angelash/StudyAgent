@@ -1,3 +1,5 @@
+import { saveScratchVersion, scratchHistory } from './classroom-scratch';
+import type { ClassroomScratchVersion } from '@study-agent/contracts';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, StreamableFile } from '@nestjs/common';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
@@ -31,12 +33,13 @@ import { guardTeachingOutput } from '../ai/teaching-output-guard';
 import { learnerAudience } from '../ai/learner-audience';
 
 export type ClassroomSessionRecord = ClassroomSession & {
+  scratchVersions?:Array<{questionId:string;versions:ClassroomScratchVersion[]}>;
   retentionDisplays?:ClassroomRetentionDisplay[];
   retentionLegacyGap?:ClassroomLegacyGap;
   answerKeys: Record<string, { answer: number | number[]; explanation: string; optionExplanations?: string[];sourceReferences?:Array<{sourceKey:string;quote:string}>;quick?:QuickKey }>;
   hintKeys?: Record<string, string[]>;
   sourceCheckSources?: CourseSourceSnapshot[];
-  requests: Array<{ key: string; hash: string; kind: 'answer' | 'chat' | 'turn' | 'hint' | 'presentation' | 'quick-check' | 'correction'; messageId?: string; questionId?: string }>;
+  requests: Array<{ key: string; hash: string; kind: 'answer' | 'chat' | 'turn' | 'hint' | 'presentation' | 'quick-check' | 'correction' | 'scratch'; messageId?: string; questionId?: string }>;
 };
 
 @Injectable()
@@ -93,7 +96,9 @@ export class ClassroomService {
   }
 
   private view(row: ClassroomSessionRecord): ClassroomSessionView {
-    const { answerKeys: _answerKeys, hintKeys: _hintKeys, requests: _requests, sourceCheckSources:_sourceCheckSources,retentionDisplays:_retentionDisplays,retentionLegacyGap:_retentionLegacyGap,...safe } = structuredClone(row);
+    const {answerKeys:_answerKeys,hintKeys:_hintKeys,requests:_requests,sourceCheckSources:_sources,
+      retentionDisplays:_displays,retentionLegacyGap:_gap,scratchVersions:_scratch,...visible}=row;
+    const safe=structuredClone(visible);
     if(this.answerExposed(row))safe.authoringAnswerExposure=true;
     safe.presentation = structuredClone(sessionPresentation(row));
     safe.messages = safe.messages.map(message => message.role === 'assistant' ? {
@@ -304,6 +309,14 @@ export class ClassroomService {
     }
     row.requests.push({ key: command.requestKey, hash, kind: 'answer', questionId: command.questionId });
     return this.view(row);
+  }
+
+  scratch(user:InMemoryUserAccount,id:string,query:unknown) {
+    return scratchHistory(this.record(user,id),query);
+  }
+
+  saveScratch(user:InMemoryUserAccount,id:string,input:unknown) {
+    return saveScratchVersion(this.record(user,id),input);
   }
 
   correct(user:InMemoryUserAccount,id:string,input:unknown) {

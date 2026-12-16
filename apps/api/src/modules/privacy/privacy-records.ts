@@ -293,7 +293,8 @@ export function portableRecords(selected: Selection, actorId: string): Record<st
         ({...row,publication:row.result?'published':'not_published'}));
     else if (name === 'classroomSessions') result[name] = records.filter(row => row.ownerUserId === actorId ||
       (selected.users ?? []).some(user => user.id === row.ownerUserId && user.role === 'student'))
-      .map(({ answerKeys: _answerKeys, hintKeys: _hintKeys, requests: _requests,sourceCheckSources:_sourceCheckSources, ...row }) => row);
+      .map(({ answerKeys:_answers, hintKeys:_hints, requests:_requests, sourceCheckSources:_sources, scratchVersions, ...row }) =>
+        row.ownerUserId===actorId && scratchVersions ? {...row,scratchVersions} : row);
     else if (name === 'classroomCodeDrafts') result[name] = records.filter(row => row.ownerUserId === actorId ||
       (selected.users ?? []).some(user => user.id === row.ownerUserId && user.role === 'student')).map(({ requests: _requests, baseHash: _base, ...row }) => row);
     else if (name === 'whiteboardQuestionTurns') result[name] = records.filter(row => row.ownerUserId === actorId ||

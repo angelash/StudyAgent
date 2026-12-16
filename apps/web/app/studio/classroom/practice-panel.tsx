@@ -11,7 +11,7 @@ import { Correction, type RecordCorrection } from './correction';
 import './practice-review.css';
 
 export function PracticePanel({ questions, answers, questionIndex, selected, hinted, hintReceipts = [], busy, standalone, lessonId, assessment, verificationHref,
-  contentStatus, notice, recovery, onDismiss, onCurrent, onLearn, onIndex, onSelect, onHint, onAnswer, onClose, onAssistant,onSource,
+  contentStatus, notice, recovery, scratch, onDismiss, onCurrent, onLearn, onIndex, onSelect, onHint, onAnswer, onClose, onAssistant,onSource,
   assistantOpen = false, assistantButtonRef, inactive = false, onDiscuss, corrections = [], onCorrect }: {
   corrections?:ClassroomSessionView['corrections']; onCorrect?:RecordCorrection;
   onDiscuss?: (id: string, focus: 'reason' | 'transfer') => void;
@@ -20,6 +20,7 @@ export function PracticePanel({ questions, answers, questionIndex, selected, hin
   hintReceipts?: ClassroomHintReceipt[];
   notice?: string; onDismiss?: () => void;
   recovery?: React.ReactNode;
+  scratch?: React.ReactNode;
   onSource?: (key:string)=>void;
   assistantOpen?: boolean; assistantButtonRef?: React.RefObject<HTMLButtonElement | null>; inactive?: boolean;
   assessment?: ClassroomLesson['assessment']; contentStatus?: ClassroomSessionView['contentStatus'];
@@ -121,6 +122,7 @@ export function PracticePanel({ questions, answers, questionIndex, selected, hin
       </div> : <><button className="cl-hint-button" disabled={busy || helpLevel >= helpCount} onClick={() => onHint(item.id, helpLevel + 1)}>{helpLevel >= helpCount ? '提示已读完' : helpLevel ? '再给我一个提示' : '先给我一个提示'}</button>
         {help.map(hint => <div className="cl-hint" key={hint.level}><small>第{hint.level}级 · {hint.level === 1 ? '判断方向' : '关键线索'}</small><p>{hint.text}</p></div>)}
         {hinted.includes(item.id) && !help.length && <p className="cl-legacy-help">此前使用过帮助，仍可逐级查看本题提示。</p>}</>}</div>
+      {scratch}
       {recovery}<footer className="cl-practice-actions">{questionIndex > 0 && <button className="cl-practice-previous" aria-label="上一题" disabled={busy} onClick={()=>selectQuestion(questionIndex-1)}><span aria-hidden="true">←</span></button>}{!receipt ? <>
         <button className="cl-check practice-check-btn" disabled={busy || !chosen.length} onClick={() => onAnswer()}>提交答案 →</button>
         <button className="cl-skip practice-skip-btn" disabled={busy} onClick={() => onAnswer('skip')}>跳过</button>

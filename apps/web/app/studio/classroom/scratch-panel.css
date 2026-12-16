@@ -1,0 +1,53 @@
+.cl-scratch {
+  grid-column: 1/-1;
+  width: min(100%, 672px);
+  margin: 0 auto 18px;
+  color: #243654;
+  background: #f8faff;
+  border: 1px solid #dbe4f2;
+  border-radius: 12px;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.cl-scratch > summary { padding: 10px 14px; font-weight: 600; color: #345895; cursor: pointer; }
+.cl-scratch section, .cl-scratch label, .cl-scratch-reference, .cl-scratch-editor {
+  display: grid; gap: 9px; min-width: 0; grid-template-columns: minmax(0, 1fr);
+}
+.cl-scratch > section { padding: 0 14px 14px; }
+.cl-scratch fieldset.cl-scratch-editor { min-inline-size: 0; padding: 0; margin: 0; border: 0; }
+.cl-scratch fieldset:disabled .answer-drawing-canvas { pointer-events: none; touch-action: auto; }
+.cl-scratch fieldset:disabled textarea { color: #344d74; opacity: 1; }
+.cl-scratch, .cl-scratch * { box-sizing: border-box; }
+.cl-scratch section p, .cl-scratch section h3, .cl-scratch section ol { margin: 0; }
+.cl-scratch section small { color: #536681; font-size: 13px; }
+.cl-scratch :is(textarea,select,input[type=file]) {
+  width: 100%; min-width: 0; max-width: 100%; padding: 8px 10px; background: white; color: inherit;
+  border: 1px solid #c5d2e4; border-radius: 7px; font: inherit;
+}
+.cl-scratch textarea { resize: vertical; font-family: ui-monospace, monospace; }
+.cl-scratch textarea[readonly] { background: #f4f6fb; }
+.cl-scratch section .answer-drawing-canvas, .cl-scratch-art, .cl-scratch-reference img {
+  display: block; width: 100%; max-width: 520px; height: auto; margin: auto; border-radius: 7px; border: 1px solid #becde4;
+}
+.cl-scratch-reference img { max-height: 320px; object-fit: contain; }
+.cl-scratch-actions, .cl-scratch label.cl-scratch-check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cl-scratch section button {
+  width: fit-content; max-width: 100%; min-height: 40px; padding: 7px 12px; border-radius: 8px;
+  background: #fff; border: 1px solid #becde4; color: #294e88; font-size: 14px;
+}
+.cl-scratch section button.cl-scratch-primary { background: #345895; color: white; border-color: #345895; }
+.cl-scratch section button:disabled { cursor: default; opacity: .55; }
+.cl-scratch [role=alert], .cl-scratch li[data-status=incorrect] { color: #9a361d; }
+.cl-scratch li[data-status=correct] { color: #166646; }
+.cl-scratch li[data-status=uncertain] { color: #745412; }
+.cl-scratch section section { padding: 14px; background: #fff; border: 1px solid #dbe4f2; border-radius: 10px; }
+.cl-scratch section ol { list-style: none; padding: 0; }
+.cl-scratch section li { border-top: 1px solid #e8edf6; padding-block: 8px; }
+.cl-scratch section pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
+@media(max-width: 560px) {
+  .cl-scratch > section, .cl-scratch section section { padding-inline: 9px; }
+  .cl-scratch section button { min-height: 44px; }
+  .cl-scratch :is(textarea,select) { font-size: 16px; }
+}

@@ -36,7 +36,19 @@ export function StepwiseAnswerInput({ steps, onChange }: { steps: string[]; onCh
   return <div className="answer-steps"><p>一次写清一个步骤，保留你是怎样想的。</p><ol>{values.map((value, index) => <li key={index}><label><span>第 {index + 1} 步</span><textarea value={value} maxLength={3000} rows={2} onChange={e => onChange(values.map((item, i) => i === index ? e.target.value : item))} /></label><button type="button" disabled={values.length === 1} aria-label={`删除第${index + 1}步`} onClick={() => onChange(values.filter((_item, i) => i !== index))}>移除</button></li>)}</ol><button type="button" disabled={values.length >= 80} onClick={() => onChange([...values, ''])}>＋ 再写一步</button><small>步骤与理由会一起保存，等待按量规复核。</small></div>;
 }
 
-function DrawingInput({ response, onChange }: Pick<Props, 'response' | 'onChange'>) {
+export function DrawingLines({ strokes }: { strokes: DrawingStroke[] }) {
+  return <>
+    <rect width="640" height="420" fill="#fffefa" />{Array.from({ length: 15 }, (_, index) => <line key={`v${index}`} x1={index * 40} y1="0" x2={index * 40} y2="420" stroke="#dce7db" />)}
+    {Array.from({ length: 11 }, (_, index) => <line key={`h${index}`} x1="0" y1={index * 40} x2="640" y2={index * 40} stroke="#dce7db" />)}
+    {strokes.map(({ points }, index) => points.length === 1
+      ? <circle key={index} cx={points[0].x * 640} cy={points[0].y * 420} r="2" fill="#244d40" />
+      : <polyline key={index} points={points.map(value => `${value.x * 640},${value.y * 420}`).join(' ')}
+        fill="none" stroke="#244d40" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />)}
+  </>;
+}
+
+export function DrawingInput({ response, onChange, scratch = false }:
+  Pick<Props, 'response' | 'onChange'> & { scratch?: boolean }) {
   const strokes: DrawingStroke[] = [];
   if (Array.isArray(response.strokes)) {
     let total = 0;
@@ -61,11 +73,32 @@ function DrawingInput({ response, onChange }: Pick<Props, 'response' | 'onChange
     if (points.length) onChange({ strokes: [...strokes, { points }], description });
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   }
-  return <div className="answer-drawing"><p>在格子上画出你的思路，也可以用文字说明图形、位置与理由。</p><div className="answer-drawing-tools"><button type="button" disabled={!strokes.length} onClick={() => onChange({ strokes: strokes.slice(0, -1), description })}>撤销上一笔</button><button type="button" disabled={!strokes.length} onClick={() => onChange({ strokes: [], description })}>清空画布</button><span>{count} / 1024 个笔迹点</span></div><svg viewBox="0 0 640 420" className="answer-drawing-canvas" role="img" aria-label="作图画布，可用鼠标或触控笔绘制，下方提供文字表达方式"
-    onPointerDown={event => { if (event.button !== 0 || active.current) return; if (count >= 1024 || strokes.length >= 64) { setNotice('画布笔迹已较多，可以撤销一笔，或在下方补充文字说明。'); return; } event.preventDefault(); const first = point(event); active.current = { pointer: event.pointerId, points: [first] }; setCurrent([first]); event.currentTarget.setPointerCapture(event.pointerId); }}
+  return <div className="answer-drawing">
+    {!scratch && <p>在格子上画出你的思路，也可以用文字说明图形、位置与理由。</p>}
+    <div className="answer-drawing-tools">
+      <button type="button" disabled={!strokes.length} onClick={() => onChange({ strokes: strokes.slice(0, -1), description })}>撤销上一笔</button>
+      <button type="button" disabled={!strokes.length} onClick={() => onChange({ strokes: [], description })}>清空画布</button>
+      <span>{count} / 1024 个笔迹点</span></div>
+    <svg viewBox="0 0 640 420" className="answer-drawing-canvas" role="img"
+    aria-label={scratch ? '演算画布，可用鼠标或触控笔绘制，也可直接输入文字' : '作图画布，可用鼠标或触控笔绘制，下方提供文字表达方式'}
+    onPointerDown={event => {
+      if (event.button !== 0 || active.current || event.currentTarget.closest('fieldset:disabled')) return;
+      if (count >= 1024 || strokes.length >= 64) { setNotice('画布笔迹已较多，可以撤销一笔，或在下方补充文字说明。'); return; }
+      event.preventDefault();
+      const first = point(event);
+      active.current = { pointer: event.pointerId, points: [first] };
+      setCurrent([first]); event.currentTarget.setPointerCapture(event.pointerId);
+    }}
     onPointerMove={event => { const stroke = active.current; if (!stroke || stroke.pointer !== event.pointerId || count + stroke.points.length >= 1024) return; const next = point(event), previous = stroke.points.at(-1)!; if (Math.hypot(next.x - previous.x, next.y - previous.y) < 0.003) return; stroke.points.push(next); setCurrent([...stroke.points]); }}
     onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}>
-    <title>你的作图</title><rect width="640" height="420" fill="#fffefa" />{Array.from({ length: 15 }, (_, index) => <line key={`v${index}`} x1={index * 40} y1="0" x2={index * 40} y2="420" stroke="#dce7db" />)}{Array.from({ length: 11 }, (_, index) => <line key={`h${index}`} x1="0" y1={index * 40} x2="640" y2={index * 40} stroke="#dce7db" />)}
-    {[...strokes, ...(current.length ? [{ points: current }] : [])].map((stroke, index) => stroke.points.length === 1 ? <circle key={index} cx={stroke.points[0].x * 640} cy={stroke.points[0].y * 420} r="2" fill="#244d40" /> : <polyline key={index} points={stroke.points.map(value => `${value.x * 640},${value.y * 420}`).join(' ')} fill="none" stroke="#244d40" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />)}
-    </svg><label>用文字补充你的图形与理由<textarea rows={3} maxLength={4000} value={description} onChange={event => onChange({ strokes, description: event.target.value })} placeholder="例如：我先画一个长方形，再把它分成……" /></label><small>笔迹与说明均保存为作答证据，图形不会自动判为正确。</small>{notice && <p role="status">{notice}</p>}</div>;
+      <title>{scratch ? '你的演算' : '你的作图'}</title>
+      <DrawingLines strokes={[...strokes, ...(current.length ? [{ points: current }] : [])]}/>
+    </svg>
+    {!scratch && <>
+      <label>用文字补充你的图形与理由<textarea rows={3} maxLength={4000} value={description}
+        onChange={event => onChange({ strokes, description: event.target.value })} placeholder="例如：我先画一个长方形，再把它分成……" /></label>
+      <small>笔迹与说明均保存为作答证据，图形不会自动判为正确。</small>
+    </>}
+    {notice && <p role="status">{notice}</p>}
+  </div>;
 }

@@ -29,9 +29,14 @@ function readDraft(session: ClassroomSessionView, key: string): Draft | null {
   try {
     const data = JSON.parse(sessionStorage.getItem(key) || 'null');
     if (!data || typeof data.text !== 'string' || data.text.length > 2000 || !classroomTurnIntents.some(item => item.id === data.intent)) return null;
-    const { questionId, practiceFocus, replyToMessageId } = data.context;
+    const { questionId, practiceFocus, replyToMessageId, scratchVersionId } = data.context;
     const context: TurnContext = {};
     if (replyToMessageId && session.messages.some(item => item.id === replyToMessageId && item.role === 'assistant')) context.replyToMessageId = replyToMessageId;
+    else if (typeof scratchVersionId==='string' && scratchVersionId.length>0 && scratchVersionId.length<=200 &&
+      session.answers.some(answer=>answer.questionId===questionId && !answer.skipped && (!answer.disposition||answer.disposition==='answered'))) {
+      context.questionId=questionId;context.scratchVersionId=scratchVersionId;
+      if(practiceFocus==='reason')context.practiceFocus='reason';
+    }
     else if (['reason','transfer'].includes(practiceFocus) && session.answers.some(answer => answer.questionId === questionId && !answer.skipped)) {
       context.questionId = questionId; context.practiceFocus = practiceFocus;
     }

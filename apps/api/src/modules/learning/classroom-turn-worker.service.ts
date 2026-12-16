@@ -143,6 +143,7 @@ export class ClassroomTurnWorkerService implements OnApplicationBootstrap, OnMod
         const userMessageId = this.store.nextId('classroom_message'), assistantMessageId = this.store.nextId('classroom_message');
         const privateModel = result ? { modelId: turn.modelId } : {};
         const reference = {...(turn.questionId ? {questionId:turn.questionId} : {}),...(turn.practiceFocus ? {practiceFocus:turn.practiceFocus} : {}),
+          ...(turn.scratchVersionId ? {scratchVersionId:turn.scratchVersionId,scratchVersionNumber:turn.scratchVersionNumber} : {}),
           ...(turn.replyToMessageId ? {replyToMessageId:turn.replyToMessageId} : {})};
         const anchor = {...structuredClone(turn.position),page:Math.floor(turn.position.cursor/3)};
         session.messages.push({ id: userMessageId, role: 'user', content: turn.message, at: now, ...privateModel,...reference },

@@ -806,3 +806,5 @@ export * from './studio-pdf-table';
 export * from './gesp-teaching';
 export * from './classroom-math';
 export * from './course-craft';
+export * from './scratch-math';
+export * from './classroom-scratch';

@@ -11,11 +11,16 @@ export type ClassroomTurnIntent = typeof classroomTurnIntents[number]['id'];
 /** Optional player observation within this exact speech unit. Never derived from the estimated step duration. */
 export type ClassroomPlaybackAnchor = {kind:'audio';elapsedMs:number;durationMs:number}
   | {kind:'boundary';charIndex:number;elapsedMs?:number};
-export type ClassroomTurnReference = {replyToMessageId?:string; practiceFocus?:'reason'|'transfer'};
+export type ClassroomTurnReference = {
+  replyToMessageId?:string;
+  practiceFocus?:'reason'|'transfer';
+  scratchVersionId?:string;
+  scratchVersionNumber?:number;
+};
 export type ClassroomTurnPosition = { contentFingerprint: string; stepId: string; sentenceCursor: number;
   playback?:ClassroomPlaybackAnchor;
   presentationVersion: 'legacy-v1' | 'speech-v2'; unitId: string };
-export type ClassroomTurnCommand = ClassroomTurnPosition & ClassroomTurnReference & { requestKey: string; message: string; modelId: string;
+export type ClassroomTurnCommand = ClassroomTurnPosition & Omit<ClassroomTurnReference,'scratchVersionNumber'> & { requestKey: string; message: string; modelId: string;
   desktopModelId?: string;
   intent: ClassroomTurnIntent; questionId?: string };
 export type ClassroomTurnView = DesktopProjectView & ClassroomTurnReference & { id: string; sessionId: string; requestKey: string; message: string;

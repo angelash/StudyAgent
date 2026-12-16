@@ -1,4 +1,5 @@
 import { ClassroomTurnDrafts } from './classroom-turn-drafts';
+import { scratchReference } from './classroom-scratch';
 import { learnerAudience } from '../ai/learner-audience';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
@@ -37,6 +38,7 @@ function attemptedCheck(item?:ClassroomQuickItem) {
 }
 const commandSchema = z.object({ requestKey: key, message: z.string().trim().min(1).max(2000), modelId: z.string().min(1).max(180),
   playback:playback.optional(), replyToMessageId:z.string().min(1).max(200).optional(),practiceFocus:z.enum(['reason','transfer']).optional(),
+  scratchVersionId:z.string().min(1).max(180).optional(),
   desktopModelId: desktopModelSchema.optional(),
   intent: z.enum(['question', 'example', 'simplify', 'prerequisite', 'compare']), questionId: z.string().min(1).max(200).optional(),
   contentFingerprint: z.string().min(1).max(100), stepId: z.string().min(1).max(180), sentenceCursor: z.number().int().min(0),
@@ -60,6 +62,8 @@ export function turnAuthority(store: InMemoryStoreService, students: StudentsSer
       !store.find('studentLearningAccess', { id: auth.accessId, studentId: turn.studentId, userId: user.id, status: 'enabled', version: auth.accessVersion }))
       throw new ForbiddenException('原学习授权已变化');
   }
+  if (turn.scratchVersionId && scratchReference(session,turn).scratchVersionNumber!==turn.scratchVersionNumber)
+    throw new ConflictException('原演算稿已变化，请重新核对。');
   return session;
 }
 
@@ -89,6 +93,7 @@ export class ClassroomTurnService {
       : {};
     return { id, sessionId, requestKey, message, intent, modelId, modelName, ...(questionId ? { questionId } : {}), position: structuredClone(position),
       ...(turn.replyToMessageId ? {replyToMessageId:turn.replyToMessageId} : {}), ...(turn.practiceFocus ? {practiceFocus:turn.practiceFocus} : {}),
+      ...(turn.scratchVersionId ? {scratchVersionId:turn.scratchVersionId,scratchVersionNumber:turn.scratchVersionNumber} : {}),
       revision, createdAt, updatedAt, userMessageId, assistantMessageId, status, ...desktop, ...(stage ? { stage } : {}), ...(draft ? { draft } : {}),
       task: task ? { state: task.state, version: task.version, generation: task.generation, errorCode: uncertain ? 'classroom_project_uncertain' : task.errorCode } : null };
   }
@@ -102,12 +107,13 @@ export class ClassroomTurnService {
     const { user, authSession } = req;
     const command = validate(commandSchema, input), session = visualSession(this.store, this.students, user, sessionId);
     const project = isTeachingPortalModel(command.modelId);
-    if (project && (command.replyToMessageId || command.practiceFocus)) throw new BadRequestException('教学项目不携带原回复或练习记录。');
+    if (project && (command.replyToMessageId || command.practiceFocus || command.scratchVersionId)) throw new BadRequestException('教学项目不携带原回复或练习记录。');
     if (command.desktopModelId && !project) throw new BadRequestException('请先选用小九教学连接');
     const projectBinding = project ? confirmClassroomProject(this.store, req, session.studentId) : undefined;
     const hash = turnDigest([sessionId, command.message, command.modelId, command.intent, command.questionId ?? null,
       command.contentFingerprint, command.stepId, command.sentenceCursor, command.presentationVersion, command.unitId,
       ...(command.desktopModelId ? [command.desktopModelId] : []),
+      ...(command.scratchVersionId ? [{scratchVersionId:command.scratchVersionId}] : []),
       ...(command.playback || command.replyToMessageId || command.practiceFocus ? [{
         playback:command.playback,replyToMessageId:command.replyToMessageId,practiceFocus:command.practiceFocus}] : [])]);
     const previous = this.store.find('classroomTurns', { ownerUserId: user.id, requestKey: command.requestKey });
@@ -134,6 +140,7 @@ export class ClassroomTurnService {
       message.role==='assistant' && !isTeachingPortalModel(message.modelId));
     if (command.replyToMessageId && !reference) throw new BadRequestException('只能引用本课堂中可继续追问的老师回复。');
     const receipt=question && session.answers.find(answer=>answer.questionId===question.id);
+    const scratch=scratchReference(session,command);
     if (command.practiceFocus && (!receipt || receipt.skipped || receipt.disposition && receipt.disposition!=='answered' ||
       command.practiceFocus==='reason' && receipt.correct)) throw new BadRequestException('请先提交本题作答，错因提问仅针对实际答错的题目。');
     const feedback=receipt ? {correct:receipt.correct,selectedIndex:receipt.selectedIndex,selectedIndices:receipt.selectedIndices,
@@ -168,6 +175,7 @@ export class ClassroomTurnService {
     const turn: ClassroomTurnRecord = { id: this.store.nextId('classroom_turn'), sessionId, ownerUserId: user.id, studentId: session.studentId,
       requestKey: command.requestKey, inputHash: hash, message: command.message, intent: command.intent, modelId: model.id, modelName: model.label,
       ...(reference ? {replyToMessageId:reference.id} : {}), ...(command.practiceFocus ? {practiceFocus:command.practiceFocus} : {}),
+      ...scratch,
       ...(question ? { questionId: question.id } : {}), taskId: this.store.nextId('task'), lessonHash: turnDigest(session.lesson), authorization,
       position: { contentFingerprint: command.contentFingerprint, stepId: step.id, stepTitle: step.title, cursor: session.cursor,
         ...anchor, ...(command.playback ? {playback:command.playback} : {}),

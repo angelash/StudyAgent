@@ -22,6 +22,7 @@ import { teachingProject, teachingProjectName, teachingDisclosure } from '../../
 import { CourseCover } from './diagram';
 import { BoardStep } from './board-step';
 import { useClassroomVisuals,VisualPanel,VisualImage,downloadVisualNotes,waitForVisualPrint } from './visuals';
+import { ScratchPanel } from './scratch-panel';
 import { PracticePanel } from './practice-panel';
 import { TurnFollowup } from './quick-check';
 import { useTurnDraft, type TurnContext } from './turn-draft';
@@ -728,6 +729,9 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
   }
   async function ask(event: React.FormEvent) { event.preventDefault(); await askQuestion(shownQuestion); }
   async function askQuestion(text: string) {
+    if (related.scratchVersionId && teaching.selected) {
+      setNotice('演算稿关联不能随教学项目发送，请先切回课堂模型。'); return;
+    }
     if (!text.trim() || busy || !turns.loaded || turns.uncertain || !teaching.canSend) return;
     capturePlayback(); pause(); following.current = true; setBusy(true); setNotice('');
     try {
@@ -745,7 +749,8 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
         presentationVersion: latest.presentation!.version, unitId: unit.id };
       const same = previous && Object.entries(command).every(([key,value]) =>
         key === 'playback' ? JSON.stringify(previous.playback) === JSON.stringify(value) : previous[key as keyof typeof previous] === value) &&
-        previous.questionId === command.questionId && previous.replyToMessageId === command.replyToMessageId && previous.practiceFocus === command.practiceFocus;
+        previous.questionId === command.questionId && previous.replyToMessageId === command.replyToMessageId && previous.practiceFocus === command.practiceFocus &&
+        previous.scratchVersionId === command.scratchVersionId;
       const requestKey = same ? previous.requestKey : crypto.randomUUID();
       if (question.trim() === text.trim()) turnDraft.submitted(requestKey);
       const value = await turns.send({ ...command, requestKey });
@@ -911,6 +916,11 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
     onSource={session.sourceCheckId?key=>{pause();setCheckSource(key);}:undefined}
     assessment={lesson.assessment} verificationHref={lesson.verificationHref} contentStatus={session.contentStatus} notice={standalone ? notice : undefined}
     onDismiss={() => setNotice('')} onCurrent={() => openAnother(lesson.id, 'practice', true)} onLearn={id => openAnother(id)}
+    scratch={questionItem && <ScratchPanel key={session.id+':'+questionItem.id} session={session}
+      questionId={questionItem.id} busy={busy || !!practiceDraft.pending}
+      onAsk={teaching.selected || !receipt || receipt.skipped || (receipt.disposition && receipt.disposition!=='answered') ? undefined :
+        (text,versionId)=>discuss({questionId:questionItem.id,scratchVersionId:versionId,...(!receipt.correct?{practiceFocus:'reason' as const}:{})},
+          '请对照这道题逐行核对我校对过的演算，说明最早出错的一步和理由，给我一个能自己继续的提示。\n'+text)}/>}
     corrections={session.corrections} onCorrect={correct}
     onHint={(id,level) => void hint(id,level)} onAnswer={disposition => void answer(disposition)}
     onDiscuss={teaching.selected ? undefined : (questionId, practiceFocus) => discuss({ questionId, practiceFocus },
@@ -921,6 +931,7 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
     return <article className="cl-chat-turn" key={message.id} data-role={message.role}><small>{message.role === 'user' ? '我' : '老师'} · {time(message.at)}</small>
       <p>{message.role === 'assistant' ? <ReplyText text={message.content}/> : message.content}</p>
       {message.modelName && <small>{message.modelName}</small>}
+              {message.scratchVersionNumber && <small>依据第 {message.scratchVersionNumber} 版演算文字 · 仅作辅导</small>}
               {message.board && <button className="cl-board-link" onClick={() => void selectBoard(message.id,message.board!.page)}>♧ {message.board.title}</button>}
               {message.role === 'assistant' && message.modelName !== teachingProjectName &&
                 <TurnFollowup message={message} session={session} busy={busy} canReply={!teaching.selected && !turns.uncertain}
@@ -1069,7 +1080,8 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
             teaching.restoreProjectModel(command.desktopModelId ?? '');
           } else setModelId(command.modelId);
           setQuestion(command.message); setIntent(command.intent);
-          turnDraft.setContext(command.practiceFocus ? { questionId: command.questionId, practiceFocus: command.practiceFocus }
+          turnDraft.setContext(command.scratchVersionId ? {questionId:command.questionId,scratchVersionId:command.scratchVersionId,practiceFocus:command.practiceFocus}
+            : command.practiceFocus ? { questionId: command.questionId, practiceFocus: command.practiceFocus }
             : command.replyToMessageId ? { replyToMessageId: command.replyToMessageId } : {});
           if (command.unitId === classroomStepUnits(session, current)[session.sentenceCursor ?? 0]?.id) turnDraft.playback(session, command.playback);
           setNotice('已保留原提问和模型。修改后发送将另建一次提问，请先核对原回答。');
@@ -1080,7 +1092,8 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
             <ClassroomIntentPicker value={intent} disabled={busy} onChange={(value,prompt)=>{capturePlayback();pause();setIntent(value);if(prompt)setQuestion(prompt);}}/>}
           {!teaching.selected && (related.replyToMessageId || related.questionId) && <div className="cl-follow-target">
             <span>{related.replyToMessageId ? '追问 · ' + (session.messages.find(m => m.id === related.replyToMessageId)?.content.slice(0, 36) ?? '原回答')
-              : '第 ' + (lesson.questions.findIndex(q => q.id === related.questionId) + 1) + ' 题 · ' + (related.practiceFocus === 'reason' ? '分析错因' : '迁移练习')}</span>
+              : '第 ' + (lesson.questions.findIndex(q => q.id === related.questionId) + 1) + ' 题 · ' +
+                (related.scratchVersionId ? '演算辅导 · 发送校对文字，不含原图或笔迹' : related.practiceFocus === 'reason' ? '分析错因' : '迁移练习')}</span>
             <button type="button" onClick={() => turnDraft.setContext({})}>取消关联</button>
           </div>}
           {turnDraft.volatile && shownQuestion.trim() && <small>本标签页暂时无法保存草稿，请先复制文字。</small>}
