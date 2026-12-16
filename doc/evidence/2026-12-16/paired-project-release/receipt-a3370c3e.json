@@ -1,0 +1,180 @@
+{
+  "release": {
+    "revision": "a3370c3e7c0944c37a72ccb07849792daca06994",
+    "run": "https://github.com/angelash/StudyAgent/actions/runs/49746819187",
+    "passed": 6,
+    "build": "NjZUNkP3nAkLi-I6NAjO7",
+    "previous": "LyPGgdnQMpfcs_bJrzdtd",
+    "sourceFiles": 3423,
+    "sourceDigest": "bdfd37e5190644ed039323cc589f014f91978f350ff3cc68bb3126e217c0f05e",
+    "runtimeManifestSha256": {
+      "new": "7381aaeaee4841d37f01d94b0b75ca2e996a99da4665a1315575b939aced9a87",
+      "old": "a2473ddf4e6b98d75363e65de95ceb58077ac279344a1c1d539fbe050fbcdcb8",
+      "pre": "6009046396f60cd2ccc7f473f59ccae5f6392f13af4381a62a48e6c40099278c"
+    },
+    "stages": [
+      "2026-12-16T16:16:23.2989362+08:00 ci-accepted",
+      "2026-12-16T16:16:35.8339504+08:00 pausing-health",
+      "2026-12-16T16:16:38.2562354+08:00 stop-web",
+      "2026-12-16T16:16:42.9134384+08:00 stopped-legacy",
+      "2026-12-16T16:17:08.4187710+08:00 confirmed-absent",
+      "2026-12-16T16:17:17.8631057+08:00 offline-snapshot-verified",
+      "2026-12-16T16:17:19.8331784+08:00 artifacts-switched",
+      "2026-12-16T16:17:23.0293224+08:00 pm2-started",
+      "2026-12-16T16:17:38.0669031+08:00 ready",
+      "2026-12-16T16:17:45.9444438+08:00 registered",
+      "2026-12-16T16:17:49.6746560+08:00 data-verified"
+    ]
+  },
+  "backup": {
+    "check-online": {
+      "schema": 38,
+      "original": 90050,
+      "missing": 0,
+      "changed": 0,
+      "tasks": 0,
+      "integrity": "ok",
+      "backupIntegrity": "ok",
+      "envMatch": true,
+      "manifest": "aa5898f2467de9cf0d5e672ea746cf3551352643a5ee26f5d4edb0918f37416e"
+    },
+    "audit-stopped": {
+      "schema": 38,
+      "original": 90050,
+      "missing": 0,
+      "changed": 0,
+      "tasks": 0,
+      "integrity": "ok",
+      "backupIntegrity": "ok",
+      "envMatch": true,
+      "manifest": "f3a90db4751da9230f2d1c5694652eff2cd6bbb855560d88fa634c75640550e0"
+    },
+    "audit-activated": {
+      "schema": 38,
+      "original": 90050,
+      "missing": 0,
+      "changed": 0,
+      "tasks": 0,
+      "integrity": "ok",
+      "backupIntegrity": "ok",
+      "envMatch": true,
+      "manifest": "f3a90db4751da9230f2d1c5694652eff2cd6bbb855560d88fa634c75640550e0"
+    },
+    "afterAcceptance": {
+      "original": 90051,
+      "missing": 0,
+      "changed": 0,
+      "integrity": "ok",
+      "backupIntegrity": "ok",
+      "manifest": "b03cc3a6bedff6f3710e5de3cd6f8f6b251a50de82e00f2b6170af8b5db5ab86"
+    }
+  },
+  "checks": {
+    "http": 33,
+    "unauthenticated401": 18,
+    "visitorScreens": [
+      {
+        "origin": "https://study-agent.iepose.cn",
+        "width": 390,
+        "digest": "c938e3ca73afbb543342cbce640ded199b0e4848a65f2eebc9b13f3ac038df74"
+      },
+      {
+        "origin": "https://study-agent.iepose.cn",
+        "width": 768,
+        "digest": "feec53a8ce8737d34da32094d2f9b1bda7b07688d59493b08b47f5c970ca3f1e"
+      },
+      {
+        "origin": "https://study-agent.iepose.cn",
+        "width": 1400,
+        "digest": "fcc5c04d9fb0b089475d4b041a6fe972e215945c6c337e58c420c539a7d8aa5a"
+      },
+      {
+        "origin": "http://localhost:3217",
+        "width": 390,
+        "digest": "c938e3ca73afbb543342cbce640ded199b0e4848a65f2eebc9b13f3ac038df74"
+      },
+      {
+        "origin": "http://localhost:3217",
+        "width": 768,
+        "digest": "feec53a8ce8737d34da32094d2f9b1bda7b07688d59493b08b47f5c970ca3f1e"
+      },
+      {
+        "origin": "http://localhost:3217",
+        "width": 1400,
+        "digest": "fcc5c04d9fb0b089475d4b041a6fe972e215945c6c337e58c420c539a7d8aa5a"
+      }
+    ],
+    "availabilitySamples": 14,
+    "elapsedSeconds": 610.0,
+    "failures": 0,
+    "restarts": [
+      0,
+      0,
+      0
+    ],
+    "instances": [
+      1,
+      1,
+      1
+    ]
+  },
+  "teaching": {
+    "course": {
+      "requested": "gpt-6.3-astra",
+      "runtime": [
+        "gpt-6.3-astra"
+      ],
+      "turns": 4,
+      "matched": 4,
+      "readback": true,
+      "phases": [
+        "学习目标与追问",
+        "课程蓝图",
+        "编写课时",
+        "逐课复核"
+      ]
+    },
+    "classroom": {
+      "requested": "gpt-6.3-astra",
+      "runtime": [
+        "gpt-6.3-astra"
+      ],
+      "turns": 3,
+      "matched": 3,
+      "readback": true
+    },
+    "project": "StudyAgent",
+    "sessions": 2,
+    "sourceMode": "topic",
+    "authenticatedScope": "adult",
+    "lessons": 1,
+    "reviewed": 1,
+    "questions": 3,
+    "studentAnswers": 0,
+    "mode": "public browser recovery and repeat desktop readback",
+    "checks": [
+      "Total of 3, 5 and 7 stays at 15 after redistribution.",
+      "Questions reviewed for one correct answer and consistent explanations.",
+      "First classroom answer gives 18 divided by 3, with 3 and 1 transferred from the last box.",
+      "After reload the same conversation subtracts 3 from 18 and gives 15 divided by 3."
+    ],
+    "publicCourse": "Generated on the preceding release and recovered intact on the display patch.",
+    "projectDefault": [
+      "course",
+      "classroom",
+      "assistant"
+    ],
+    "assistantMode": "follow desktop, selector verified without a generation",
+    "observedOnRefresh": "Selected project and checking status, followed by the available project model.",
+    "afterRestart": "Third classroom follow-up in the same session gives (15 + 6) / 3 = 7, and the three displayed answers show emphasis without raw asterisks."
+  },
+  "changes": [
+    "Distinguish a pending model list from a removed model.",
+    "Render emphasis in teacher replies while keeping the original text for receipts and storage."
+  ],
+  "local": {
+    "focusedBrowser": 16,
+    "formatExamples": 12,
+    "savedAnswers": 2
+  }
+}
