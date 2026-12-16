@@ -3,6 +3,7 @@ import * as React from 'react';
 import type { XiaojiuModelCatalog, XiaojiuModelOption, XiaojiuTextCheck } from '@study-agent/contracts';
 import { useSessionUser } from '../lib/session-user';
 import { sharedRequest } from '../lib/shared-resource';
+import { taskRequest } from '../lib/model-task-feedback';
 import { teachingProject } from '../lib/teaching-project';
 import './xiaojiu-model-picker.css';
 
@@ -26,8 +27,25 @@ function savedChoice(owner: string, catalog: XiaojiuModelCatalog) {
   return catalog.defaultModel;
 }
 
-export function modelInDirectory(catalog: XiaojiuModelCatalog | null, value: string) {
-  return Boolean(catalog?.models.some(model => model.id === (value === 'auto' ? catalog.defaultModel : value)));
+export function modelInDirectory(catalog: PickerCatalog | null, value: string) {
+  const model = catalog?.models.find(item => item.id === (value === 'auto' ? catalog.defaultModel : value));
+  if (!model) return false;
+  const status = catalog?.availability;
+  if (!status || model.providerKey === 'personal') return true;
+  if (model.providerKey === 'api') return status.apiConfigured;
+  return status.gateway !== 'blocked' && status.gateway !== 'rate-limited' && !status.blockedModels?.includes(model.id);
+}
+
+export async function verifyPlatformModel(owner: string, modelId: string) {
+  const options = { headers: { 'X-Study-Actor': owner }, cache: 'no-store' as const };
+  const [catalog, availability] = await Promise.all([
+    taskRequest<XiaojiuModelCatalog>('/ai/models', options),
+    taskRequest<ModelStatus>('/ai/model-status', options),
+  ]);
+  if (!modelInDirectory({ ...catalog, availability }, modelId)) {
+    const model = catalog.models.find(item => item.id === (modelId === 'auto' ? catalog.defaultModel : modelId));
+    throw Error(describeService(model, availability).label + ' 请核对服务和型号后再发送。');
+  }
 }
 
 export function useXiaojiuModels(enabled = true) {
@@ -70,13 +88,25 @@ export function useXiaojiuModels(enabled = true) {
     }
     manual.current = () => readDirectory(true);
     void readDirectory(false);
-    const focus = () => readStatus(3000);
-    const online = () => readStatus(0);
+    let lastRefresh = Date.now();
+    function refreshIfVisible(force = false) {
+      if (document.visibilityState === 'hidden') return;
+      if (force || Date.now() - lastRefresh >= 60_000) {
+        lastRefresh = Date.now();
+        void readDirectory(true);
+      } else void readStatus(3000);
+    }
+    const focus = () => refreshIfVisible();
+    const online = () => refreshIfVisible(true);
+    const interval = window.setInterval(focus, 90_000);
+    document.addEventListener('visibilitychange', focus);
     window.addEventListener('focus', focus);
     window.addEventListener('online', online);
     return () => {
       controller.abort();
       manual.current = async () => {};
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', focus);
       window.removeEventListener('focus', focus);
       window.removeEventListener('online', online);
     };
@@ -141,7 +171,8 @@ function describeService(model: XiaojiuModelOption | undefined, status: PickerCa
     ? { tone: 'info', label: '平台 API 已配置', note: '独立配置，实际调用结果以服务响应为准。' }
     : { tone: 'danger', label: '平台 API 未配置', short: '未配置' };
   if (status.gateway === 'disabled') return { tone: 'warning', label: '小九网关已关闭', short: '已关闭' };
-  if (status.gateway === 'blocked') return { tone: 'danger', label: '小九网关授权受阻', short: '授权受阻', note: '请联系管理员核对客户端授权。' };
+  if (status.gateway === 'blocked') return { tone: 'danger', label: '小九网关授权受阻', short: '授权受阻',
+    note: '网关暂不能发送。项目连接单独授权，配对后可使用小九工作台。' };
   if (status.blockedModels?.includes(model.id)) return { tone: 'danger', label: '当前模型未获授权', short: '未授权', note: '请改选其他模型。' };
   if (status.gateway === 'rate-limited') return { tone: 'warning', label: '小九网关已限流，请稍后再试。', short: '限流中' };
   if (status.gateway === 'unavailable') return { tone: 'warning', label: '小九网关暂时不可用', short: '暂不可用' };
@@ -207,16 +238,16 @@ export function XiaojiuModelPicker(input: {
     </>}
   </div>;
   return <div className="xiaojiu-model-picker" data-compact={input.compact} data-presentation={input.presentation??'panel'}>
-    <label><span>模型</span><select aria-label="选择大模型" value={input.value} aria-describedby={notice || input.error ? noticeId : undefined}
+    <label><span>{teaching || personal.length ? '模型服务' : '模型'}</span><select aria-label="选择大模型" value={input.value} aria-describedby={notice || input.error ? noticeId : undefined}
       disabled={input.disabled || !input.catalog} onChange={event => input.onChange(event.target.value)}>
-      {teaching && <optgroup label="教学连接"><option value={teaching.id}>{label(teaching)}</option></optgroup>}
+      {teaching && <optgroup label="小九 AI · 项目对话"><option value={teaching.id}>{label(teaching)}</option></optgroup>}
       {personal.length > 0 && <optgroup label="个人连接">{personal.map(model =>
         <option key={model.id} value={model.id}>{label(model)}</option>)}</optgroup>}
       {input.catalog && input.value && input.value !== 'auto' && !selected && <option value={input.value} disabled>
         {input.value === teachingProject ? '小九教学连接 · 请刷新授权' : '原模型已不在目录'}
       </option>}
       <option value="auto" disabled={!defaultModel}>Auto · {defaultModel ? '平台默认 ' + label(defaultModel) : input.catalog ? '平台默认模型不在目录' : '平台默认模型'}</option>
-      <optgroup label="常用模型">{input.catalog?.models.filter(model => model.primary).map(model =>
+      <optgroup label="平台网关 · 常用模型">{input.catalog?.models.filter(model => model.primary).map(model =>
         <option key={model.id} value={model.id}>{label(model)}{model.default ? ' · 默认' : ''}</option>)}</optgroup>
       {[...groups].map(([provider, rows]) => <optgroup key={provider} label={provider}>{rows.map(model =>
         <option key={model.id} value={model.id}>{label(model)}</option>)}</optgroup>)}

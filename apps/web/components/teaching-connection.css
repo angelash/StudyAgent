@@ -20,7 +20,7 @@
 }
 .teaching-connection p { margin: 0 0 6px; color: inherit; font: inherit; }
 .teaching-connection code { user-select: all; white-space: normal; color: #284a81; }
-.teaching-connection > div > button[type=button] {
+.teaching-connection div button[type=button] {
   cursor: pointer;
   width: auto;
   height: auto;

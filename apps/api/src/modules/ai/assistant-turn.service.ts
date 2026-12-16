@@ -9,6 +9,7 @@ import { InMemoryStoreService, type InMemoryAuthSession, type InMemoryUserAccoun
 import { StudentsService } from '../students/students.service';
 import { AiService } from './ai.service';
 import { assertPersonalVersion } from './assistant-connections';
+import { desktopProjectView } from './desktop-project-view';
 import { desktopAuthorization } from './xiaojiu-project';
 import { desktopModelSchema, isPortal, portalProject, validatePortalText } from './xiaojiu-portal';
 import { routedItemAvailable } from '../diagnostics/adaptive-routing';
@@ -90,7 +91,12 @@ export class AssistantTurnService {
     const task=provisional??await this.store.tasks.get(turn.taskId);
     const status=turn.status==='completed'?'completed':task?.state==='failed'?'failed':task?.state==='cancelled'?'cancelled':task?.state==='cancel_requested'?'cancelling':turn.status;
     const {id,sessionId,requestKey,message,requestedModelId,modelId,modelName,source,contextVersion,location,revision,createdAt,updatedAt,userMessageId,assistantMessageId}=turn;
+    const desktop = modelId === portalProject && turn.prepared.modelId === portalProject && turn.prepared.portalRequest && !turn.studentId
+      ? await desktopProjectView(turn.authorization.role, turn.prepared.portalRequest.desktopModelId,
+        () => assertPersonalVersion(turn.ownerUserId, turn.prepared), () => status === 'completed' ? turn.portalLink : undefined)
+      : {};
     return {id,sessionId,requestKey,message,requestedModelId,modelId,modelName,source,contextVersion,location,revision,createdAt,updatedAt,userMessageId,assistantMessageId,status,
+      ...desktop,
       task:task?{state:task.state,generation:task.generation,version:task.version,errorCode:task.errorCode}:null};
   }
   private record(user:InMemoryUserAccount,sessionId:string,id:string){

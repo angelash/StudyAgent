@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { DesktopProjectView } from './project-receipt';
 const id = z.string().min(1).max(180), key = z.string().min(8).max(180);
 export const courseCraftStartSchema = z.object({ prompt: z.string().trim().min(2).max(2000), modelId: id,
   desktopModelId: z.string().regex(/^(?!auto$|api-|personal-|teaching-)[a-z0-9][a-z0-9._:-]{0,179}$/i).optional(),
@@ -24,7 +25,7 @@ export type CourseCraftSource =
   | { title: string; url: null; content: string; kind: 'user_topic'; retrievedAt: null };
 export type CourseCraftLearnerResults = { measuredAt:string; secure:string[]; fragile:string[]; learning:string[]; notice:string;
   insufficientCount?: number; omittedCount?: number };
-export type CourseCraftView = { id: string; prompt: string; modelId: string; modelName: string; studentId: string | null;
+export type CourseCraftView = DesktopProjectView & { id: string; prompt: string; modelId: string; modelName: string; studentId: string | null;
   sourceMode?: 'search' | 'topic';
   subject: string | null; revision: number; status: 'queued'|'researching'|'questioning'|'awaiting_answers'|'awaiting_blueprint'|'building'|'completed'|'failed'|'cancelled';
   title: string | null; overview: string | null; sources: CourseCraftSource[]; questions: CourseCraftQuestion[];

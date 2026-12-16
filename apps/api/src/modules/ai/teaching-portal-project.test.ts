@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedRequest } from '../../common/auth.guard';
 import { ConnectionError, desktopBinding, desktopPairCode, teachingAuthorization } from './xiaojiu-project';
+import { courseProjectLink } from './teaching-portal-course';
 import { assertTeachingPortalRequest, assertTeachingVersion, teachingPortalProject, teachingPortalStructured,
   teachingReply, teachingSelection, teachingStatus } from './teaching-portal-project';
 
@@ -123,6 +124,8 @@ describe('explicit teaching grant', () => {
       return { portalLink: project, reply: '{"count":1}' };
     });
     expect(await course(version)).toMatchObject({ count: 1, modelId: teachingPortalProject });
+    expect(courseProjectLink(version, 'scope')).toEqual(project);
+    expect(courseProjectLink(version, 'other')).toBeUndefined();
     expect(existsSync(file)).toBe(false);
     fixture.http.mockResolvedValue({ conversation: {
       id: project.conversationId, remoteId: project.remoteId, status: 'completed', projectId: 'studyagent', source: 'desktop',
@@ -138,6 +141,7 @@ describe('explicit teaching grant', () => {
     const version = grant();
     fixture.send.mockResolvedValueOnce({ portalLink: project, reply: '{"count":0}' });
     await expect(course(version)).rejects.toThrow();
+    expect(courseProjectLink(version, 'scope')).toBeUndefined();
     fixture.send.mockRejectedValueOnce(new ConnectionError('assistant_portal_uncertain', 'check the desktop'));
     await expect(course(version)).rejects.toThrow();
     await expect(course(version)).rejects.toThrow();

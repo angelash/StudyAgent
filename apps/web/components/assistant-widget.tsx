@@ -5,7 +5,8 @@ import type { AssistantHistorySearch,AssistantTurnView,AssistantTeachingSelectio
 import { taskErrorText, taskRequest } from '../lib/model-task-feedback';
 import { useSessionUser } from '../lib/session-user';
 import { useAssistantConversation } from '../lib/assistant-conversation';
-import { XiaojiuModelPicker,useXiaojiuModels } from './xiaojiu-model-picker';
+import { XiaojiuModelPicker, useXiaojiuModels, verifyPlatformModel } from './xiaojiu-model-picker';
+import { ProjectReceipt } from './project-receipt';
 import { internalAssistantHref } from '../lib/assistant-course-navigation';
 import { AssistantReplyFeedback, reusableReply } from './assistant-reply-feedback';
 import { AssistantNotesPanel } from './assistant-notes';
@@ -44,23 +45,40 @@ export function AssistantWidget(props:AssistantWidgetProps){
     contextRefType:props.contextRefType??null,contextRefId:props.contextRefId??null,contextItemId:props.contextItemId??null,...(props.contextSelection?{contextSelection:props.contextSelection}:{})});
   const current=useAssistantConversation({open,ownerId:identity?.id??null,scope:context,context,readOnly:props.readOnly,frozenLectureSessionId:props.frozenLectureSessionId,deferSession:props.deferSession});
   const platform=useXiaojiuModels(open&&!!identity);
-  const connectionOwner=open&&identity&&identity.role!=='student'&&props.userRole==='parent'&&props.pageContext==='studio'&&
+  const connectionOwner=open&&identity&&!identity.studentId&&['admin','parent'].includes(identity.role)&&props.userRole==='parent'&&props.pageContext==='studio'&&
     !props.studentId&&!props.subject&&!props.contextRefType&&!props.contextRefId&&!props.contextItemId&&!props.readOnly ? identity.id : null;
   const connections=useAssistantConnections(connectionOwner,platform);
   const models=connections.models,{catalog,modelId,setModelId,error:modelError,reload:reloadModels}=models;
+  const destination = React.useRef({ modelId, desktop: connections.projectModel.desktopModelId });
+  destination.current = { modelId, desktop: connections.projectModel.desktopModelId };
+  async function verifyDestination(target: string, desktop?: string) {
+    if (target.startsWith('personal-')) return connections.verify(target, desktop);
+    if (connectionOwner) {
+      try { await verifyPlatformModel(connectionOwner, target); }
+      catch (error) { void reloadModels(); throw error; }
+    }
+  }
   // The inline studio composer and the standard dock share this last check, including same-key recovery.
   const conversation = { ...current,
     async submit(id:string, recover=false) {
       const pending = recover ? current.pending : null;
       if (recover && !pending) return;
-      if (!pending && !models.available) return;
+      if (!pending && (!models.available || id !== modelId)) return;
       const target = pending?.modelId ?? id;
       const desktopModelId = pending ? pending.desktopModelId : connections.projectModel.desktopModelId;
-      if (portalModel(target)) {
-        if (!connectionOwner || !pending && (connections.unavailable || connections.selected?.id !== target)) return;
-        if (!allowPortalRequest(target, pending?.message ?? current.input, desktopModelId)) return;
-      }
-      await current.submit(target, recover, desktopModelId);
+      if (target.startsWith('personal-') && (!connectionOwner || !pending && connections.selected?.id !== target)) return;
+      await current.submit(target, recover, desktopModelId, async (command, signal) => {
+        if (command.modelId !== target || command.desktopModelId !== desktopModelId) return false;
+        await verifyDestination(target, desktopModelId);
+        if (signal.aborted || currentIdentity.current !== identity?.id) return false;
+        if (!recover && (destination.current.modelId !== target || destination.current.desktop !== desktopModelId))
+          throw Error('服务或型号已切换，原问题没有发送。请核对后再发送。');
+        return allowPortalRequest(target, command.message, desktopModelId);
+      });
+    },
+    editOriginal() {
+      if (connectionOwner && current.turn) connections.restore(current.turn);
+      current.editOriginal();
     },
   };
   const locationSessionId=conversation.historical??conversation.viewSessionId;
@@ -91,8 +109,7 @@ export function AssistantWidget(props:AssistantWidgetProps){
   const canRetry=!inPortal&&!props.readOnly&&conversation.currentCourse?.canSend!==false&&!!t&&['failed','cancelled'].includes(t.status)
     &&t.task?.errorCode!=='assistant_context_changed'&&t.task?.errorCode!=='assistant_portal_uncertain';
   const connectionNotice=t&&assistantConnectionNotice(t);
-  const blocked=connections.unavailable||Boolean(connectionOwner&&connections.busy&&connections.data)||
-    conversation.loading||conversation.busy||conversation.waiting||!!conversation.pending||!!conversation.historical||conversation.mismatch||
+  const blocked=conversation.loading||conversation.busy||conversation.waiting||!!conversation.pending||!!conversation.historical||conversation.mismatch||
     !conversation.sessionId||Boolean(props.readOnly)||conversation.currentCourse?.canSend===false;
   const Frame=props.inline?InlineAssistantFrame:AssistantDock;
   return <Frame title={props.title} subtitle={props.subtitle} open={open} compact onToggle={()=>setOpen(v=>!v)}>
@@ -159,14 +176,17 @@ export function AssistantWidget(props:AssistantWidgetProps){
         </article>)}
         {!conversation.loading&&!conversation.messages.length&&<p className="assistant-empty">{conversation.pending?'原提问已在本机保留，发送结果仍需核对。':conversation.historical?'这段会话暂无已保存回答，可以查看下方提问记录。':'可以先写下卡住的一步，再一起核对已有证据。'}</p>}
       </div>
-      {conversation.pending&&!conversation.historical&&<aside className="assistant-turn" aria-label="待确认提问"><strong>发送结果尚未确认</strong><p>{conversation.pending.message}</p><small>已保留原请求和模型：{conversation.pending.modelId}</small>
+      {conversation.pending&&!conversation.historical&&<aside className="assistant-turn" aria-label="待确认提问"><strong>发送结果尚未确认</strong><p>{conversation.pending.message}</p>
+        <small>原请求已保留 · {conversation.pending.modelId}{conversation.pending.desktopModelId && ' · ' + conversation.pending.desktopModelId}</small>
         <button disabled={conversation.busy||conversation.mismatch||props.readOnly} onClick={()=>void conversation.submit(modelId,true)}>核对原请求</button></aside>}
       {t&&<section className="assistant-turn" aria-label="提问任务" data-status={t.status}><div className="assistant-turn-heading"><strong role="status">{status(t)}</strong><small>{t.modelName}</small></div>
+        {t.status === 'completed' && <ProjectReceipt receipt={t.projectReceipt}/>}
         <details open={['queued','running','validating','cancelling','failed','cancelled'].includes(t.status)}><summary>原问题与记录</summary><p>{t.message}</p><small>第 {t.task?.generation??1} 次处理 · {new Date(t.createdAt).toLocaleString('zh-CN')}</small></details>
         {t.task?.errorCode==='assistant_context_changed'&&<p>学习位置、作答或授权已变化。请回到当前上下文重新提问。</p>}
         {connectionNotice&&<p role="status">{connectionNotice}</p>}
         <div className="assistant-task-controls">{canCancel&&<button disabled={conversation.busy} onClick={()=>void conversation.control('cancel')}>{inPortal?'停止等待':'取消生成'}</button>}
-          {canRetry&&<button disabled={conversation.busy||conversation.waiting} onClick={()=>void conversation.control('retry')}>重试原任务</button>}
+          {canRetry&&<button disabled={conversation.busy||conversation.waiting||connections.busy}
+            onClick={()=>void conversation.control('retry', connectionOwner ? verifyDestination : undefined)}>重试原任务</button>}
           {!props.readOnly&&!conversation.historical&&!conversation.waiting&&!conversation.pending&&['failed','cancelled'].includes(t.status)&&<button onClick={conversation.editOriginal}>{conversation.input&&conversation.input.trim()!==t.message?'保留草稿并编辑原问题':'作为新问题编辑'}</button>}</div>
       </section>}
       {!!conversation.turns?.turns.length&&<details className="assistant-task-history"><summary>提问记录（已读取 {conversation.turns.turns.length} 条）</summary><ol>{conversation.turns.turns.map(row=><li key={row.id}><button onClick={()=>conversation.selectTurn(row)} aria-current={t?.id===row.id?'true':undefined}><span>{row.message}</span><small>{status(row)} · {row.modelName}</small></button></li>)}</ol>

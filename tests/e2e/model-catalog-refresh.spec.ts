@@ -108,7 +108,10 @@ test('模型目录刷新：教学配对同步读取本机列表，缺失的原�
   await expect(desktop.locator('option[value="api-direct"]')).toHaveCount(0);
   await expect(status).not.toContainText('文字检查');
   await page.reload();
-  // A temporary teaching connection must leave the last explicit platform choice intact.
+  // The teaching route is remembered independently of the underlying platform selection.
+  await expect(select).toHaveValue(project);
+  await select.selectOption(api.id);
+  await page.reload();
   await expect(select).toHaveValue(api.id);
   await expect(source).toHaveText('平台 API · 独立配置');
 });

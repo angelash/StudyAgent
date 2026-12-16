@@ -96,6 +96,8 @@ describe('durable classroom turns, original position and explicit teaching modes
     await worker.runNext();
     const done = await read(row, first);
     expect(done.status).toBe('completed');
+    expect(done).toMatchObject({ desktopModelId, projectReceipt: { requestedModelId: desktopModelId,
+      runtimeModelId: null, sessionRef: links[0].remoteId.slice(-8), turnRef: links[0].lastRef.slice(-8) } });
     expect(dispatch).toHaveBeenCalledTimes(1);
     expect(dispatch.mock.calls[0][0]).not.toHaveProperty('prior', expect.anything());
     expect(dispatch.mock.calls[0][0]).toMatchObject({ desktopModelId });

@@ -1,6 +1,7 @@
 import type { ClassroomDiagram } from './classroom';
 import type { ClassroomMathFigure } from './classroom-math';
 import type { StudioSubject } from './studio';
+import type { DesktopProjectView } from './project-receipt';
 
 export type AssistantReplySource = 'rules' | 'openai' | 'xiaojiu' | 'codex-web' | 'direct-api';
 export type AssistantCourseKind = 'primary_unit' | 'material_lesson';
@@ -37,7 +38,7 @@ export type AssistantCourseDescriptor = AssistantCourseSummary & { sessionId?: s
   parts: Array<{ key: string; title: string; targetId: string; selectedCharacters?: number }> };
 export type AssistantContextView = { contextVersion: string; location: AssistantLocation; lecture?: AssistantLectureSummary; course?: AssistantCourseSummary };
 export type AssistantTurnCommand = { requestKey: string; message: string; modelId: string; contextVersion: string; desktopModelId?: string };
-export type AssistantTurnView = { id: string; sessionId: string; requestKey: string; message: string; requestedModelId: string | null;
+export type AssistantTurnView = DesktopProjectView & { id: string; sessionId: string; requestKey: string; message: string; requestedModelId: string | null;
   modelId: string | null; modelName: string; source: AssistantReplySource; contextVersion: string; location: AssistantLocation;
   status: 'queued' | 'running' | 'validating' | 'completed' | 'failed' | 'cancelled' | 'cancelling'; revision: number;
   createdAt: string; updatedAt: string; userMessageId?: string; assistantMessageId?: string;

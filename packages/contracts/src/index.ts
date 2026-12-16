@@ -746,6 +746,7 @@ export * from './studio-material-upload';
 export * from './classroom-visual';
 
 export * from './classroom-turn';
+export * from './project-receipt';
 
 export * from './classroom-code';
 

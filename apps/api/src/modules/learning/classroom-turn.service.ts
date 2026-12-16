@@ -7,7 +7,8 @@ import { classroomTurnStages, type ClassroomTurnStage, type ClassroomTurnView } 
 import { validate } from '../../common/validation';
 import { InMemoryStoreService, type InMemoryUserAccount } from '../../infrastructure/in-memory-store.service';
 import type { AuthenticatedRequest } from '../../common/auth.guard';
-import { isTeachingPortalModel, teachingSelection } from '../ai/teaching-portal-project';
+import { assertTeachingVersion, isTeachingPortalModel, teachingSelection } from '../ai/teaching-portal-project';
+import { desktopProjectView } from '../ai/desktop-project-view';
 import { desktopModelSchema } from '../ai/xiaojiu-portal';
 import { checkClassroomProject, confirmClassroomProject, newClassroomProject, ordinaryHistory, projectNeedsReview, projectText } from './classroom-turn-project';
 import { StudentsService } from '../students/students.service';
@@ -72,8 +73,12 @@ export class ClassroomTurnService {
     const project = turn.authorization.project;
     const uncertain = project && task && (status === 'cancelled' || status === 'failed') && projectNeedsReview(project, task);
     const { id, sessionId, requestKey, message, intent, modelId, modelName, questionId, position, revision, createdAt, updatedAt, userMessageId, assistantMessageId } = turn;
+    const desktop = project && isTeachingPortalModel(modelId)
+      ? await desktopProjectView(turn.authorization.role, project.desktopModelId,
+        () => assertTeachingVersion(turn.ownerUserId, project.version), () => status === 'completed' ? project.link : undefined)
+      : {};
     return { id, sessionId, requestKey, message, intent, modelId, modelName, ...(questionId ? { questionId } : {}), position: structuredClone(position),
-      revision, createdAt, updatedAt, userMessageId, assistantMessageId, status, ...(stage ? { stage } : {}), ...(draft ? { draft } : {}),
+      revision, createdAt, updatedAt, userMessageId, assistantMessageId, status, ...desktop, ...(stage ? { stage } : {}), ...(draft ? { draft } : {}),
       task: task ? { state: task.state, version: task.version, generation: task.generation, errorCode: uncertain ? 'classroom_project_uncertain' : task.errorCode } : null };
   }
   async list(user: InMemoryUserAccount, sessionId: string) {

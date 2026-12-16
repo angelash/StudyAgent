@@ -62,9 +62,8 @@ test('小九教学授权：主题建课逐步确认，原键找回，切换模�
   await expect(picker(page).locator('option[value="' + project + '"]')).toHaveCount(0);
   state.teachingPortalProject = 'ready';
   await panel.getByRole('button', { name: '刷新教学连接' }).click();
-  await expect(panel).toContainText('已配对，可选用');
-  await expect(picker(page)).not.toHaveValue(project);
-  await picker(page).selectOption(project);
+  await expect(panel).toContainText('已连接 · 使用 StudyAgent 项目');
+  await expect(picker(page)).toHaveValue(project);
   await page.getByRole('combobox', { name: /小九项目模型/ }).selectOption('gpt-6.3-astra');
   const start = page.locator('.sa-composer').getByRole('button', { name: '创建课程', exact: true });
   await page.getByLabel('课程主题', { exact: true }).fill(topic);
@@ -101,6 +100,44 @@ test('小九教学授权：主题建课逐步确认，原键找回，切换模�
   expect(await page.evaluate(key => localStorage.getItem(key), 'study-agent.xiaojiu-model.' + encodeURIComponent(owner))).toBe('auto');
 });
 
+test('小九教学授权：网关拒绝时禁发，配对后可用项目，失效时不切换或重投', async ({ page }) => {
+  const { state, grants } = await open(page);
+  await page.route('**/api/ai/model-status', route => route.fulfill({ json: { data: {
+    gateway: 'blocked', blockedModels: [], apiConfigured: false, checkedAt: new Date().toISOString(),
+  } } }));
+  const posts: string[] = [];
+  await page.route('**/api/learning/course-craft**', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { data: [] } });
+    posts.push(route.request().method());
+    return route.abort();
+  });
+  await page.goto('/studio?courseScope=adult&mode=craft');
+  const start = page.locator('.sa-composer').getByRole('button', { name: '创建课程', exact: true });
+  const text = page.getByLabel('课程主题', { exact: true });
+  await text.fill(topic);
+  await expect(picker(page).locator('option:checked')).toContainText('授权受阻');
+  await expect(start).toBeDisabled();
+  state.teachingPortalProject = 'ready';
+  await page.locator('.teaching-connection summary').click();
+  await page.getByRole('button', { name: '刷新教学连接' }).click();
+  await expect(picker(page)).toHaveValue(project);
+  const pick = page.getByRole('combobox', { name: /小九项目模型/ });
+  await pick.selectOption('gpt-6.3-astra');
+  await expect(start).toBeEnabled();
+  state.desktopCatalog.models[0].available = false;
+  await start.click();
+  await expect(start).toBeDisabled();
+  await expect(text).toHaveValue(topic);
+  await expect(pick).toHaveValue('gpt-6.3-astra');
+  state.teachingPortalProject = 'unpaired';
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.locator('.teaching-connection summary')).toContainText('未配对');
+  await expect(picker(page)).toHaveValue(project);
+  await expect(start).toBeDisabled();
+  expect(grants).toHaveLength(0);
+  expect(posts).toHaveLength(0);
+});
+
 test('小九教学授权：建课结果不明时，失败和取消记录均不可重发', async ({ page }) => {
   const { state, owner } = await open(page);
   state.teachingPortalProject = 'ready';
@@ -132,7 +169,7 @@ test('小九教学授权：建课结果不明时，失败和取消记录均不�
   expect(posts).toHaveLength(0);
 });
 
-test('小九教学授权：课堂提问和重试独立确认，回执不明时禁止重投，刷新不默认选用', async ({ page }) => {
+test('小九教学授权：课堂提问和重试独立确认，回执不明时禁止重投，刷新恢复原项目和型号', async ({ page }) => {
   const { state, grants, receipt, verify } = await open(page);
   state.teachingPortalProject = 'ready';
   const posts: Request[] = [];
@@ -169,7 +206,8 @@ test('小九教学授权：课堂提问和重试独立确认，回执不明时�
   expect(posts[1].url()).toContain('/turns/project-turn/retry');
   await page.reload();
   await expect(picker(page).locator('option[value="' + project + '"]')).toHaveCount(1);
-  await expect(picker(page)).not.toHaveValue(project);
+  await expect(picker(page)).toHaveValue(project);
+  await expect(page.getByRole('combobox', { name: /小九项目模型/ })).toHaveValue('gpt-6.3-astra');
 });
 
 test('小九教学授权：关联档案只接受成人输入，项目问答不朗读、不随笔记导出', async ({ page }) => {
@@ -198,8 +236,7 @@ test('小九教学授权：关联档案只接受成人输入，项目问答不�
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/studio/classroom?lesson=soc-1-1-1&help=1');
   const question = page.getByLabel('向课堂老师提问');
-  await expect(question).not.toHaveValue('');
-  await picker(page).selectOption(project);
+  await expect(picker(page)).toHaveValue(project);
   await expect(question).toHaveValue('');
   await expect(page.getByRole('group', { name: '调整讲法' })).toHaveCount(0);
   await question.fill(topic);

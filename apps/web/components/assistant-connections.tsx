@@ -11,6 +11,26 @@ const endpoint = '/ai/assistant/connections';
 const plugin = 'personal-xiaojiu', codex = 'personal-codex', deepSeek = 'personal-deepseek';
 const portalAnswer = 'personal-portal-answer', portalProject = 'personal-portal-project';
 const portalLimit = 2400;
+const labels = {
+  [portalProject]: '小九工作台 · StudyAgent 项目',
+  [portalAnswer]: '小九工作台 · 单轮',
+  [plugin]: '小九 AI 插件 · 手动确认',
+  [codex]: 'Codex · ChatGPT 授权',
+  [deepSeek]: 'DeepSeek Flash · 个人 API',
+};
+type Route = keyof typeof labels | 'platform';
+const routeKey = (owner: string) => 'study-agent.assistant.connection.' + encodeURIComponent(owner);
+function savedRoute(owner: string) {
+  try {
+    const id = localStorage.getItem(routeKey(owner));
+    if (id && (id === 'platform' || Object.hasOwn(labels, id))) return id as Route;
+  } catch { /* Local preferences are optional. */ }
+}
+
+function missingConnection(id: keyof typeof labels): XiaojiuModelOption {
+  return { id, label: labels[id] + ' · 暂不可用', catalogLabel: labels[id], description: '请刷新状态或改用其他服务。',
+    providerKey: 'personal', provider: '个人连接', primary: false, default: false, inputModalities: ['text'] };
+}
 type Connections = {
   desktopCatalog?: ProjectCatalog | null;
   pairCode: string;
@@ -112,16 +132,27 @@ function allowsKeySetup() {
 /** Private choices never flow through the shared model preference or become the platform default. */
 export function useAssistantConnections(owner: string | null, platform: PlatformModels) {
   const [read, setRead] = React.useState<{ owner: string; data: Connections }>();
-  const [choice, setChoice] = React.useState<{ owner: string; model: XiaojiuModelOption }>();
+  const [choice, setChoice] = React.useState<{ owner: string; id?: Route }>();
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState('');
   const [notice, setNotice] = React.useState('');
   const request = React.useRef<AbortController | null>(null);
   const data = owner && read?.owner === owner ? read.data : null;
-  const selected = owner && choice?.owner === owner ? choice.model : null;
-  const personal = data?.models.filter(item => available(data, item)) ?? [];
-  const projectModel = useProjectModel(owner, selected?.id === portalProject, data?.desktopCatalog, platform.catalog);
-  const unavailable = !projectModel.valid || !!selected && !personal.some(item => item.id === selected.id);
+  const personal = data?.models.filter(item => available(data, item))
+    .map(item => item.id === plugin ? { ...item, label: labels[plugin] } : item) ?? [];
+  const preferred = owner && choice?.owner === owner ? choice.id : undefined;
+  const defaultProject = !preferred && personal.some(item => item.id === portalProject);
+  const route = defaultProject ? portalProject : preferred;
+  const selected = route && route !== 'platform' ? personal.find(item => item.id === route) ?? missingConnection(route) : null;
+  const projectModel = useProjectModel(owner, selected?.id === portalProject, data?.desktopCatalog, platform.catalog, 'assistant');
+  const unavailable = !!selected && !personal.some(item => item.id === selected.id);
+  const remember = React.useCallback((id: Route) => {
+    if (!owner) return;
+    setChoice({ owner, id });
+    try { localStorage.setItem(routeKey(owner), id); } catch { /* Keep the in-memory choice. */ }
+  }, [owner]);
+  // Pin even the first successful project selection. Losing its grant must never redirect a draft.
+  React.useEffect(() => { if (defaultProject) remember(portalProject); }, [defaultProject, remember]);
   const { reload } = platform;
   const update = React.useCallback(async (key?: string | null, refreshDirectory = false) => {
     if (!owner || request.current) return;
@@ -148,9 +179,10 @@ export function useAssistantConnections(owner: string | null, platform: Platform
       if (key) {
         const model = value.models.find(item => item.id === deepSeek && available(value, item));
         if (!model) throw Error();
-        setChoice({ owner, model });
+        remember(deepSeek);
         setNotice('已选用个人 DeepSeek API。发送首条问题时将验证密钥。');
-      } else if (key === null) setNotice('个人 DeepSeek 密钥已清除。');
+      } else if (key === null) setNotice('个人 DeepSeek 密钥已清除。请选择其他服务或重新配置。');
+      return value;
     } catch {
       if (signal.aborted) return;
       setRead(undefined);
@@ -159,30 +191,63 @@ export function useAssistantConnections(owner: string | null, platform: Platform
       await directory;
       if (request.current === controller) { request.current = null; setBusy(false); }
     }
-  }, [owner, reload]);
+  }, [owner, reload, remember]);
   React.useEffect(() => {
-    setRead(undefined); setChoice(undefined); setError(''); setNotice(''); setBusy(false);
-    if (owner) void update();
-    return () => { request.current?.abort(); request.current = null; };
+    setRead(undefined); setChoice(owner ? { owner, id: savedRoute(owner) } : undefined);
+    setError(''); setNotice(''); setBusy(false);
+    if (!owner) return;
+    void update();
+    const refresh = () => { if (!document.hidden) void update(); };
+    const timer = window.setInterval(refresh, 90_000);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      window.clearInterval(timer);
+      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      request.current?.abort(); request.current = null;
+    };
   }, [owner, update]);
 
+  async function verify(id: string, desktopModelId?: string) {
+    if (!owner) throw Error('请回到本人独立助教后核对模型连接。');
+    const fresh = await update();
+    if (!fresh || !fresh.models.some(item => item.id === id && available(fresh, item)))
+      throw Error('暂时无法确认原连接，请刷新状态或改用其他服务。本次未发送。');
+    if (desktopModelId && (id !== portalProject || !fresh.desktopCatalog?.models.some(item => item.id === desktopModelId && item.available)))
+      throw Error('原选的小九型号暂不可用，请刷新连接或重新选择。本次未发送。');
+  }
   function choose(id: string) {
     if (busy && data) return;
     const model = personal.find(item => item.id === id);
-    if (owner && model) setChoice({ owner, model });
-    else if (!id.startsWith('personal-')) { setChoice(undefined); platform.setModelId(id); }
+    if (model && Object.hasOwn(labels, id)) remember(id as Route);
+    else if (!id.startsWith('personal-')) { remember('platform'); platform.setModelId(id); }
     setNotice('');
   }
-  function reset() { setChoice(undefined); setNotice(''); }
+  function reset() { remember('platform'); setNotice(''); }
+  function restore(turn: AssistantTurnView) {
+    const id = turn.modelId ?? turn.requestedModelId;
+    if (!id) return;
+    if (Object.hasOwn(labels, id)) {
+      remember(id as Route);
+      if (id === portalProject) projectModel.restore(turn.desktopModelId ?? '');
+    } else if (!id.startsWith('personal-')) {
+      remember('platform');
+      platform.setModelId(id);
+    }
+  }
   // Keep an unavailable choice visible. Switching a draft to a different destination must be explicit.
   const options = unavailable && selected ? [selected, ...personal] : personal;
   const catalog = platform.catalog
     ? { ...platform.catalog, models: [...options, ...platform.catalog.models] }
-    : selected ? { defaultModel: '', models: options } : null;
+    : options.length ? { defaultModel: '', models: options } : null;
   const models: PlatformModels = owner ? {
-    ...platform, catalog, modelId: selected?.id ?? platform.modelId, setModelId: choose, available: selected ? !unavailable : platform.available,
+    ...platform, catalog, modelId: selected?.id ?? platform.modelId, setModelId: choose,
+    available: !busy && (selected ? !unavailable && projectModel.valid : Boolean(data || preferred === 'platform') && platform.available),
   } : platform;
-  return { models, data, personal, selected, unavailable, busy, error, notice, update, choose, reset, projectModel };
+  return { models, data, personal, selected, unavailable, busy, error, notice, update, choose, reset, projectModel, verify, restore };
 }
 
 function Command({ text }: { text: string }) {
@@ -193,7 +258,7 @@ function Command({ text }: { text: string }) {
   }
   return <div className="sa-connection-command">
     <code>{text}</code>
-    <button type="button" aria-label={'复制命令 ' + text} onClick={() => void copy()}>{result || '复制'}</button>
+    <button type="button" onClick={() => void copy()}>{result || '复制命令'}</button>
   </div>;
 }
 
@@ -209,43 +274,40 @@ function PortalOptions({ data, action }: { data: Connections; action: (id: strin
   }[project];
   const bind = 'npm run ai:bind -- ' + data.pairCode;
   return <>
-    {(portal === 'unpaired' || portal === 'disabled') && <div className="sa-connection-bind">
-      <p>在运行 StudyAgent 的电脑上，用相同系统账号进入项目目录，执行命令再刷新状态。此命令开通工作台单轮回答，同时配对小九插件和 Codex，会替换本机原有绑定。</p>
-      <Command text={bind + ' --portal'}/>
-    </div>}
-    {data.paired && <details className="sa-connection-binding">
-      <summary>已配对 · 查看解绑方式</summary>
-      <p>在项目目录执行后刷新状态。工作台、小九插件与 Codex 会一起解绑，已有对话和本机登录会保留。</p>
-      <Command text="npm run ai:bind -- off"/>
-    </details>}
+    <div className="sa-connection-row">
+      <div className="sa-connection-line"><strong>小九工作台 · StudyAgent 项目</strong>
+        <span data-ready={project === 'ready'}>{projectStatus}</span>{action(portalProject, '小九工作台 StudyAgent 项目')}
+      </div>
+      <p>每次确认后只发送当前问题。对话保留在小九，可能使用本机工具或修改文件。</p>
+      {!projectTransport() && <p>请从本机或同一站点的 HTTPS 页面访问。</p>}
+      {projectTransport() && (project === 'disabled' || project === 'local-only') && <>
+        <p>在服务电脑的项目目录，用运行服务的账号执行下方命令，再刷新状态。
+          {localPageAndApi() ? '仅限本机发起项目对话。' : '允许本人通过 HTTPS 发起项目对话。'}
+          这会替换原独立助教配对，同时开通单轮回答、小九插件和 Codex，教学授权保持不变。</p>
+        <Command text={bind + (localPageAndApi() ? ' --portal-project' : ' --portal-project-https')}/>
+      </>}
+      {project === 'unmapped' && <p>请在小九工作台添加对应的 StudyAgent 项目，再刷新状态。</p>}
+      {project === 'offline' && <p>请检查小九工作台和项目是否在线，再刷新状态。</p>}
+    </div>
     <div className="sa-connection-row">
       <div className="sa-connection-line"><strong>小九工作台 · 单轮</strong>
         <span data-ready={portal === 'ready'}>{status}</span>{action(portalAnswer, '小九工作台单轮回答')}
       </div>
       <p>只发送当前问题，在这里查看回答。小九侧栏不会新建项目对话。</p>
+      {(portal === 'unpaired' || portal === 'disabled') && <details className="sa-connection-binding">
+        <summary>仅开通单轮回答、小九插件和 Codex</summary>
+        <p>在服务电脑的项目目录执行后刷新状态。此操作会替换原独立助教配对，关闭助教项目对话。</p>
+        <Command text={bind + ' --portal'}/>
+      </details>}
       {portal === 'offline' && <p role="status">请在本机打开小九工作台，再刷新状态。</p>}
       {portal === 'unauthorized' && <p role="alert">请在本机检查小九工作台登录与接口授权，再刷新状态。</p>}
       {portal === 'busy' && <p role="status">单轮回答正在处理其他请求，请等待完成后刷新状态。</p>}
     </div>
-    <div className="sa-connection-row">
-      <div className="sa-connection-line"><strong>小九工作台 · StudyAgent 项目</strong>
-        <span data-ready={project === 'ready'}>{projectStatus}</span>{action(portalProject, '小九工作台 StudyAgent 项目')}
-      </div>
-      <p>每次确认后，只把本次问题发到小九的 StudyAgent 项目。对话会保留在小九，可能使用本机工具或修改文件。</p>
-      {project === 'local-only' && <p>现有授权仅限本机访问。可在服务电脑上使用本机地址。</p>}
-      {!localPageAndApi() && projectTransport() && project !== 'ready' && <details className="sa-connection-binding">
-        <summary>允许本人通过 HTTPS 使用独立助教的项目对话</summary>
-        <p>在服务电脑上执行命令，替换独立助教配对，随后刷新状态。每次发送前会请你确认问题与型号。</p>
-        <Command text={bind + ' --portal-project-https'}/>
-      </details>}
-      {project === 'unmapped' && <p>请在小九工作台添加对应的 StudyAgent 项目，再刷新状态。</p>}
-      {project === 'offline' && <p>请检查小九工作台和项目是否在线，再刷新状态。</p>}
-      {project === 'disabled' && <details className="sa-connection-binding">
-        <summary>需要小九桌面操作时，如何开通项目对话？</summary>
-        <p>确认要允许项目操作后，在本机项目目录执行下方命令替换原配对。它同时开通单轮和项目模式。完成后刷新状态并主动选用。</p>
-        <Command text={bind + ' --portal-project'}/>
-      </details>}
-    </div>
+    {data.paired && <details className="sa-connection-binding">
+      <summary>已配对 · 查看解绑方式</summary>
+      <p>执行后刷新状态。该命令会一并取消教学、独立助教、小九插件和 Codex 配对，保留已有对话与本机登录。</p>
+      <Command text="npm run ai:bind -- off"/>
+    </details>}
   </>;
 }
 
@@ -289,20 +351,20 @@ export function AssistantConnections({ state, question }: { state: ReturnType<ty
         </svg>
         模型连接<span aria-hidden="true">{open ? '⌃' : '⌄'}</span>
       </button>
-      <span>{selected?.label || '小九工作台 · 小九插件 · Codex · DeepSeek'}</span>
-      {selected && <button type="button" onClick={reset} disabled={busy}>改用平台模型</button>}
+      <span>{selected?.label || (busy ? '正在核对连接…' : data?.paired ? '可切换小九、Codex 或 DeepSeek' : '首次使用小九项目，请在此配对')}</span>
+      {(selected || error) && <button type="button" onClick={reset} disabled={busy}>改用平台模型</button>}
     </div>
     {state.projectModel.field}
-    {unavailable && <p role="alert">当前连接不可用。请刷新状态、重新连接或选择其他模型。</p>}
+    {error && <p role="alert">{error}</p>}
+    {unavailable && !error && !busy && <p role="alert">当前连接不可用。请打开模型连接刷新状态或选择其他服务。</p>}
     {selected && !unavailable && <Scope id={selected.id} question={question}/>}
     <div id={panelId} hidden={!open}>
       {open && <div className="sa-connection-panel">
         <div className="sa-connection-line">
-          <p>仅用于本人独立助教。个人连接需主动选用。</p>
+          <p>仅用于本人独立助教。配对后优先使用小九项目，本机记住你选择的服务和型号。</p>
           <button type="button" disabled={busy} onClick={() => void update(undefined, true)}
             title="同时重新读取平台模型目录">{busy ? '正在更新…' : '刷新状态'}</button>
         </div>
-        {error && <p role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
         {data && <>
           <PortalOptions data={data} action={action}/>

@@ -13,7 +13,7 @@ export type AssistantPreparation = { session: AssistantSession; contextJson: str
   contextVersion: string; bindingHash: string; connectionVersion?: string;
   portalRequest?: { id: string; prior?: PortalLink; desktopModelId?: string; httpsLoginId?: string } };
 export type RenderedAssistantReply = AssistantReply & { portalLink?: PortalLink };
-export type AssistantTurnRecord = Omit<AssistantTurnView, 'task' | 'status'> & {
+export type AssistantTurnRecord = Omit<AssistantTurnView, 'task' | 'status' | 'projectReceipt' | 'desktopModelId'> & {
   ownerUserId: string; studentId: string | null; taskId: string; inputHash: string; commandHash: string;
   status: 'queued' | 'running' | 'validating' | 'completed'; prepared: AssistantPreparation;
   portalAttempted?: boolean; portalLink?: PortalLink;

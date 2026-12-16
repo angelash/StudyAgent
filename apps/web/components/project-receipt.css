@@ -1,0 +1,13 @@
+.sa-project-receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 8px 0;
+  color: #415d7a;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.sa-project-receipt small { flex-basis: 100%; font-size: 12px; }
+.sa-project-receipt[data-mismatch=true] { color: #984716; }

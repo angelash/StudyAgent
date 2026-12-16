@@ -15,7 +15,9 @@ import { DiagnosticsService } from '../diagnostics/diagnostics.service';
 import { craftDiagnosisCurrent, readCraftDiagnosis, learnerResults } from './course-craft-diagnosis';
 
 import type { AuthenticatedRequest } from '../../common/auth.guard';
-import { isTeachingPortalModel, teachingCourseUncertain, teachingSelection } from '../ai/teaching-portal-project';
+import { assertTeachingVersion, isTeachingPortalModel, teachingCourseUncertain, teachingSelection } from '../ai/teaching-portal-project';
+import { courseProjectLink } from '../ai/teaching-portal-course';
+import { desktopProjectView } from '../ai/desktop-project-view';
 import { authorizeCraftTask, confirmCraftProject, checkCraftProject } from './course-craft-project';
 
 const uncertainMessage = '小九可能已收到这次任务，无法确认结果。请先在小九核对项目会话，如仍需建课，请另起一个学习主题。';
@@ -79,6 +81,12 @@ export class CourseCraftService {
     if ((result.status === 'failed' || result.status === 'cancelled') && uncertainProject(row, errorCode)) {
       result.errorCode = 'assistant_portal_uncertain';
       result.error = uncertainMessage;
+    }
+    const version = row.projectVersion;
+    if (isTeachingPortalModel(row.modelId) && version) {
+      const project = await desktopProjectView(row.authorization.role, row.desktopModelId,
+        () => assertTeachingVersion(row.ownerUserId, version), () => courseProjectLink(version, row.id));
+      Object.assign(result, project);
     }
     return result;
   }

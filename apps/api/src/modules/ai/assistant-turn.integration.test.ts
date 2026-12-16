@@ -66,7 +66,11 @@ describe('ordinary assistant durable turns and immutable publication context',()
       const turn = (await post(command, 201)).body.data;
       await post({ ...command, desktopModelId: 'another' }, 409);
       expect(await worker.runNext()).toBe(true);
-      expect((await call('get', base(session.id) + '/turns/' + turn.id, undefined, owner)).status).toBe('completed');
+      const result = () => call('get', base(session.id) + '/turns/' + turn.id, undefined, owner);
+      expect(await result()).toMatchObject({ status: 'completed', desktopModelId: 'gpt-6.3-astra',
+        projectReceipt: { requestedModelId: 'gpt-6.3-astra', runtimeModelId: null } });
+      binding.generation = randomUUID();
+      expect(await result()).not.toHaveProperty('projectReceipt');
       expect(dispatch).toHaveBeenCalledOnce();
     } finally {
       vi.unstubAllEnvs();

@@ -187,6 +187,8 @@ describe('model course crafting with real SQLite transactions and source-course 
         modelId, selections: [{ materialId: 'local', version: 'f'.repeat(64), pages: [1] }] }, 403);
       const run = await post(base, command), path = base + '/' + run.id;
       expect(run.modelName).toContain(command.desktopModelId);
+      expect(run.desktopModelId).toBe(command.desktopModelId);
+      expect(run).not.toHaveProperty('projectReceipt');
       await post(base, { ...command, desktopModelId: 'another' }, 409);
       expect(run).toMatchObject({ modelId, sourceMode: 'topic', studentId });
       expect(run).not.toHaveProperty('projectVersion');

@@ -6,7 +6,8 @@ import type { CourseCraftAnswer, CourseCraftView, SourceCourseView, StudioSubjec
 import { ApiRequestError } from '../../lib/api';
 import { modelTaskFailure, taskErrorText, taskRequest } from '../../lib/model-task-feedback';
 import { craftCommandRun, craftPath, readCraftCommand, refusedCourseWrite, type CraftCommand } from '../../lib/course-craft-recovery';
-import { XiaojiuModelPicker } from '../../components/xiaojiu-model-picker';
+import { modelInDirectory, verifyPlatformModel, XiaojiuModelPicker } from '../../components/xiaojiu-model-picker';
+import { ProjectReceipt } from '../../components/project-receipt';
 import { useTeachingConnection } from '../../components/teaching-connection';
 import { teachingProject } from '../../lib/teaching-project';
 import './course-craft.css';
@@ -104,11 +105,21 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
     if(operation.current||pending&&!replay)return;
     if(path !== craftPath && projectUncertain) return;
     const project = (path === craftPath ? body.modelId : run?.modelId) === teachingProject;
+    const controller=new AbortController(),epoch=generation.current;
+    operation.current=controller;setBusy(true);setError('');
     let headers: Record<string,string> = { 'X-Study-Actor': actorId };
-    if (project && !path.endsWith('/cancel')) {
-      const action = path === craftPath ? '创建主题课程' : path.endsWith('/answers') ? '提交偏好并生成蓝图'
-        : path.endsWith('/outline-revision') ? '修改课程蓝图' : path.endsWith('/retry') ? '请先在小九核对上次进度，再重试生成' : '按蓝图生成课程详情';
-      try {
+    let prepared = false;
+    try {
+      if (!project && !replay && (path === craftPath || path.endsWith('/retry'))) {
+        await verifyPlatformModel(actorId, String(path === craftPath ? body.modelId : run?.modelId));
+        if (epoch !== generation.current || controller.signal.aborted) return;
+      }
+      if (project && !path.endsWith('/cancel')) {
+        const action = path === craftPath ? '创建主题课程' : path.endsWith('/answers') ? '提交偏好并生成蓝图'
+          : path.endsWith('/outline-revision') ? '修改课程蓝图' : path.endsWith('/retry') ? '请先在小九核对上次进度，再重试生成' : '按蓝图生成课程详情';
+        const requested = path === craftPath ? body.desktopModelId : run?.desktopModelId;
+        await teaching.verifyProjectModel(typeof requested === 'string' ? requested : '');
+        if (epoch !== generation.current || controller.signal.aborted) return;
         const topicOnly = path === craftPath ? body.sourceMode === 'topic' : run && topicRun(run);
         const source = topicOnly ? '仅用我的主题，不联网检索。' : '允许使用主题关键词联网检索公开资料。';
         const selection = path === craftPath ? body.desktopModelId ?? '跟随小九桌面' : run?.modelName;
@@ -116,10 +127,14 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
           replay ? '按原请求核对，若未受理将重新提交 · ' + action : action);
         if (!grant) return;
         headers = grant;
-      } catch (error) { setError(taskErrorText(error)); return; }
+      }
+      prepared = true;
+    } catch (error) {
+      if (epoch === generation.current) { setError(taskErrorText(error)); if (!project) void reloadModels(); }
+      return;
+    } finally {
+      if (!prepared && operation.current === controller) { operation.current = null; setBusy(false); }
     }
-    const controller=new AbortController(),epoch=generation.current;
-    operation.current=controller;setBusy(true);setError('');
     const command={path,body};
     remember(command);
     try{
@@ -173,6 +188,18 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
   const projectUncertain = run?.errorCode === 'assistant_portal_uncertain' || task?.errorCode === 'assistant_portal_uncertain';
   const staleReceipt = projectUncertain && pending && craftCommandRun(pending) === run?.id;
   const failure = modelTaskFailure(run?.errorCode) ?? modelTaskFailure(task?.state==='failed'?task.errorCode:null);
+  const rejectedGateway = run?.status === 'failed' && run.modelId !== teachingProject &&
+    ['gateway_client', 'gateway_model'].includes(run.errorCode ?? task?.errorCode ?? '');
+  function reuseTopic() {
+    if (!run || blocked || !teaching.ready) return;
+    if (prompt.trim() && prompt.trim() !== run.prompt && !window.confirm('要用原主题替换输入框中的内容吗？')) return;
+    teaching.setModelId(teachingProject);
+    setSourceMode('topic');
+    setPrompt(run.prompt);
+    setRun(null);
+    route(null);
+    document.querySelector<HTMLTextAreaElement>('.sa-composer textarea')?.focus();
+  }
   return <div className="sa-craft-workspace">
     <form className="sa-composer" onSubmit={start}><textarea aria-label="课程主题" maxLength={2000} value={prompt} onChange={event=>setPrompt(event.target.value)} rows={3} placeholder="例如：小学数学六年级上学期"/>
       {teaching.selected && <fieldset className="teaching-source" disabled={blocked}>
@@ -204,6 +231,7 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
       <p>将按原主题「{String(pending.body.prompt)}」恢复，当前编辑的主题不会随这次请求发送。</p>}
     {run&&<section className="sa-craft-conversation" aria-label="AI课程生成会话"><p className="sa-craft-user">{run.prompt}</p><header><div><small>{run.modelName}</small><h2>{run.status==='awaiting_blueprint' && run.blueprint && run.title===run.blueprint.title
         ? '请核对课程蓝图' : run.title??'正在理解你的学习目标'}</h2></div><span role="status">{stateLabel(run)}</span></header>
+      <ProjectReceipt receipt={run.projectReceipt} latest/>
       <ol className="sa-craft-stages" aria-label="课程生成进度">
         <li data-done={run.sources.length>0}>{topicRun(run) ? '整理课程主题' : '检索课程依据'}</li>
         <li data-done={run.questions.length>0}>确认基础与偏好</li><li data-done={Boolean(run.courseId)}>编排课程</li>
@@ -275,7 +303,9 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
       {run.modelId === teachingProject && run.status !== 'completed' && !projectUncertain && <p>{pairingNote}</p>}
       {run.status==='completed'&&course&&course.id===run.courseId&&<div className="sa-craft-result"><h3>{course.title}</h3><p>{course.lessonCount} 节课已生成，可以直接审阅后开始学习。</p><ol>{course.lessons.map(lesson=><li key={lesson.id}>{lesson.title}</li>)}</ol><Link className="sa-craft-primary" href={'/studio/source-courses?'+new URLSearchParams({course:course.id,...scope})}>打开课程 →</Link></div>}
       <footer className="sa-craft-controls">
-        {!projectUncertain && ['failed','cancelled'].includes(run.status) && <button disabled={blocked} onClick={()=>control('retry')}>从已保存进度重试</button>}
+        {rejectedGateway && teaching.ready && <button disabled={blocked} onClick={reuseTopic}>用小九项目重新填写原主题</button>}
+        {!projectUncertain && ['failed','cancelled'].includes(run.status) && <button disabled={blocked || Boolean(rejectedGateway && !modelInDirectory(catalog, run.modelId))}
+          onClick={()=>control('retry')}>从已保存进度重试</button>}
         {[...pendingStates,'awaiting_answers','awaiting_blueprint'].includes(run.status) && <button disabled={blocked} onClick={()=>control('cancel')}>停止生成</button>}
         <button disabled={blocked} onClick={()=>{route(null);setRun(null);setCourse(null);setAnswers({});}}>另起一个学习主题</button>
       </footer>

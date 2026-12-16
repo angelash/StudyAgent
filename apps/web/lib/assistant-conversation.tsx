@@ -5,12 +5,15 @@ import { ApiRequestError } from './api';
 import { taskErrorText, taskRequest } from './model-task-feedback';
 
 type Draft={version:1;ownerId:string;scope:string;sessionId:string;input:string;pending:AssistantTurnCommand|null;lastTurnId:string|null};
+type VerifySubmission = (command: AssistantTurnCommand, signal: AbortSignal) => Promise<boolean>;
 const active=(turn:AssistantTurnView|null)=>!!turn&&['queued','running','validating','cancelling'].includes(turn.status);
 const order=(a:AssistantHistoryMessage,b:AssistantHistoryMessage)=>a.createdAt===b.createdAt?(a.sequence!==undefined&&b.sequence!==undefined?a.sequence-b.sequence:a.id===b.id?0:a.id>b.id?1:-1):a.createdAt>b.createdAt?1:-1;
 function decode(raw:string,ownerId:string,scope:string):Draft|null {
   if(raw.length>20000)return null;const v=JSON.parse(raw) as Draft;
   if(v.version!==1||v.ownerId!==ownerId||v.scope!==scope||typeof v.sessionId!=='string'||v.sessionId.length>180||typeof v.input!=='string'||v.input.length>3000||!(v.lastTurnId===null||typeof v.lastTurnId==='string'&&v.lastTurnId.length<=180))return null;
   if(v.pending!==null&&(!v.pending||typeof v.pending!=='object'))return null;
+  if(v.pending?.desktopModelId !== undefined && (v.pending.modelId !== 'personal-portal-project' ||
+    typeof v.pending.desktopModelId !== 'string' || !/^(?!auto$|api-|personal-|teaching-)[a-z0-9][a-z0-9._:-]{0,179}$/i.test(v.pending.desktopModelId))) return null;
   if(v.pending){const p=v.pending;if(typeof p.requestKey!=='string'||p.requestKey.length<8||p.requestKey.length>180||typeof p.message!=='string'||!p.message.trim()||p.message.length>3000||typeof p.modelId!=='string'||!p.modelId||p.modelId.length>180||!/^[a-f0-9]{64}$/.test(p.contextVersion))return null;}
   return v;
 }
@@ -127,14 +130,36 @@ export function useAssistantConversation({open,ownerId,scope,context,readOnly=fa
     timer=setTimeout(()=>void poll(),750);return()=>{alive=false;if(timer)clearTimeout(timer);};
   },[open,matches,suspended,pollingTurn?.id,pollingTurn?.status,turn?.id,viewSessionId,historical,readOnly]);
   function change(value:string){setInputState(value);write({input:value});}
-  async function submit(modelId:string,recover=false,desktopModelId?:string){
+  async function submit(modelId:string,recover=false,desktopModelId?:string,verify?:VerifySubmission){
     if(!sessionId||busy||historical||mismatch||readOnly)return;setBusy(true);setError('');setNotice('');setSuspended(false);const revision=epoch.current;
     try{
       let command=recover?draft.current?.pending:null;
+      if (recover && !command) return;
+      if (command) {
+        // A missing HTTP receipt can hide an accepted turn, even if its grant has since been revoked.
+        const query = '?requestKey=' + encodeURIComponent(command.requestKey);
+        const list = await call<AssistantTurnList>('/ai/assistant/sessions/' + sessionId + '/turns' + query);
+        if (revision !== epoch.current) return;
+        if (list.turns.length) {
+          const existing = list.turns[0];
+          if (existing.requestKey !== command.requestKey) throw Error('原提问记录未匹配，已停止发送。');
+          accept(existing);
+          if (existing.status === 'completed') await refresh();
+          return;
+        }
+      }
       if(!command){if(!input.trim())return;const current=await call<AssistantContextView>('/ai/assistant/sessions/'+sessionId+'/context');if(revision!==epoch.current)return;
         setCurrentCourse(current.course);if(current.course?.canSend===false)throw Error(current.course.blocked?.message??'课程教学或发布语境已变化，请保留问题并重新核对当前版本。');
         command={requestKey:crypto.randomUUID(),message:input.trim(),modelId,desktopModelId,contextVersion:current.contextVersion};
-        write({pending:command});setPending(command);}
+      }
+      // Keep the send lock during verification. A stale connection must not create a pending turn.
+      if (verify) {
+        const probe = controller();
+        try {
+          if (!await verify(command, probe.signal) || probe.signal.aborted || revision !== epoch.current) return;
+        } finally { controllers.current.delete(probe); }
+      }
+      if (!recover) { write({pending:command});setPending(command); }
       const headers = command.modelId === 'personal-portal-project' && ownerId
         ? { 'X-Study-Actor': ownerId, 'X-Study-Project': 'confirm-project' } : undefined;
       const result=await call<AssistantTurnView>('/ai/assistant/sessions/'+sessionId+'/turns',{method:'POST',headers,body:JSON.stringify(command)});if(revision!==epoch.current)return;
@@ -149,10 +174,17 @@ export function useAssistantConversation({open,ownerId,scope,context,readOnly=fa
       }
     }}finally{if(revision===epoch.current)setBusy(false);}
   }
-  async function control(action:'cancel'|'retry'){
+  async function control(action:'cancel'|'retry',verify?:(target:string)=>Promise<void>){
     if(!turn||busy||readOnly&&action==='retry')return;const revision=epoch.current,id=turn.id;setBusy(true);setError('');setNotice('');
     try{const latest=await call<AssistantTurnView>('/ai/assistant/sessions/'+viewSessionId+'/turns/'+id);if(revision!==epoch.current)return;
       if (!latest.task && latest.status!=='completed') throw Error('任务信息暂时不可用，请读取最新状态。');
+      if (action === 'retry' && verify && latest.status !== 'completed') {
+        const probe = controller();
+        try {
+          await verify(latest.modelId ?? latest.requestedModelId ?? 'auto');
+          if (probe.signal.aborted || revision !== epoch.current) return;
+        } finally { controllers.current.delete(probe); }
+      }
       const next=latest.status==='completed'?latest:await call<AssistantTurnView>('/ai/assistant/sessions/'+viewSessionId+'/turns/'+id+'/'+action,{method:'POST',body:JSON.stringify({generation:latest.task!.generation,version:latest.task!.version})});
       if(revision!==epoch.current)return;accept(next,!historical);setSuspended(false);if(next.status==='completed')await refresh();
     }catch(e){if(revision===epoch.current){setError(taskErrorText(e));try{const latest=await call<AssistantTurnView>('/ai/assistant/sessions/'+viewSessionId+'/turns/'+id);if(revision===epoch.current)accept(latest,!historical);}catch{}}}

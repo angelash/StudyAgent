@@ -303,7 +303,8 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
     beforeChange:async()=>{pause();await revisionQueue.current.catch(()=>undefined);},
     onSession:value=>{cache.current.clear();return receive(value);},onNotice:setNotice,onClose:()=>setSettings(false)});
   const [intent,setIntent]=React.useState<ClassroomTurnIntent>('question');
-  const turns=useClassroomTurns({session,onSession:receive,onNotice:setNotice,authorize:teaching.authorize});
+  const turns = useClassroomTurns({ session, onSession: receive, onNotice: setNotice,
+    authorize: teaching.authorize, verifyProjectModel: teaching.verifyProjectModel });
   const practiceDraft = usePracticeDraft(session, receive);
   const busy=operationBusy||captions.busy||turns.working||turns.active||practiceDraft.working;
   const unprotectedPractice=Boolean(practiceDraft.storageNotice&&(Object.values(practiceDraft.choices).some(value=>value.length)||practiceDraft.pending||practiceDraft.rejected));
@@ -560,13 +561,13 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
   }
   async function ask(event: React.FormEvent) { event.preventDefault(); await askQuestion(shownQuestion); }
   async function askQuestion(text: string) {
-    if (!text.trim() || busy || !turns.loaded || !teaching.canSend) return;
+    if (!text.trim() || busy || !turns.loaded || turns.uncertain || !teaching.canSend) return;
     pause(); following.current = true; setBusy(true); setNotice('');
     try {
       await revisionQueue.current;
       if (row.current.revealed <= row.current.cursor) await save({ revealed: row.current.cursor + 1 });
       const latest = row.current, step = latest.lesson.steps[latest.cursor], unit = classroomStepUnits(latest, step)[latest.sentenceCursor ?? 0];
-      const previous = turns.uncertain;
+      const previous = turns.editing;
       // The local classroom needs the question ID to record help. Only the typed text reaches a linked project.
       const command = { message: text.trim(), modelId, intent: linkedTeaching ? 'question' as const : intent,
         desktopModelId: teaching.desktopModelId,
@@ -808,8 +809,13 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
         <div className="cl-session-navigation"><button onClick={() => { pause(); setTab('history'); void save(latest=>({cursor:Math.max(0,latest.cursor-1)})).then(value => setPage(Math.floor(value.cursor / 3))).catch(error => setNotice(error.message)); }} disabled={session.cursor === 0 || busy}>‹ 上一步</button>
           <span>{session.cursor + 1} / {lesson.steps.length}</span><button onClick={() => void advance()} disabled={busy}>下一步 ›</button>{session.status === 'completed' && nextLesson && <button onClick={() => onNext(nextLesson.id)}>下一课 →</button>}</div>
         <ClassroomTurnStatus state={turns} onReturn={turn=>void returnToTurn(turn)} onEdit={command=>{
-          if (command.modelId === teachingProject) setTypedQuestion(command.message);
-          setQuestion(command.message);setIntent(command.intent);setModelId(command.modelId);
+          if (command.modelId === teachingProject) {
+            setTypedQuestion(command.message);
+            teaching.restoreProjectModel(command.desktopModelId ?? '');
+          } else setModelId(command.modelId);
+          setQuestion(command.message); setIntent(command.intent);
+          setNotice('已保留原提问和模型。修改后发送将另建一次提问，请先核对原回答。');
+          questionInput.current?.focus();
         }}/>
         <form className="cl-input" onSubmit={event => void ask(event)}>
           {linkedTeaching ? <small>{teachingDisclosure['linked-classroom']}</small> :

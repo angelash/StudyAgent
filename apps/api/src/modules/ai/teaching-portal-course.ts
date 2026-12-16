@@ -48,6 +48,16 @@ function readReceipt(file: string) {
   return receipt.parse(JSON.parse(readFileSync(file, 'utf8')));
 }
 
+/** Read only the latest verified course step. A pending request, invalid
+ * response or missing receipt must not be attributed to a new generation. */
+export function courseProjectLink(version: string, scope: string) {
+  if (!version || !scope || teachingCourseUncertain(version, scope)) return;
+  const dir = lstatSync(join(homedir(), '.studyagent-xiaojiu', 'course-tasks'), { throwIfNoEntry: false });
+  if (!dir?.isDirectory() || dir.isSymbolicLink() || (process.platform !== 'win32' && (dir.mode & 0o077))) return;
+  const saved = readReceipt(coursePath(version, scope));
+  return saved?.result ? saved.link : undefined;
+}
+
 const exclusive = { flag: 'wx', mode: 0o600 };
 function save(file: string, value: Receipt) {
   const tmp = file + '.' + randomUUID() + '.tmp';
