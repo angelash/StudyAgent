@@ -1,0 +1,8 @@
+.cl-correction {margin-block:14px;line-height:1.65;overflow-wrap:anywhere;color:#345065}
+.cl-correction summary {cursor:pointer;font-weight:600;padding:10px 0;color:#255a76}
+.cl-correction fieldset {border:0;min-width:0;padding:0;margin:8px 0}
+.cl-correction label {display:flex;align-items:center;gap:10px;cursor:pointer;min-height:44px}
+.cl-correction input {flex:none;accent-color:#245a75;width:18px;height:18px}
+.cl-correction button {min-height:44px;padding:8px 20px;color:#fff;background:#255a76;border:0;border-radius:10px;cursor:pointer}
+.cl-correction button:disabled {opacity:.56;cursor:default}
+.cl-correction ol {margin:12px 0;padding-inline-start:22px}

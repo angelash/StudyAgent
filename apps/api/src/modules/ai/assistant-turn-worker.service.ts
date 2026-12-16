@@ -2,6 +2,7 @@ import { failGenerationTask } from './gateway-error';
 import { ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { InMemoryStoreService } from '../../infrastructure/in-memory-store.service';
 import { StudentsService } from '../students/students.service';
+import { freezeAssistantFeedback } from './assistant-feedback';
 import { AiService } from './ai.service';
 import { assistantAuthority } from './assistant-turn.service';
 import { assistantTurnKind } from './assistant-turn-record';
@@ -56,6 +57,7 @@ export class AssistantTurnWorkerService implements OnApplicationBootstrap,OnModu
         if(!turn||turn.status!=='validating'||turn.inputHash!==snapshot.inputHash)throw new ConflictException();
         assistantAuthority(this.store,this.students,this.ai,turn);
         const published=this.ai.publishAssistant(turn.prepared,response,turn.requestKey);
+        freezeAssistantFeedback(this.store,turn,response,published.assistantMessageId);
         if (response.portalLink) turn.portalLink = response.portalLink;
         Object.assign(turn,{userMessageId:published.userMessageId,assistantMessageId:published.assistantMessageId,status:'completed',revision:turn.revision+1,updatedAt:new Date().toISOString()});
       },{...fence,result:{turnId:id}});

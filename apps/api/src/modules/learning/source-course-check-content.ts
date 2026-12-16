@@ -11,15 +11,35 @@ export type PreparedSourceCheck={version:typeof SOURCE_CHECK_VERSION;courseId:st
 const canonical=(value:unknown):unknown=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?
   Object.fromEntries(Object.entries(value).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([key,child])=>[key,canonical(child)])):value;
 export const sourceCheckDigest=(value:unknown)=>createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
-// Exact normalized repeats only. This does not establish semantic independence.
+// Keep the original digest format frozen for re-opening saved lessons and first answers.
 const normalized=(value:string)=>value.normalize('NFKC').toLocaleLowerCase('en-US').replace(/[\p{P}\p{Z}\s]/gu,'');
 function fail(reason:string):never{throw Error('source_check_'+reason);}
+
+// Catch arithmetic clones without mistaking a numbered topic or exercise ID for an operand.
+// This is a conservative filter on new checks, not proof of independent mastery.
+function arithmeticPattern(prompt:string) {
+  const value=prompt.normalize('NFKC').toLowerCase().replace(/\s+/gu,'');
+  if(!/\d(?:[+\-−×÷*/=%‰⁄]|厘米|公里|千米|分钟|小时|毫升|千克|平方|立方|元|米|克|升|折|人|件|个|本|张|cm|kg|km)/u.test(value))return;
+  return value.replace(/\d+(?:\.\d+)?/gu,'#').replace(/[，,。;；!?！？、]/gu,'');
+}
+
+export function repeatsArithmetic(content:SourceCourseCheckContent,earlier:readonly {prompt:string}[]) {
+  const patterns=new Set(earlier.map(q=>arithmeticPattern(q.prompt)).filter(Boolean));
+  for (const question of content.questions) {
+    const pattern=arithmeticPattern(question.prompt);
+    if(!pattern)continue;
+    if(patterns.has(pattern))return true;
+    patterns.add(pattern);
+  }
+  return false;
+}
 
 /** Compare text, never question IDs, answer positions or the digest of an entire test.
  * Keep these changing peer definitions outside the frozen course input and model context. */
 export function repeatsSourceCheck(content:SourceCourseCheckContent, id:string, peers:SourceCourseCheckRecord[]){
   const prompts=new Set(content.questions.map(q=>normalized(q.prompt)));
-  const repeats=(other:SourceCourseCheckContent)=>other.questions.some(q=>prompts.has(normalized(q.prompt)));
+  const repeats=(other:SourceCourseCheckContent)=>other.questions.some(q=>prompts.has(normalized(q.prompt))) ||
+    repeatsArithmetic(content,other.questions);
   return peers.some(peer=>peer.id!==id && (
     peer.content && repeats(peer.content) ||
     peer.contentHistory?.some(version=>peer.authoringExposures?.some(e=>e.contentFingerprint===version.contentFingerprint)&&repeats(version.content))

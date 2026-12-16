@@ -54,7 +54,14 @@ test('practice records dont-know, skip, sequential help and replay after a lost 
   const final = await read(); expect(final.answers.map((answer:{disposition:string})=>answer.disposition)).toEqual(['dont_know','skip','answered']);
   expect(final.answers[2]).toMatchObject({hintUsed:true,hintLevel:2,correct:true});
   await review.getByRole('button',{name:'回看第3题',exact:true}).click(); await expect(page.locator('.cl-practice-options input').first()).toBeDisabled();
-  await expect(page.locator('.cl-answer-feedback')).toContainText('已读2级提示'); expect(errors).toEqual([]);
+  await expect(page.locator('.cl-answer-feedback')).toContainText('已读2级提示');
+  await page.getByText('看完讲解，再做一次',{exact:true}).click();
+  await page.locator('.cl-correction label').nth(classroomAnswerKey(question.id).answer).click();
+  await page.getByRole('button',{name:'保存订正'}).click();
+  await expect(page.locator('.cl-correction')).toContainText('订正正确');
+  await page.reload(); await expect(review).toContainText('已订正正确 1 题');
+  expect((await read()).answers).toEqual(final.answers);
+  expect(errors).toEqual([]);
 });
 
 test('every unit has a readable data or diagram practice example at desktop, tablet and phone widths', async ({ page }) => {

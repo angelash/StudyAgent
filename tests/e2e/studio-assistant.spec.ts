@@ -37,7 +37,7 @@ test('lecture-assistant: directory opens a whole lecture in the independent assi
     await page.getByRole('button', { name: '获取帮助', exact: true }).first().click();
     await expect(page).toHaveURL(/\/studio\?[^#]*mode=instant/);
     await expect(page.getByRole('region', { name: '当前讲座上下文' })).toContainText('社会学思考');
-    await expect(page.getByRole('region', { name: '当前讲座上下文' })).toContainText('U1·L1');
+    await expect(page.getByRole('region', { name: '当前讲座上下文' })).toContainText('第 1 单元 · 第 1 讲');
     await expect(page.getByLabel('想一起看看什么')).toBeEnabled();
     expect(classroomPosts).toEqual([]); expect(errors).toEqual([]);
     await page.reload(); await expect(page.getByRole('region', { name: '当前讲座上下文' })).toContainText('社会学思考'); await expect(input(page)).toBeEnabled();

@@ -36,7 +36,10 @@ export function MaterialsWorkspace({ identity, context, overview, onChanged, onO
       {tab === 'papers' && <LibraryStudio key={key} embedded context={context} />}
       {['files', 'packs'].includes(tab) && (!overview.selected || independent) && <section className="workspace-materials-condition"><h2>这类学案与知识点白板需要已确认的学习范围</h2><p>个人PDF和文字可以在学习资料中阅读、核对原文并创建课程。</p><button className="workspace-button" onClick={() => choose('personal')}>查看我的资料</button></section>}
       {tab === 'files' && overview.selected && !independent && <PdfMaterialLab key={key} studentId={overview.selected.id} subject={overview.selected.subject} materials={overview.materials.filter(material => material.kind !== 'text')} atoms={overview.selected.atoms} onChanged={onChanged} onOpenWhiteboard={onOpenWhiteboard} onError={onError} />}
-      {tab === 'packs' && overview.selected && !independent && <LearningPackStudio key={key} studentId={overview.selected.id} subject={overview.selected.subject} atoms={overview.selected.atoms} estimates={overview.selected.estimates} materials={overview.materials} packs={overview.studyPacks} onChanged={onChanged} onError={onError} />}
+      {tab === 'packs' && overview.selected && !independent && <LearningPackStudio key={key} ownerId={identity.id}
+        studentId={overview.selected.id} subject={overview.selected.subject} atoms={overview.selected.atoms}
+        estimates={overview.selected.estimates} materials={overview.materials} packs={overview.studyPacks}
+        onChanged={onChanged} onError={onError} />}
     </div>
   </section>;
 }

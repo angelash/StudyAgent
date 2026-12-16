@@ -7,11 +7,13 @@ import { ClassroomFigure } from './diagram';
 import { ClassroomMathFigureView } from './math-figure';
 import { ClassroomImage } from './board-step';
 import { ClassroomIcon } from './icons';
+import { Correction, type RecordCorrection } from './correction';
 import './practice-review.css';
 
 export function PracticePanel({ questions, answers, questionIndex, selected, hinted, hintReceipts = [], busy, standalone, lessonId, assessment, verificationHref,
   contentStatus, notice, recovery, onDismiss, onCurrent, onLearn, onIndex, onSelect, onHint, onAnswer, onClose, onAssistant,onSource,
-  assistantOpen = false, assistantButtonRef, inactive = false, onDiscuss }: {
+  assistantOpen = false, assistantButtonRef, inactive = false, onDiscuss, corrections = [], onCorrect }: {
+  corrections?:ClassroomSessionView['corrections']; onCorrect?:RecordCorrection;
   onDiscuss?: (id: string, focus: 'reason' | 'transfer') => void;
   questions: ClassroomQuestion[]; answers: ClassroomAnswerReceipt[]; questionIndex: number;
   selected: Record<string, number[]>; hinted: string[]; busy: boolean; standalone: boolean; lessonId: string;
@@ -57,15 +59,18 @@ export function PracticePanel({ questions, answers, questionIndex, selected, hin
     <span>题目、首次作答和评分仍按当时的内容保存。</span>{contentStatus === 'archived' && onCurrent && <button onClick={onCurrent}>打开新版内容</button>}</aside>;
   const message = notice && <aside className="cl-practice-notice" role="alert"><span>{notice}</span>{onDismiss && <button aria-label="关闭练习提示" onClick={onDismiss}>×</button>}</aside>;
   if (showSummary && summary.complete) return <section ref={panelRef} inert={inactive} className={'cl-practice-layout' + (standalone ? ' cl-practice-full' : '')} aria-label="课堂练习复盘" data-many={questions.length > 8}>
-    {heading}{message}{recovery}{version}<div className="cl-practice-card cl-review-card"><span className="cl-review-eyebrow">{assessment ? 'UNIT CHECK' : 'PRACTICE'} / 本次记录</span>
+    {heading}{message}{recovery}{version}<div className="cl-practice-card cl-review-card"><span className="cl-review-eyebrow">{assessment ? '单元核查' : '随堂练习'} / 本次记录</span>
       <h2>先看清这次，再决定下一步。</h2><p>{assessment?.notice ?? '以下只汇总本组首次作答。提示、跳过和答错分别保留，不由正确率直接判断稳定掌握。'}</p>
       <dl className="cl-review-counts"><div><dt>已记录</dt><dd>{summary.answered}/{summary.total}</dd></div><div><dt>独立答对</dt><dd>{summary.independentCorrect}</dd></div><div><dt>答错</dt><dd>{summary.incorrect}</dd></div><div><dt>跳过</dt><dd>{summary.skipped}</dd></div><div><dt>不会</dt><dd>{summary.dontKnow}</dd></div><div><dt>使用帮助</dt><dd>{summary.assisted}</dd></div></dl>
       <p className="cl-review-note">“使用帮助”可能与答对、答错、跳过或不会重合。回看和重新选择不会覆盖首次提交。</p>
+      <p className="cl-review-note">已看过教学稿答案 {answers.filter(value=>value.answerExposure).length} 题 · 已订正正确 {corrections.filter(value=>value.correct).length} 题。
+        订正只用于复习。能力验证要另做未见过的题，按原计划复测。</p>
       <h3>{summary.reviewQuestionIds.length ? '先复盘这些题' : '本组没有答错、跳过、不会或辅助作答'}</h3>
       <ol className="cl-review-items">{summary.reviewQuestionIds.map(id => {
         const question = questions.find(question => question.id === id)!, answer = answers.find(answer => answer.questionId === id)!;
         const index = questions.findIndex(question => question.id === id);
         return <li key={id}><div><span>第{index + 1}题 · {answer.disposition === 'dont_know' ? '不会' : answer.skipped ? '跳过' : answer.correct ? '辅助答对' : '答错'}{answer.hintUsed && !answer.correct ? ' · 使用过帮助' : ''}</span>
+          {corrections.some(value=>value.questionId===id&&value.correct)&&<small> · 已订正，保留首答</small>}
           <h4>{question.topic?.title ?? question.prompt}</h4><p>{answer.explanation}</p></div><div className="cl-review-item-actions"><button onClick={() => selectQuestion(index)}>回看第{index + 1}题</button>
             {question.topic && onLearn && <button onClick={() => onLearn(question.topic!.lessonId)}>回到相关微课</button>}</div></li>;
       })}</ol>
@@ -108,6 +113,9 @@ export function PracticePanel({ questions, answers, questionIndex, selected, hin
         <small>{receipt.answerExposure==='authorship'?
           '你曾打开这份教学稿的答案，作答保留为已接触答案的学习记录，不计独立成功。'
           :receipt.hintUsed ? receipt.hintLevel ? `本题使用过提示，已读${receipt.hintLevel}级提示，记为辅助作答。` : '本题使用过帮助，记为辅助作答。' : '已保留首次作答。'}</small>
+        {onCorrect && !!receipt.correctIndices?.length && (!receipt.correct || receipt.hintUsed || receipt.answerExposure) &&
+          <Correction key={item.id+':'+corrections.length} item={item} history={corrections.filter(value=>value.questionId===item.id)}
+            busy={busy} record={onCorrect}/>}
         {standalone && receipt.correctIndices && <details className="cl-feedback-details"><summary>逐项对照选择与解释</summary><ol>{item.options.map((option,index)=><li key={index}><span>{index + 1}. {option}</span><small id={item.id + '-feedback-' + index} className="cl-option-feedback">{feedbackAt(index)}</small></li>)}</ol></details>}
         {receipt.sourceReferences?.map((source,index)=><article className="cl-check-citation" key={index}><p>{source.quote}</p>{onSource&&<button onClick={()=>onSource(source.sourceKey)}>核对本题原文 {index+1} ↗</button>}</article>)}
       </div> : <><button className="cl-hint-button" disabled={busy || helpLevel >= helpCount} onClick={() => onHint(item.id, helpLevel + 1)}>{helpLevel >= helpCount ? '提示已读完' : helpLevel ? '再给我一个提示' : '先给我一个提示'}</button>

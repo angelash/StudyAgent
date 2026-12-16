@@ -37,7 +37,7 @@ const averageFixture=require('./course-craft-average-fixture.cjs');
     if(!input.classroomBoard){
       let context;try{context=JSON.parse(input.context);}catch{return originalReply(input);}
       const ordinary=context&&Object.hasOwn(context,'currentQuestion')&&Object.hasOwn(context,'evidenceIds')&&Object.hasOwn(context,'scope');
-      return ordinary?ordinaryReply(input):originalReply(input);
+      return ordinary||input.assistantPractice||context?.priorExplanation?ordinaryReply(input):originalReply(input);
     }
     const count=(turnAttempts.get(input.message)??0)+1;turnAttempts.set(input.message,count);
     if(count===1&&input.message.includes('[fail-turn-once]'))throw new Error('Synthetic turn failure');

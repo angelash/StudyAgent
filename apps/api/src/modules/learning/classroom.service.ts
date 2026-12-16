@@ -36,7 +36,7 @@ export type ClassroomSessionRecord = ClassroomSession & {
   answerKeys: Record<string, { answer: number | number[]; explanation: string; optionExplanations?: string[];sourceReferences?:Array<{sourceKey:string;quote:string}>;quick?:QuickKey }>;
   hintKeys?: Record<string, string[]>;
   sourceCheckSources?: CourseSourceSnapshot[];
-  requests: Array<{ key: string; hash: string; kind: 'answer' | 'chat' | 'turn' | 'hint' | 'presentation' | 'quick-check'; messageId?: string; questionId?: string }>;
+  requests: Array<{ key: string; hash: string; kind: 'answer' | 'chat' | 'turn' | 'hint' | 'presentation' | 'quick-check' | 'correction'; messageId?: string; questionId?: string }>;
 };
 
 @Injectable()
@@ -303,6 +303,38 @@ export class ClassroomService {
       row.revision++; row.updatedAt = new Date().toISOString();
     }
     row.requests.push({ key: command.requestKey, hash, kind: 'answer', questionId: command.questionId });
+    return this.view(row);
+  }
+
+  correct(user:InMemoryUserAccount,id:string,input:unknown) {
+    const row=this.record(user,id);
+    const command=validate(z.object({
+      questionId:z.string().min(1).max(200), selectedIndices:z.array(z.number().int().min(0).max(20)).nonempty().max(21),
+      previousCount:z.number().int().min(0).max(9), requestKey:z.string().min(8).max(180)
+    }).strict(),input);
+    const {questionId,previousCount,requestKey}=command;
+    const hash=createHash('sha256').update(JSON.stringify([questionId,previousCount,[...command.selectedIndices].sort((a,b)=>a-b)])).digest('hex');
+    const replay=row.requests.find(entry=>entry.key===requestKey);
+    if(replay) {
+      if(replay.kind!=='correction'||replay.hash!==hash) throw new ConflictException('请求标识已被其他操作使用');
+      return this.view(row);
+    }
+    const question=row.lesson.questions.find(item=>item.id===questionId);
+    const first=row.answers.find(answer=>answer.questionId===questionId);
+    // Use only the explanation already visible on this exact receipt. Never open a key to grade a correction.
+    if(!question||!first?.correctIndices?.length) throw new ConflictException('先完成首次作答并查看本题讲解。');
+    const history=row.corrections?.filter(item=>item.questionId===questionId)??[];
+    if(history.length!==previousCount||history.at(-1)?.correct) throw new ConflictException('订正记录已更新，请重新打开课堂查看。');
+    let selectedIndices:number[];
+    try {
+      selectedIndices=normalizeClassroomSelection(question.selectionMode??'single',question.options.length,command.selectedIndices,'answered');
+    } catch { throw new BadRequestException('请按本题要求重新选择。'); }
+    const correct=selectedIndices.length===first.correctIndices.length&&selectedIndices.every(index=>first.correctIndices!.includes(index));
+    const at=new Date().toISOString();
+    (row.corrections??=[]).push({questionId,at,selectedIndices,correct});
+    row.requests.push({key:requestKey,hash,kind:'correction',questionId});
+    row.updatedAt=at;
+    row.revision++;
     return this.view(row);
   }
 

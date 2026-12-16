@@ -21,6 +21,9 @@ export class ClassroomController {
   @Post('sessions/:id/quick-checks') quickCheck(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() input: unknown) {
     return this.classroom.quickCheck(req.user,id,input);
   }
+  @Post('sessions/:id/corrections') correct(@Req() req: AuthenticatedRequest, @Param('id') id:string, @Body() input:unknown) {
+    return this.classroom.correct(req.user,id,input);
+  }
   @Post('sessions/:id/answers') answer(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() input: unknown) {
     return this.classroom.answer(req.user, id, input);
   }

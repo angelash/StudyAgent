@@ -112,6 +112,20 @@ describe('private verbatim notes preserve complete sources and recover original 
     const otherSession = await open(other); await call('get', root(otherSession) + '?cursor=' + first.nextCursor, undefined, other, 400);
   });
 
+  it('filters private review cards by prefix before paging and excludes unavailable original replies',async()=>{
+    const session=await open(),[message]=await save(session,[{}]);
+    const create=async(title:string)=>call('post',root(session),{...await command(session,[message]),title});
+    const first=await create('复习卡 · 条件'),second=await create('复习卡 · 结论');
+    const url=root(session)+'?titlePrefix='+encodeURIComponent('复习卡 · ');
+    const page=await call('get',url+'&pageSize=1');
+    expect(page.items.map((item:any)=>item.id)).toEqual([first.noteId]);
+    expect((await call('get',url+'&cursor='+page.nextCursor)).items[0].id).toBe(second.noteId);
+    await call('get',root(session)+'?cursor='+page.nextCursor,undefined,owner,400);
+    await call('get',url,undefined,other,404);
+    await store.transaction(()=>{store.find('assistantMessages',{id:message.id}).reviewStatus='withdrawn';});
+    expect((await call('get',url)).items).toEqual([]);
+  });
+
   it('denies another guardian private notes and retains the exact old chemistry scope and primary profile', async () => {
     const student = (await call('post', '/students', { nickname: '匿名笔记档案', grade: 4, preferredSessionMinutes: 15, defaultVersionMap: { math: '', chinese: '', english: '' } })).profile;
     const definitions = src('modules/diagnostics/chemistry-curriculum').buildChemistryCurriculum(), course = src('modules/learning/chemistry-course').buildChemistryCourse(student.id, definitions.map((d: any) => d.atom));

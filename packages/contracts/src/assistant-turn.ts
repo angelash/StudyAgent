@@ -18,7 +18,13 @@ export type AssistantSourcePreview = { reference: AssistantSourceReference; curr
   sections: Array<{ key: string; title: string; targetId: string; phase?: 'orient' | 'concept' | 'example' | 'contrast' | 'check' | 'transfer'; blocks: AssistantTeachingBlock[] }> };
 export type AssistantReply = { reply: string; source: AssistantReplySource; evidenceIds: string[]; modelId: string | null; modelName: string | null;
   sourceReferences?: AssistantSourceReference[] };
+export type AssistantFeedback = {messageId:string;action:'example'|'practice'};
+export type AssistantQuickQuestion = {
+  id:string; prompt:string; options:string[]; hint?:string;
+  answer?:{selectedIndex:number;correctIndex:number;correct:boolean;explanation:string;optionFeedback?:string;hintUsed:boolean;at:string};
+};
 export type AssistantHistoryMessage = { id: string; sessionId: string; sender: 'user' | 'assistant'; content: string; createdAt: string;
+  feedback?:AssistantFeedback; quickQuestions?:AssistantQuickQuestion[];
   reviewStatus?: 'pending'|'restored'|'withdrawn';
   sequence?: number; source?: AssistantReplySource; modelId?: string | null; modelName?: string | null; evidenceIds?: string[]; assistanceRecorded?: boolean; inReplyTo?: string;
   sourceReferences?: AssistantSourceReference[] };
@@ -37,8 +43,9 @@ export type AssistantCourseDescriptor = AssistantCourseSummary & { sessionId?: s
   targets: Array<{ id: string; title: string; objective: string; atomId?: string; atomVersion?: number }>;
   parts: Array<{ key: string; title: string; targetId: string; selectedCharacters?: number }> };
 export type AssistantContextView = { contextVersion: string; location: AssistantLocation; lecture?: AssistantLectureSummary; course?: AssistantCourseSummary };
-export type AssistantTurnCommand = { requestKey: string; message: string; modelId: string; contextVersion: string; desktopModelId?: string };
+export type AssistantTurnCommand = { requestKey: string; message: string; modelId: string; contextVersion: string; desktopModelId?: string; feedback?:AssistantFeedback };
 export type AssistantTurnView = DesktopProjectView & { id: string; sessionId: string; requestKey: string; message: string; requestedModelId: string | null;
+  feedback?:AssistantFeedback;
   modelId: string | null; modelName: string; source: AssistantReplySource; contextVersion: string; location: AssistantLocation;
   status: 'queued' | 'running' | 'validating' | 'completed' | 'failed' | 'cancelled' | 'cancelling'; revision: number;
   createdAt: string; updatedAt: string; userMessageId?: string; assistantMessageId?: string;

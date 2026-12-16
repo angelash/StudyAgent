@@ -6,12 +6,22 @@ import { taskErrorText, taskRequest } from './model-task-feedback';
 
 type Draft={version:1;ownerId:string;scope:string;sessionId:string;input:string;pending:AssistantTurnCommand|null;lastTurnId:string|null};
 type VerifySubmission = (command: AssistantTurnCommand, signal: AbortSignal) => Promise<boolean>;
+type Followup = NonNullable<AssistantTurnCommand['feedback']>;
+const prompts = {
+  example: '请针对这条解释再举一个不同的具体例子，说明哪些条件相同，哪些条件不同。',
+  practice: '请围绕这条解释设计两道短题，分别检查基本理解和新情境中的应用。'
+};
 const active=(turn:AssistantTurnView|null)=>!!turn&&['queued','running','validating','cancelling'].includes(turn.status);
 const order=(a:AssistantHistoryMessage,b:AssistantHistoryMessage)=>a.createdAt===b.createdAt?(a.sequence!==undefined&&b.sequence!==undefined?a.sequence-b.sequence:a.id===b.id?0:a.id>b.id?1:-1):a.createdAt>b.createdAt?1:-1;
 function decode(raw:string,ownerId:string,scope:string):Draft|null {
   if(raw.length>20000)return null;const v=JSON.parse(raw) as Draft;
   if(v.version!==1||v.ownerId!==ownerId||v.scope!==scope||typeof v.sessionId!=='string'||v.sessionId.length>180||typeof v.input!=='string'||v.input.length>3000||!(v.lastTurnId===null||typeof v.lastTurnId==='string'&&v.lastTurnId.length<=180))return null;
   if(v.pending!==null&&(!v.pending||typeof v.pending!=='object'))return null;
+  if (v.pending?.feedback) {
+    const { messageId, action } = v.pending.feedback;
+    if (typeof messageId !== 'string' || !messageId || messageId.length > 180 || !['example','practice'].includes(action) ||
+      v.pending.message !== prompts[action] || v.pending.modelId?.startsWith('personal-')) return null;
+  }
   if(v.pending?.desktopModelId !== undefined && (v.pending.modelId !== 'personal-portal-project' ||
     typeof v.pending.desktopModelId !== 'string' || !/^(?!auto$|api-|personal-|teaching-)[a-z0-9][a-z0-9._:-]{0,179}$/i.test(v.pending.desktopModelId))) return null;
   if(v.pending){const p=v.pending;if(typeof p.requestKey!=='string'||p.requestKey.length<8||p.requestKey.length>180||typeof p.message!=='string'||!p.message.trim()||p.message.length>3000||typeof p.modelId!=='string'||!p.modelId||p.modelId.length>180||!/^[a-f0-9]{64}$/.test(p.contextVersion))return null;}
@@ -50,7 +60,8 @@ export function useAssistantConversation({open,ownerId,scope,context,readOnly=fa
   function accept(next:AssistantTurnView,save=true,select=true){
     if(select)setTurn(old=>old?.id===next.id&&old.revision===next.revision&&old.task?.version===next.task?.version&&old.status===next.status?old:next);
     setTurns(old=>old?{...old,turns:[next,...old.turns.filter(t=>t.id!==next.id)]}:null);
-    if(select&&save&&!historical&&!readOnly&&!mismatchRef.current&&(!draft.current?.pending||draft.current.pending.requestKey===next.requestKey)){const clear=draft.current?.pending?.requestKey===next.requestKey&&draft.current.input.trim()===next.message;
+    if(select&&save&&!historical&&!readOnly&&!mismatchRef.current&&(!draft.current?.pending||draft.current.pending.requestKey===next.requestKey)){
+      const clear = draft.current?.pending?.requestKey === next.requestKey && !draft.current.pending.feedback && draft.current.input.trim() === next.message;
       if(draft.current?.lastTurnId!==next.id||draft.current?.pending)write({lastTurnId:next.id,pending:null,...(clear?{input:''}:{})});if(clear)setInputState('');setPending(null);}
   }
   async function page(id:string,before:string|null=null,query='',replace=false){
@@ -130,7 +141,7 @@ export function useAssistantConversation({open,ownerId,scope,context,readOnly=fa
     timer=setTimeout(()=>void poll(),750);return()=>{alive=false;if(timer)clearTimeout(timer);};
   },[open,matches,suspended,pollingTurn?.id,pollingTurn?.status,turn?.id,viewSessionId,historical,readOnly]);
   function change(value:string){setInputState(value);write({input:value});}
-  async function submit(modelId:string,recover=false,desktopModelId?:string,verify?:VerifySubmission){
+  async function submit(modelId:string,recover=false,desktopModelId?:string,verify?:VerifySubmission,feedback?:Followup){
     if(!sessionId||busy||historical||mismatch||readOnly)return;setBusy(true);setError('');setNotice('');setSuspended(false);const revision=epoch.current;
     try{
       let command=recover?draft.current?.pending:null;
@@ -148,9 +159,14 @@ export function useAssistantConversation({open,ownerId,scope,context,readOnly=fa
           return;
         }
       }
-      if(!command){if(!input.trim())return;const current=await call<AssistantContextView>('/ai/assistant/sessions/'+sessionId+'/context');if(revision!==epoch.current)return;
+      if(!command){
+        const message = feedback ? prompts[feedback.action] : input.trim();
+        if (!message || feedback && (modelId.startsWith('personal-') || !messages.some(m =>
+          m.id === feedback.messageId && m.sender === 'assistant' && m.sessionId === sessionId &&
+          (!m.reviewStatus || m.reviewStatus === 'restored') && !m.modelId?.startsWith('personal-')))) return;
+        const current=await call<AssistantContextView>('/ai/assistant/sessions/'+sessionId+'/context');if(revision!==epoch.current)return;
         setCurrentCourse(current.course);if(current.course?.canSend===false)throw Error(current.course.blocked?.message??'课程教学或发布语境已变化，请保留问题并重新核对当前版本。');
-        command={requestKey:crypto.randomUUID(),message:input.trim(),modelId,desktopModelId,contextVersion:current.contextVersion};
+        command={requestKey:crypto.randomUUID(),message,modelId,desktopModelId,contextVersion:current.contextVersion,...(feedback ? {feedback} : {})};
       }
       // Keep the send lock during verification. A stale connection must not create a pending turn.
       if (verify) {
@@ -223,6 +239,11 @@ export function useAssistantConversation({open,ownerId,scope,context,readOnly=fa
       activeQuery.current='';setMessages(value.messages.sort(order));setCursor(value.nextCursor);setLocation(value.location);setMessageAnchor(id);
     }catch(e){if(revision===epoch.current)setError(taskErrorText(e));}finally{if(revision===epoch.current)setBusy(false);}
   }
+  function updateQuickQuestions(reply: AssistantHistoryMessage) {
+    if (!reply.quickQuestions || reply.sender !== 'assistant' || reply.sessionId !== sessionId || readOnly || historical) return;
+    setMessages(old => old.map(item => item.id === reply.id && item.sessionId === reply.sessionId &&
+      (!item.reviewStatus || item.reviewStatus === 'restored') ? { ...item, quickQuestions: reply.quickQuestions } : item));
+  }
   async function reviewReply(message: AssistantHistoryMessage, category: 'incorrect' | 'unsafe' | 'privacy') {
     if (!ownerId || !viewSessionId || loading || busy || !matches || message.sessionId !== viewSessionId ||
       message.sender !== 'assistant' || message.reviewStatus) return;
@@ -262,6 +283,7 @@ export function useAssistantConversation({open,ownerId,scope,context,readOnly=fa
   function newScope(){download();if(readOnly){setNotice('原讲座只读。原稿已保留，请打开当前讲座版本后重新提问。');return;}write({sessionId,pending:null,lastTurnId:null});setPending(null);setMismatch(false);mismatchRef.current=false;setError('');setNotice('已发起原提问副本下载，当前文字可在新上下文中重新发送。');}
   function editOriginal(){if(!turn||pending||historical||readOnly||active(turn))return;if(input&&input.trim()!==turn.message){download();setNotice('已发起当前草稿副本下载，原问题已放入输入框。');}change(turn.message);}
   function browse(id:string|null,target:string|null=null,anchor:string|null=null){setHistorical(id);setHistoryTarget(target);setMessageAnchor(anchor);setSelectionRevision(n=>n+1);}
-  return {input,change,messages,turn,turns,pending,sessionId,viewSessionId,historical,browse,messageAnchor,matches,loading,busy,suspended,error,storageNotice,notice,cursor,location,currentCourse,mismatch,newScope,readOnly,
+  return {input,change,messages,turn,turns,pending,sessionId,viewSessionId,historical,browse,messageAnchor,matches,loading,busy,suspended,
+    error,storageNotice,notice,cursor,location,currentCourse,mismatch,newScope,readOnly,updateQuickQuestions,
     waiting:active(turn)||!!turns?.turns.some(active),locateMessage,reviewReply,submit,control,stopWaiting,resume,older,searchMessages,resetMessages,moreTurns,download,editOriginal,selectTurn:(value:AssistantTurnView)=>{accept(value,!historical);setSuspended(false);}};
 }

@@ -8,6 +8,7 @@ import { validate } from '../../common/validation';
 import { InMemoryStoreService, type InMemoryAuthSession, type InMemoryUserAccount } from '../../infrastructure/in-memory-store.service';
 import { StudentsService } from '../students/students.service';
 import { AiService } from './ai.service';
+import { assistantQuickAction, feedbackSchema, feedbackSource, quickSchema } from './assistant-feedback';
 import { assertPersonalVersion } from './assistant-connections';
 import { desktopProjectView } from './desktop-project-view';
 import { desktopAuthorization } from './xiaojiu-project';
@@ -17,7 +18,7 @@ import { assistantDigest, assistantTurnKind, assistantWorkerPort, type Assistant
 
 const commandSchema=z.object({requestKey:z.string().min(8).max(180),message:z.string().trim().min(1).max(3000),
   modelId:z.string().trim().min(1).max(180),contextVersion:z.string().regex(/^[a-f0-9]{64}$/),
-  desktopModelId:desktopModelSchema.optional()}).strict();
+  desktopModelId:desktopModelSchema.optional(),feedback:feedbackSchema.optional()}).strict();
 
 const activeStates=new Set(['queued','running','retry_wait','cancel_requested']);
 const compare=(a:string,b:string)=>a===b?0:a>b?1:-1;
@@ -36,12 +37,14 @@ export function assistantAuthority(store:InMemoryStoreService,students:StudentsS
   const remote = turn.prepared.portalRequest?.prior;
   if (remote && portalIncludesHiddenReply(store,session.id,remote.conversationId))
     throw new ConflictException('原项目对话包含复核中的回答，请重新提问');
+  if(session.status!=='active'||session.studentId!==turn.studentId)throw new ForbiddenException('原助教会话已不可用');
+  if (turn.feedback && feedbackSource(store,turn.prepared,turn.feedback).fingerprint!==turn.prepared.feedback?.fingerprint)
+    throw new ConflictException('原回答已变化，请重新选择。');
   if (turn.prepared.history.length) {
     const hidden = store.select('assistantMessages',{sessionId:session.id,reviewStatus:['pending','withdrawn']});
     if (hidden.some(row=>turn.prepared.history.some(item=>item.role==='assistant' && item.content===row.content)))
       throw new ConflictException('原回答已进入复核，请重新提问');
   }
-  if(session.status!=='active'||session.studentId!==turn.studentId)throw new ForbiddenException('原助教会话已不可用');
   if(auth.bindingId&&!store.find('bindings',{id:auth.bindingId,studentId:turn.studentId,parentUserId:auth.guardianId??user.id,status:'active'}))throw new ForbiddenException('原监护授权已撤回');
   if(user.role==='student'){
     const guardian=store.find('users',{id:auth.guardianId,status:'active',role:['parent','admin']});
@@ -96,7 +99,7 @@ export class AssistantTurnService {
         () => assertPersonalVersion(turn.ownerUserId, turn.prepared), () => status === 'completed' ? turn.portalLink : undefined)
       : {};
     return {id,sessionId,requestKey,message,requestedModelId,modelId,modelName,source,contextVersion,location,revision,createdAt,updatedAt,userMessageId,assistantMessageId,status,
-      ...desktop,
+      ...desktop,...(turn.feedback ? {feedback:turn.feedback} : {}),
       task:task?{state:task.state,generation:task.generation,version:task.version,errorCode:task.errorCode}:null};
   }
   private record(user:InMemoryUserAccount,sessionId:string,id:string){
@@ -129,11 +132,22 @@ export class AssistantTurnService {
     const binding=this.store.find('bindings',{studentId,parentUserId:auth.guardianId??user.id,status:'active'});
     if(!binding)throw new ForbiddenException('监护授权不存在');auth.bindingId=binding.id;return auth;
   }
+  quickQuestion(user:InMemoryUserAccount,sessionId:string,input:unknown) {
+    const command=validate(quickSchema,input);
+    this.ai.assertSessionOwner(sessionId,user);
+    const turn=this.store.find('assistantTurns',{sessionId,ownerUserId:user.id,assistantMessageId:command.messageId});
+    const message=this.store.find('assistantMessages',{sessionId,id:command.messageId,sender:'assistant'});
+    if (!turn || !message) throw new NotFoundException('找不到这条练习回答。');
+    assistantAuthority(this.store,this.students,this.ai,turn);
+    return assistantQuickAction(turn,message,command);
+  }
   async create(user:InMemoryUserAccount,sessionId:string,input:unknown,authSession?:InMemoryAuthSession,legacy=false,localDesktop=false,
     httpsLoginId?: string){
     const c=legacy?validate(commandSchema.extend({modelId:commandSchema.shape.modelId.nullable()}),input):validate(commandSchema,input);
     if (c.desktopModelId && c.modelId !== portalProject) throw new BadRequestException('请先选用小九工作台项目连接');
-    const commandHash=assistantDigest([sessionId,c.message,c.modelId,c.contextVersion,...(c.desktopModelId ? [c.desktopModelId] : [])]);
+    if (legacy && c.feedback) throw new BadRequestException('请从即时助教的原回答继续。');
+    const commandHash=assistantDigest([sessionId,c.message,c.modelId,c.contextVersion,...(c.desktopModelId ? [c.desktopModelId] : []),
+      ...(c.feedback ? [c.feedback] : [])]);
     if (isPortal(c.modelId)) {
       if (legacy || (c.modelId === portalProject && !localDesktop && (!httpsLoginId || httpsLoginId !== authSession?.id ||
           !desktopAuthorization(user.id)?.httpsProject)))
@@ -146,6 +160,7 @@ export class AssistantTurnService {
       if(this.store.find('assistantMessages',{sessionId,requestKey:c.requestKey,sender:'user'}))throw new ConflictException('该请求对应历史消息，请从历史读取');
       await this.assertIdle(user.id);
       const prepared=this.ai.prepareAssistant(sessionId,c.message,c.modelId??undefined);
+      if (c.feedback) prepared.feedback=feedbackSource(this.store,prepared,c.feedback);
       if(prepared.contextVersion!==c.contextVersion)throw new ConflictException('学习上下文已变化，请先读取当前状态并核对问题');
       const turns=this.store.select('assistantTurns',{ownerUserId:user.id}),today=new Date().toISOString().slice(0,10),paired=new Set(turns.map(t=>t.userMessageId));
       if (isPortal(prepared.modelId)) {
@@ -168,6 +183,7 @@ export class AssistantTurnService {
       if(legacyCount+turns.filter(t=>t.createdAt.startsWith(today)).length>=100)throw new BadRequestException('今天的助教对话已达到100条，可以继续使用评测与指导计划');
       const now=new Date().toISOString(),id=this.store.nextId('assistant_turn'),inputHash=assistantDigest([commandHash,prepared]),authorization=this.authorization(user,session.studentId,authSession);
       const turn:AssistantTurnRecord={id,sessionId,ownerUserId:user.id,studentId:session.studentId,requestKey:c.requestKey,message:c.message,requestedModelId:c.modelId,
+        ...(c.feedback ? {feedback:c.feedback} : {}),
         modelId:prepared.modelId,modelName:prepared.modelName,source:prepared.execution,contextVersion:c.contextVersion,location:this.location(sessionId,user),
         status:'queued',revision:0,createdAt:now,updatedAt:now,taskId:this.store.nextId('task'),inputHash,commandHash,prepared,authorization};
       this.store.append('assistantTurns',turn);

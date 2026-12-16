@@ -93,19 +93,27 @@ export class AssistantNoteService {
   get(user: InMemoryUserAccount, sessionId: string, id: string, auth: InMemoryAuthSession) { return this.view(this.record(user, sessionId, id, auth)); }
   list(user: InMemoryUserAccount, sessionId: string, input: unknown, auth: InMemoryAuthSession): AssistantNotePage {
     this.authority(user, sessionId, auth);
-    const query = validate(assistantNoteListSchema, input), rows = this.store.select('assistantArtifactDrafts', { ownerUserId: user.id, sessionId });
+    const query = validate(assistantNoteListSchema, input);
+    let rows = this.store.select('assistantArtifactDrafts', { ownerUserId: user.id, sessionId });
     if (rows.length > 10000) throw new BadRequestException('笔记列表超过当前检索预算，请保留原位置；没有截断记录');
+    const prefix=query.titlePrefix;
+    if (prefix) {
+      const available=new Set(this.store.select('assistantMessages',{sessionId})
+        .filter(message=>message.reviewStatus!=='withdrawn' && message.reviewStatus!=='pending').map(message=>message.id));
+      rows=rows.filter(row=>row.title.startsWith(prefix) && row.origin.messages.every(message=>available.has(message.id)));
+    }
+    const cursorScope=prefix ? 'assistant-note-filter:'+prefix : 'assistant-note-page-v1';
     let start = 0;
     if (query.cursor) {
       let cursor: unknown;
       try { const raw = Buffer.from(query.cursor, 'base64url'); if (raw.toString('base64url') !== query.cursor) throw Error(); cursor = JSON.parse(raw.toString('utf8')); } catch { throw new BadRequestException('笔记翻页位置无效'); }
-      if (!Array.isArray(cursor) || cursor.length !== 4 || cursor[0] !== 'assistant-note-page-v1' || cursor[1] !== user.id || cursor[2] !== sessionId || typeof cursor[3] !== 'string')
+      if (!Array.isArray(cursor) || cursor.length !== 4 || cursor[0] !== cursorScope || cursor[1] !== user.id || cursor[2] !== sessionId || typeof cursor[3] !== 'string')
         throw new BadRequestException('笔记翻页位置与当前账号或会话不一致');
       const position = rows.findIndex(row => row.id === cursor[3]); if (position < 0) throw new ConflictException('原翻页位置已不可用，请重新读取笔记列表'); start = position + 1;
     }
     const page = rows.slice(start, start + query.pageSize);
     return { items: page.map(row => this.summary(row)), nextCursor: start + page.length < rows.length
-      ? Buffer.from(JSON.stringify(['assistant-note-page-v1', user.id, sessionId, page.at(-1)!.id])).toString('base64url') : null };
+      ? Buffer.from(JSON.stringify([cursorScope, user.id, sessionId, page.at(-1)!.id])).toString('base64url') : null };
   }
   creationReceipt(user: InMemoryUserAccount, sessionId: string, key: string, auth: InMemoryAuthSession) {
     this.authority(user, sessionId, auth);

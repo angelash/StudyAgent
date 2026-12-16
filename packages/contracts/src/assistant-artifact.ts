@@ -51,6 +51,7 @@ export const assistantNoteConfirmSchema = z.object({
   acknowledgeReview: z.literal(true), requestKey: noteKey,
 }).strict();
 export const assistantNoteListSchema = z.object({
+  titlePrefix:z.string().min(1).max(160).optional(),
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
   cursor: z.string().min(1).max(1000).optional(),
 }).strict();

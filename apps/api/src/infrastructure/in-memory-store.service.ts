@@ -172,6 +172,8 @@ export type MissionAnswerRecord = {
 };
 
 export type AssistantMessage = {
+  feedback?:import('@study-agent/contracts').AssistantFeedback;
+  quickQuestions?:import('@study-agent/contracts').AssistantQuickQuestion[];
   id: string;
   sessionId: string;
   sender: 'user' | 'assistant';

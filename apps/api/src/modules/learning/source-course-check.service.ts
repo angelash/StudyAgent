@@ -8,15 +8,17 @@ import { StudentsService } from '../students/students.service';
 import { XiaojiuModelsService } from '../ai/xiaojiu-models.service';
 import { XiaojiuChatService } from '../ai/xiaojiu-chat.service';
 import { sourceCheckCourse,captureSourceCheckAuthorization,assertSourceCheckInputCurrent } from './source-course-check-access';
-import { prepareSourceCourseCheck,repeatsSourceCheck,sourceCheckTargetCounts,sourceCheckDigest,validateSourceCourseCheck,SOURCE_CHECK_CONTEXT_LIMIT } from './source-course-check-content';
+import { prepareSourceCourseCheck,repeatsArithmetic,repeatsSourceCheck,sourceCheckTargetCounts,sourceCheckDigest,validateSourceCourseCheck,SOURCE_CHECK_CONTEXT_LIMIT } from './source-course-check-content';
 import { setSourceCheckSlot,sourceCheckSlot,type SourceCourseCheckRecord } from './source-course-check-record';
 
 export const sourceCheckTaskKind='learning.source-check.generate';
 export function sourceCheckHasOverlap(store:InMemoryStoreService,row:SourceCourseCheckRecord,content:SourceCourseCheckContent){
   const peers=store.select('sourceCourseChecks',{courseId:row.courseId,status:['ready','published','superseded','withdrawn']});
-  return repeatsSourceCheck(content,row.id,peers);
+  const course=store.find('sourceCourses',{id:row.courseId});
+  const originals=course?.result?.lessons.flatMap(lesson=>lesson.questions)??[];
+  return repeatsArithmetic(content,originals)||repeatsSourceCheck(content,row.id,peers);
 }
-const duplicateMessage='有题干与本课程已有题目重复。请换一个情境重新出题，调整标点或选项顺序仍算同题。';
+const duplicateMessage='有题干与本课程已有题目重复。请换一个情境重新出题，只换算式里的数字、标点或选项顺序仍算同题。';
 const key=z.string().min(8).max(180),revision=z.number().int().min(0);
 const selection={modelId:z.string().trim().min(1).max(120).default('auto'),lessonIds:z.array(z.string().min(1).max(400)).min(1).max(6)};
 const prepareSchema=z.object({...selection,purpose:z.enum(['check','baseline']).default('check'),expectedRevision:revision,courseFingerprint:z.string().min(1).max(200),requestKey:key}).strict();

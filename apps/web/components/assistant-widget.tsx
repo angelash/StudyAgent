@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { AssistantDock } from '@study-agent/ui';
-import type { AssistantHistorySearch,AssistantTurnView,AssistantTeachingSelection } from '@study-agent/contracts';
+import type { AssistantFeedback, AssistantHistoryMessage, AssistantHistorySearch, AssistantTurnView, AssistantTeachingSelection } from '@study-agent/contracts';
 import { taskErrorText, taskRequest } from '../lib/model-task-feedback';
 import { useSessionUser } from '../lib/session-user';
 import { useAssistantConversation } from '../lib/assistant-conversation';
@@ -13,10 +13,19 @@ import { AssistantNotesPanel } from './assistant-notes';
 import { AssistantWhiteboardsPanel } from './assistant-whiteboards';
 import { AssistantGuidancePanel } from './assistant-guidance';
 import { AssistantPracticesPanel } from './assistant-practices';
+import { AssistantCardsPanel } from './assistant-cards';
+import { AssistantQuickQuestions } from './assistant-quick-questions';
+import './assistant-actions.css';
 import { AssistantConnections, allowPortalRequest, assistantConnectionNotice, assistantReplyLabel, portalModel, useAssistantConnections } from './assistant-connections';
 import './assistant-widget.css';
 
-export type AssistantComposerContext={conversation:ReturnType<typeof useAssistantConversation>;models:ReturnType<typeof useXiaojiuModels>;blocked:boolean};
+export type AssistantComposerContext = {
+  conversation: Omit<ReturnType<typeof useAssistantConversation>, 'submit'> & {
+    submit(modelId: string, recover?: boolean): Promise<void>;
+  };
+  models: ReturnType<typeof useXiaojiuModels>;
+  blocked: boolean;
+};
 type AssistantWidgetProps={userRole:'student'|'parent';studentId:string|null;subject?:'math'|'chinese'|'english'|'chemistry'|null;
   pageContext:'student_home'|'assessment'|'mission'|'review'|'weekly_report'|'classroom'|'studio'|'course';contextRefType?:'practice'|'diagnostic'|'plan'|'classroom_lecture'|'primary_unit'|'material_lesson'|null;
   contextRefId?:string|null;contextItemId?:string|null;title:string;subtitle:string;inline?:boolean;readOnly?:boolean;frozenLectureSessionId?:string;
@@ -33,6 +42,7 @@ function InlineAssistantFrame(props:React.ComponentProps<typeof AssistantDock>){
 export function AssistantWidget(props:AssistantWidgetProps){
   const identity=useSessionUser(),[open,setOpen]=React.useState(Boolean(props.inline)),[historyOpen,setHistoryOpen]=React.useState(false);
   const [notes,setNotes]=React.useState<{boundary:string;ids:string[]}|null>(null);
+  const [cards, setCards] = React.useState<{boundary:string;ids:string[]}|null>(null);
   const [whiteboards,setWhiteboards]=React.useState<{boundary:string;ids:string[]}|null>(null);
   const [guidance,setGuidance]=React.useState<{boundary:string;ids:string[]}|null>(null);
   const [practices,setPractices]=React.useState<{boundary:string;ids:string[]}|null>(null);
@@ -60,7 +70,7 @@ export function AssistantWidget(props:AssistantWidgetProps){
   }
   // The inline studio composer and the standard dock share this last check, including same-key recovery.
   const conversation = { ...current,
-    async submit(id:string, recover=false) {
+    async submit(id:string, recover=false, feedback?: AssistantFeedback) {
       const pending = recover ? current.pending : null;
       if (recover && !pending) return;
       if (!pending && (!models.available || id !== modelId)) return;
@@ -74,7 +84,7 @@ export function AssistantWidget(props:AssistantWidgetProps){
         if (!recover && (destination.current.modelId !== target || destination.current.desktop !== desktopModelId))
           throw Error('服务或型号已切换，原问题没有发送。请核对后再发送。');
         return allowPortalRequest(target, command.message, desktopModelId);
-      });
+      }, feedback);
     },
     editOriginal() {
       if (connectionOwner && current.turn) connections.restore(current.turn);
@@ -111,11 +121,54 @@ export function AssistantWidget(props:AssistantWidgetProps){
   const connectionNotice=t&&assistantConnectionNotice(t);
   const blocked=conversation.loading||conversation.busy||conversation.waiting||!!conversation.pending||!!conversation.historical||conversation.mismatch||
     !conversation.sessionId||Boolean(props.readOnly)||conversation.currentCourse?.canSend===false;
+  const teaching = ['studio', 'classroom', 'student_home', 'course'].includes(props.pageContext) &&
+    props.contextRefType !== 'practice' && props.contextRefType !== 'diagnostic';
+  const readOnly = Boolean(props.readOnly || conversation.historical || conversation.currentCourse?.canSend === false);
+  function openCards(ids: string[]) {
+    follow.current = false;
+    setNotes(null); setWhiteboards(null); setGuidance(null); setPractices(null);
+    setCards({ boundary: locationKey, ids });
+  }
+  function followup(messageId: string, action: AssistantFeedback['action']) {
+    if (blocked || !models.available) return;
+    follow.current = true;
+    void conversation.submit(modelId, false, { messageId, action });
+  }
+  function replyActions(message: AssistantHistoryMessage) {
+    const personal = modelId.startsWith('personal-') || message.modelId?.startsWith('personal-');
+    const differentApi = (modelId.startsWith('api-') || message.modelId?.startsWith('api-')) && message.modelId !== modelId;
+    const canAsk = !readOnly && teaching && message.sessionId === conversation.sessionId &&
+      Boolean(message.modelId && message.source && message.source !== 'rules');
+    const manual = '请再举一个不同的例子，并说明条件和结论。';
+    return <>
+      {message.feedback && <button type="button" className="assistant-original" onClick={() => {
+        follow.current = false; void conversation.locateMessage(message.feedback!.messageId);
+      }}>回看原解释 ↗</button>}
+      {!!message.quickQuestions?.length && identity && <AssistantQuickQuestions
+        key={locationKey + ':' + message.id} ownerId={identity.id} message={message}
+        readOnly={readOnly || !teaching} disabled={blocked} onUpdate={conversation.updateQuickQuestions}/>}
+      <div className="assistant-answer-actions">
+        {canAsk && !personal && !differentApi && <>
+          <button type="button" disabled={blocked || !models.available} onClick={() => followup(message.id, 'example')}>再举一个例子</button>
+          <button type="button" disabled={blocked || !models.available} onClick={() => followup(message.id, 'practice')}>练两题</button>
+        </>}
+        {canAsk && personal && <button type="button" disabled={blocked || conversation.input.length + manual.length >= 3000}
+          onClick={() => {
+            conversation.change([conversation.input, manual].filter(Boolean).join('\n'));
+            log.current?.closest('.learning-assistant')?.querySelector('textarea')?.focus();
+          }}>写入举例请求</button>}
+        <button type="button" disabled={Boolean(conversation.currentCourse?.blocked)} onClick={() => openCards([message.id])}>做复习卡</button>
+      </div>
+      {canAsk && differentApi && !personal && <small>选回原回答的模型，即可继续举例或练习。</small>}
+    </>;
+  }
   const Frame=props.inline?InlineAssistantFrame:AssistantDock;
   return <Frame title={props.title} subtitle={props.subtitle} open={open} compact onToggle={()=>setOpen(v=>!v)}>
     {!identity?<p role="status">{identity===undefined?'正在确认学习身份…':'请先进入学习或登录家长账号，再使用助教。'}</p>:!conversation.matches?<p role="status">正在切换到当前学习对话…</p>:
     <div className="learning-assistant" data-history={!!conversation.historical} data-empty={!conversation.messages.length&&!t&&!conversation.pending}>
-      <div className="assistant-toolbar"><span>{conversation.historical?'历史对话':'当前学习对话'}</span><button type="button" aria-expanded={historyOpen} onClick={toggleHistory}>查找历史</button>{locationSessionId&&<><button type="button" onClick={()=>{setGuidance(null);setPractices(null);setWhiteboards(null);setNotes({boundary:locationKey,ids:[]});}}>我的笔记</button><button type="button" onClick={()=>{setGuidance(null);setPractices(null);setNotes(null);setWhiteboards({boundary:locationKey,ids:[]});}}>对话白板</button><button type="button" onClick={()=>{setGuidance(null);setNotes(null);setWhiteboards(null);setPractices({boundary:locationKey,ids:[]});}}>对话练习</button><button type="button" onClick={()=>{setGuidance(null);setPractices(null);setNotes(null);setWhiteboards(null);setGuidance({boundary:locationKey,ids:[]});}}>困难与指导</button></>}</div>
+      <div className="assistant-toolbar"><span>{conversation.historical?'历史对话':'当前学习对话'}</span><button type="button" aria-expanded={historyOpen} onClick={toggleHistory}>查找历史</button>{locationSessionId&&<><button type="button" onClick={()=>{setGuidance(null);setPractices(null);setWhiteboards(null);setNotes({boundary:locationKey,ids:[]});}}>我的笔记</button><button type="button" onClick={()=>{setGuidance(null);setPractices(null);setNotes(null);setWhiteboards({boundary:locationKey,ids:[]});}}>对话白板</button><button type="button" onClick={()=>{setGuidance(null);setNotes(null);setWhiteboards(null);setPractices({boundary:locationKey,ids:[]});}}>对话练习</button><button type="button" onClick={()=>{setGuidance(null);setPractices(null);setNotes(null);setWhiteboards(null);setGuidance({boundary:locationKey,ids:[]});}}>困难与指导</button>
+        <button type="button" onClick={() => openCards([])}>我的复习卡</button>
+      </>}</div>
       {historyOpen&&<section className="assistant-search" aria-label="助教历史检索"><form onSubmit={e=>{e.preventDefault();void searchHistory();}}>
         <label>检索我的学习对话<input aria-label="检索历史关键词" value={historyQuery} maxLength={120} onChange={e=>setHistoryQuery(e.target.value)} placeholder="问题、解释或关键词"/></label>
         <button disabled={historyBusy}>{historyBusy?'正在检索…':'搜索历史'}</button></form>
@@ -154,6 +207,7 @@ export function AssistantWidget(props:AssistantWidgetProps){
             {m.evidenceIds?.length?' · 引用 '+m.evidenceIds.length+' 条学习证据':''}
             {m.assistanceRecorded&&<span>本题已记录使用助教提示。</span>}
           </small>}
+          {m.sender === 'assistant' && replyActions(m)}
           <button type="button" className="assistant-note-entry" onClick={()=>{
             follow.current=false;setGuidance(null);setPractices(null);setWhiteboards(null);setNotes({boundary:locationKey,ids:[m.id]});
           }}>整理为笔记</button>
@@ -205,6 +259,14 @@ export function AssistantWidget(props:AssistantWidgetProps){
       {conversation.mismatch&&!props.readOnly&&<button className="assistant-stop-waiting" onClick={conversation.newScope}>下载原稿并转为新提问</button>}
       {(!props.inline||conversation.input||conversation.messages.length||conversation.pending||t)&&<button className="assistant-export" onClick={conversation.download}>下载提问副本</button>}
     </div>}
+    {cards?.boundary === locationKey && identity && locationSessionId && <AssistantCardsPanel
+      key={locationKey} ownerId={identity.id} sessionId={locationSessionId} initialIds={cards.ids}
+      messages={reusable.filter(message => message.sender === 'assistant')} assessmentBlock={conversation.currentCourse?.blocked}
+      onClose={() => setCards(null)} onLocate={id => {
+        setCards(null); follow.current = false;
+        window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search + '#assistant-message-' + encodeURIComponent(id));
+        void conversation.locateMessage(id);
+      }}/>}
     {notes?.boundary===locationKey&&identity&&locationSessionId&&<AssistantNotesPanel key={locationKey} ownerId={identity.id} sessionId={locationSessionId} initialIds={notes.ids} messages={reusable} assessmentBlock={conversation.currentCourse?.blocked} hasOlder={!!conversation.cursor} loadOlder={conversation.older} searchMessages={conversation.searchMessages} resetMessages={conversation.resetMessages} onClose={()=>setNotes(null)} onLocate={id=>{setNotes(null);follow.current=false;window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search+'#assistant-message-'+encodeURIComponent(id));void conversation.locateMessage(id);}}/>}
     {whiteboards?.boundary===locationKey&&identity&&locationSessionId&&<AssistantWhiteboardsPanel key={locationKey} ownerId={identity.id} sessionId={locationSessionId} initialIds={whiteboards.ids} messages={reusable} assessmentBlock={conversation.currentCourse?.blocked} hasOlder={!!conversation.cursor} loadOlder={conversation.older} searchMessages={conversation.searchMessages} resetMessages={conversation.resetMessages} onClose={()=>setWhiteboards(null)} onLocate={id=>{setWhiteboards(null);follow.current=false;window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search+'#assistant-message-'+encodeURIComponent(id));void conversation.locateMessage(id);}}/>}
     {guidance?.boundary===locationKey&&identity&&locationSessionId&&<AssistantGuidancePanel key={locationKey} ownerId={identity.id} sessionId={locationSessionId} studentId={props.studentId} subject={props.subject??null} initialIds={guidance.ids} messages={reusable} hasOlder={!!conversation.cursor} loadOlder={conversation.older} searchMessages={conversation.searchMessages} resetMessages={conversation.resetMessages} onClose={()=>setGuidance(null)} onLocate={id=>{setGuidance(null);follow.current=false;window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search+'#assistant-message-'+encodeURIComponent(id));void conversation.locateMessage(id);}}/>}

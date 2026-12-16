@@ -23,6 +23,18 @@ describe('source-course independent check frozen inputs and provider output',()=
     expect(targets.map(target=>target.questionCount)).toEqual([2,3]);
     expect(JSON.stringify(targets)).not.toMatch(/prompt|correctIndices|options|explanation/);
   });
+  it('rejects arithmetic clones across exposed checks but distinguishes changes to the operation',()=>{
+    const original=content(), next=content();
+    original.questions[0].prompt='纸条长 12 厘米，取其中的 1/3 是多少厘米？';
+    next.questions.forEach((q,i)=>{q.prompt='不同实验场景 '+i+' 如何设计？';});
+    const peer={id:'baseline',content:original} as SourceCourseCheckRecord;
+    next.questions[1].prompt='纸条长 １８ 厘米，取其中的 2/3 是多少厘米?';
+    expect(repeatsSourceCheck(next,'new',[peer])).toBe(true);
+    next.questions[1].prompt='纸条长 18 厘米，剪去 2/3 后还剩多少厘米？';
+    expect(repeatsSourceCheck(next,'new',[peer])).toBe(false);
+    next.questions[2].prompt='纸条长 9 厘米，剪去 1/3 后还剩多少厘米？';
+    expect(repeatsSourceCheck(next,'new',[peer])).toBe(true);
+  });
   it('checks normalized prompt content across test IDs, including exposed old edits, while allowing the same version',()=>{
     const original=content(),next=content();
     next.questions.forEach((q,i)=>q.prompt='换到另一个情境判断 '+i);

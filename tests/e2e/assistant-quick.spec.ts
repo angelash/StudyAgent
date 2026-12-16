@@ -1,0 +1,77 @@
+import { expect, test } from '@playwright/test';
+import { syntheticFamilyHeaders } from './synthetic-family';
+import { browserEvidence } from './evidence';
+
+test('即时助教围绕原解释举例和练两题，分开记录辅助与独立作答，草稿和首答可恢复', async ({ page }) => {
+  test.setTimeout(120_000);
+  const evidence = browserEvidence('assistant-quick');
+  const principal = 'feedback-quick-' + crypto.randomUUID() + '@local.test', credential = 'Assistant-' + crypto.randomUUID();
+  const registration = await page.request.post('/api/auth/register', {
+    headers: await syntheticFamilyHeaders(page), data: { principal, credential }
+  });
+  expect(registration.status()).toBe(201);
+  await page.goto('/parent/login');
+  await page.getByLabel('登录账号').fill(principal);
+  await page.getByLabel('密码', { exact: true }).fill(credential);
+  await page.getByRole('button', { name: '登录，查看学习记录 →' }).click();
+  await expect(page).toHaveURL(/\/studio(?:\?|$)/);
+  await page.goto('/studio?view=home&mode=instant&audience=independent');
+  const input = page.getByLabel('想一起看看什么', { exact: true });
+  const log = page.getByRole('log', { name: '当前学习对话' });
+  const replies = log.locator('.assistant-message.from-assistant');
+  const posts: { feedback?: { action: string; messageId: string }; message: string }[] = [];
+  page.on('request', req => {
+    if (req.method() === 'POST' && req.url().endsWith('/turns')) posts.push(req.postDataJSON());
+  });
+  await input.fill('怎样公平地比较两组不同的观察？');
+  await page.getByRole('button', { name: '发送学习问题' }).click();
+  const first = replies.first();
+  await expect(first).toContainText('先列出已有条件', { timeout: 30_000 });
+  const messageId = await first.getAttribute('data-message-id');
+  const draft = '这句是待完善的草稿，不应随举例与出题请求发出。';
+  await input.fill(draft);
+  await first.getByRole('button', { name: '再举一个例子' }).click();
+  await expect(replies.nth(1)).toContainText('换个例子，比较两条路线', { timeout: 30_000 });
+  await expect(input).toHaveValue(draft);
+  await first.getByRole('button', { name: '练两题', exact: true }).click();
+  const quiz = log.getByRole('region', { name: '随答练习' });
+  await expect(quiz).toContainText('要比较两次结果', { timeout: 30_000 });
+  expect(posts.slice(1).map(p => p.feedback)).toEqual([{ action: 'example', messageId }, { action: 'practice', messageId }]);
+  expect(JSON.stringify(posts)).not.toContain(draft);
+  const one = quiz.getByRole('region', { name: '第 1 题' }), two = quiz.getByRole('region', { name: '第 2 题' });
+  await expect(quiz).not.toContainText('正确项');
+  await one.getByRole('button', { name: '看提示' }).click();
+  await expect(one).toContainText('先想想两次观察的前提');
+  const choice = one.getByRole('radio', { name: '直接认定原因' });
+  await choice.check();
+  await page.reload();
+  await expect(input).toHaveValue(draft);
+  await expect(choice).toBeChecked();
+  await expect(one).toContainText('尚未提交');
+  await one.getByRole('button', { name: '提交本题' }).click();
+  await expect(one).toContainText('看过提示，辅助作答');
+  await expect(one).toContainText('直接认定原因会漏掉两次条件不同的可能');
+  await expect(choice).toBeDisabled();
+  await two.getByRole('radio', { name: '固定出行方式与时段再比较' }).check();
+  await page.route('**/api/ai/assistant/sessions/*/quick-questions', async route => {
+    const result = await route.fetch();
+    expect(result.status()).toBe(201);
+    await route.abort('connectionreset');
+  }, { times: 1 });
+  await two.getByRole('button', { name: '提交本题' }).click();
+  await two.getByRole('button', { name: '核对原操作' }).click();
+  await expect(two).toContainText('本题独立作答，未查看提示');
+  await expect(quiz).toContainText('不计入正式能力测量');
+  await page.screenshot({ path: evidence + '/practice-desktop.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(two).toContainText('回答正确');
+  await expect(choice).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await two.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: evidence + '/practice-mobile.png', fullPage: true });
+  await replies.nth(2).getByRole('button', { name: '回看原解释' }).click();
+  await expect(first).toBeFocused();
+  await expect(input).toHaveValue(draft);
+  expect(posts).toHaveLength(3);
+});

@@ -109,7 +109,7 @@ function StudioAssistantComposer({ incoming, onReceived, conversation, models, b
     </aside>}
     <form className="input-box" onSubmit={submit}>
       {hasLecture && <section className="lecture-context-chip" role="region" aria-label="当前讲座上下文"><span className="lecture-context-chip-icon" aria-hidden="true">▣</span>
-        <div className="lecture-context-chip-info"><strong className="lecture-context-chip-title">{descriptor?.lectureTitle ?? '原讲座上下文待核对'}</strong><div className="lecture-context-chip-meta"><span className="lecture-context-chip-position">{descriptor ? `U${descriptor.unitPosition}·L${descriptor.lecturePosition}` : '原版本'}</span><span className="lecture-context-chip-course">{descriptor?.courseTitle ?? '请返回课程核对'}</span></div></div>
+        <div className="lecture-context-chip-info"><strong className="lecture-context-chip-title">{descriptor?.lectureTitle ?? '原讲座上下文待核对'}</strong><div className="lecture-context-chip-meta"><span className="lecture-context-chip-position">{descriptor ? `第 ${descriptor.unitPosition} 单元 · 第 ${descriptor.lecturePosition} 讲` : '原版本'}</span><span className="lecture-context-chip-course">{descriptor?.courseTitle ?? '请返回课程核对'}</span></div></div>
         <button className="lecture-context-chip-remove" type="button" aria-label="移除讲座上下文" onClick={remove}>×</button>
       </section>}
       {descriptor && <Link className="sa-lecture-return" href={descriptor.href}>返回本讲 ↗</Link>}

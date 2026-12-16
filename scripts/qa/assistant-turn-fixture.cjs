@@ -62,6 +62,13 @@ exports.installAssistantTurnFixture=function(app){
       if(input.signal?.aborted)abort();else input.signal?.addEventListener('abort',abort,{once:true});
     });
     const context=JSON.parse(input.context),teaching=context.course?.teaching??context.lecture?.teaching;
+    if(input.assistantPractice) {
+      const {transfer,...first}=require('./classroom-board-fixture.cjs').classroomQuickCheckFixture();
+      return {reply:'先核对条件，再换个情境比较。',sourceKeys:[],evidenceIds:[],modelId:input.modelId,modelName:'Synthetic assistant model',
+        quickQuestions:[{...first,hint:'先想想两次观察的前提。'},{...transfer,hint:'哪些因素也会影响出行时间？'}]};
+    }
+    if(context.priorExplanation) return {reply:'换个例子，比较两条路线时，先固定出行方式和时段。',evidenceIds:[],
+      modelId:input.modelId,modelName:'Synthetic assistant model'};
     return {reply:'先列出已有条件，再说明卡住的一步。用一个独立新例子核查，不凭一次表现确定原因。',
       ...(input.message.includes('[cite-course]')&&input.courseSources?{sourceKeys:teaching?.parts[0]?.referenceKeys??[]}:{}),
       evidenceIds:input.message.includes('[assistant-invalid-once]')&&n===1?['synthetic-unsupported-evidence']:[],modelId:input.modelId,modelName:'Synthetic assistant · '+input.modelId};

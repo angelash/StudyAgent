@@ -50,6 +50,9 @@ export class AssistantTurnController {
   @Get('sessions/:sessionId/messages/page') page(@Req() r:AuthenticatedRequest,@Param('sessionId') id:string,@Query() q:unknown){return this.turns.page(r.user,id,q);}
   @Get('sessions/:sessionId/turns') list(@Req() r:AuthenticatedRequest,@Param('sessionId') id:string,@Query() q:unknown){return this.turns.list(r.user,id,q);}
   @Get('sessions/:sessionId/turns/:id') get(@Req() r:AuthenticatedRequest,@Param('sessionId') sessionId:string,@Param('id') id:string){return this.turns.get(r.user,sessionId,id);}
+  @Post('sessions/:sessionId/quick-questions') quick(@Req() r:AuthenticatedRequest,@Param('sessionId') id:string,@Body() body:unknown){
+    return this.turns.quickQuestion(r.user,id,body);
+  }
   @Post('sessions/:sessionId/turns') create(@Req() r:AuthenticatedRequest,@Param('sessionId') id:string,@Body() body:unknown){
     const local = localDesktop(r);
     const remote = !local && body && typeof body === 'object' && 'modelId' in body && body.modelId === portalProject;

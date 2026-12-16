@@ -1,0 +1,61 @@
+.learning-assistant .assistant-toolbar {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.sa-inline-assistant .learning-assistant[data-empty=true] .assistant-toolbar:has(button:nth-of-type(3)) {
+  position: static;
+  justify-content: flex-end;
+}
+.assistant-answer-actions, .assistant-quick-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+  align-items: center;
+}
+.learning-assistant .assistant-message :is(.assistant-answer-actions button, .assistant-quick-controls button, .assistant-original) {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 7px 11px;
+  min-height: 34px;
+  height: auto;
+  width: auto;
+  font: inherit;
+  font-size: 13px;
+  background: #eff5ef;
+  color: #274e37;
+  border: 1px solid #d6e3d8;
+  border-radius: 10px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.learning-assistant .assistant-message .assistant-original { background: transparent; border: 0; padding-inline: 0; text-decoration: underline; }
+.learning-assistant .assistant-message :is(.assistant-answer-actions button, .assistant-quick-controls button):disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+.assistant-quick { margin: 14px 0; color: #223d2f; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.assistant-quick h4 { margin: 0; font-size: 16px; }
+.assistant-quick > section {
+  margin: 10px 0;
+  border: 1px solid #dce5dc;
+  padding: 14px;
+  background: #fcfdfb;
+  border-radius: 12px;
+  min-width: 0;
+}
+.assistant-quick > section fieldset { border: 0; min-width: 0; padding: 0; margin: 0 0 8px; }
+.assistant-quick > section legend { padding: 0; font-weight: 600; margin: 0 0 4px; max-width: 100%; }
+.assistant-quick > section label { display: flex; gap: 7px; padding: 8px; border-radius: 8px; align-items: start; cursor: pointer; }
+.assistant-quick label:has(input:checked), .assistant-quick label[data-correct=true] { background: #e8f1e8; }
+.assistant-quick > section input[type=radio] { margin: 4px 0; width: auto; height: auto; flex: none; accent-color: #2d6742; }
+.learning-assistant .assistant-message .assistant-quick p { margin: 6px 0; font-size: 13px; line-height: 1.6; }
+.assistant-quick-hint { background: #fcf4e3; color: #684b17; padding: 8px; border-radius: 8px; }
+.assistant-quick [role=status] { border-top: 1px solid #dce5dc; padding-top: 8px; }
+@media(max-width:650px) {
+  .assistant-quick > section { padding: 10px; }
+  .learning-assistant .assistant-message :is(.assistant-answer-actions button, .assistant-quick-controls button) { padding: 7px 9px; min-height: 40px; }
+}

@@ -84,6 +84,17 @@ describe('classroom teaching sessions and persistent isolation', () => {
     await call('post', base + '/sessions/' + session.id + '/answers', { ...command, selectedIndex: 1 }, parent, 409);
     const altered = await call('post', base + '/sessions/' + session.id + '/answers', { questionId, selectedIndex: 1, requestKey: randomUUID() });
     expect(altered.answers).toEqual(first.answers);
+    const path=base+'/sessions/'+session.id+'/corrections';
+    const retry={questionId,requestKey:randomUUID(),selectedIndices:first.answers[0].correctIndices,previousCount:0};
+    await call('post',path,retry,other,403);
+    await call('post',path,{...retry,questionId:session.lesson.questions[1].id},parent,409);
+    await call('post',path,{...retry,selectedIndices:[20]},parent,400);
+    const correction=await call('post',path,retry);
+    expect(correction.corrections).toMatchObject([{questionId,correct:true}]);
+    expect(correction.answers).toEqual(first.answers);
+    expect((await call('post',path,retry)).corrections).toEqual(correction.corrections);
+    await call('post',path,{...retry,previousCount:1},parent,409);
+    await call('post',path,{...retry,requestKey:randomUUID()},parent,409);
     await call('post', base + '/sessions/' + session.id + '/messages', { message: '请提示如何比较两个解释', modelId: 'auto', requestKey: randomUUID() }, parent, 503);
     const { InMemoryStoreService } = require('../../../dist/apps/api/src/infrastructure/in-memory-store.service.js');
     const store = app.get(InMemoryStoreService);

@@ -36,6 +36,7 @@ export type ClassroomAnswerReceipt = { questionId: string; selectedIndex: number
   sourceReferences?: Array<{sourceKey:string;quote:string}>;
   selectedIndices?: number[]; correctIndices?: number[]; optionExplanations?: string[];
   explanation: string; hintUsed: boolean; at: string; disposition?: 'answered' | 'skip' | 'dont_know'; hintLevel?: number; answerExposure?: 'authorship' };
+export type ClassroomCorrection = { questionId:string; at:string; selectedIndices:number[]; correct:boolean };
 export type ClassroomHintReceipt = { questionId: string; level: number; text: string; at: string };
 export type ClassroomQuickReceipt = {
   selectedIndex:number; correctIndex:number; correct:boolean; explanation:string; at:string;
@@ -62,6 +63,8 @@ export type ClassroomSession = { id: string; ownerUserId: string; studentId: str
   presentation?: ClassroomPresentation; presentationRevisions?: ClassroomPresentationRevision[];
   cursor: number; revealed: number; sentenceCursor?: number; status: 'paused' | 'completed'; revision: number;
   messages: ClassroomChatMessage[]; answers: ClassroomAnswerReceipt[]; projectDraft: string;
+  /** Re-attempts after the first explanation. Excluded from every score and retention calculation. */
+  corrections?: ClassroomCorrection[];
   hintedQuestionIds?: string[];
   hintReceipts?: ClassroomHintReceipt[];
   createdAt: string; updatedAt: string };

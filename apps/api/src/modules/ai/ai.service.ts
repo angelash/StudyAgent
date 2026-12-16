@@ -14,6 +14,7 @@ import { assistantTeachingInstructions } from './assistant-teaching-instructions
 import { isPersonal, personalReply, personalSelection, providerHistory } from './assistant-connections';
 import { DirectApiError } from './direct-api';
 import type { RenderedAssistantReply } from './assistant-turn-record';
+import { assistantQuestions } from './assistant-feedback-protocol';
 import { assistantCourseDescriptor as describeAssistantCourse, assistantCourseReference, assistantCourseSummary as summarizeAssistantCourse,
   assertCourseAssessmentAvailable, courseAssessmentBlock, courseAssistantContext, freezeAssistantCourse, previewAssistantCourse, readAssistantCourse,
   resolveCourseTeachingSource, type AssistantCourseSnapshot, type CourseTeachingSource } from './assistant-course-context';
@@ -630,6 +631,9 @@ export class AiService {
     let selectedModelId: string | null = null, selectedModelName: string | null = null;
     let sourceReferences: AssistantSourceReference[] = [];
     const history = prepared.history;
+    const feedback=prepared.feedback;
+    const practice=feedback?.action==='practice';
+    let quickQuestions:RenderedAssistantReply['quickQuestions'];
     // In-progress diagnostic items use deterministic prompts. Any help is
     // recorded before the response is returned and excluded from independent evidence.
     if (isPersonal(prepared.modelId)) {
@@ -644,18 +648,26 @@ export class AiService {
     if (prepared.execution === 'xiaojiu' || prepared.execution === 'direct-api') {
       try {
         const result = await this.xiaojiu.reply({ modelId: prepared.modelId!,
-          system,
-          context: JSON.stringify(safeContext), history, message, signal: command.signal, ...(teaching ? { courseSources: true } : {}) });
+          system:system+(practice ? '依据 priorExplanation 设计两道不同情境的单选练习，检验理解与迁移，不视为正式能力测量。' +
+            '每题三项互异，唯一正确项 correctIndex 从0计。hint 提供思路，不揭示选项。optionFeedback 逐项解释正确理由或可能漏掉的条件。' +
+            'reply 只介绍练习目标，不含答案。没有课程原文时 sourceKeys 为空数组。' :
+            feedback ? '换一个具体例子解释 priorExplanation，比较相同条件和改变之处。' : ''),
+          ...(practice ? {assistantPractice:true} : {}),
+          context: JSON.stringify(feedback ? {...safeContext,priorExplanation:feedback.content} : safeContext),
+          history, message, signal: command.signal, ...(teaching ? { courseSources: true } : {}) });
+        if (practice) quickQuestions=assistantQuestions.parse(result.quickQuestions);
         const reveals = session.userRole === 'student' && withheldAnswer !== undefined &&
           ['string', 'number'].includes(typeof withheldAnswer) && result.reply.includes(String(withheldAnswer));
         if (result.evidenceIds.some(id => !context.evidenceIds.includes(id)) || reveals ||
-            !guardTeachingOutput({ reply: result.reply }, audience).allowed) {
+            !guardTeachingOutput({ reply: result.reply,quickQuestions }, audience).allowed) {
           if (prepared.execution === 'direct-api') throw new DirectApiError('invalid-output');
           throw new ServiceUnavailableException('所选模型返回了不符合证据边界的回答，请重试或切换模型');
         }
         reply = result.reply;
         citations = result.evidenceIds;
-        sourceReferences = trustedAssistantSources(session, teaching, result.sourceKeys);
+        // Strict practice responses include an empty array even in an independent session with no course.
+        const sourceKeys = practice && !teaching && Array.isArray(result.sourceKeys) && result.sourceKeys.length===0 ? undefined : result.sourceKeys;
+        sourceReferences = trustedAssistantSources(session, teaching, sourceKeys);
         selectedModelId = result.modelId;
         selectedModelName = result.modelName;
         source = prepared.execution;
@@ -692,15 +704,15 @@ export class AiService {
     const value=z.object({reply:z.string().trim().min(1).max(4000),source:z.enum(['rules','openai','xiaojiu','direct-api']),evidenceIds:z.array(z.string()).max(50),modelId:z.string().nullable(),modelName:z.string().nullable(),
       sourceReferences:z.array(assistantSourceReferenceSchema).max(50).optional()}).strict()
       .parse({reply,source,evidenceIds:citations,modelId:selectedModelId,modelName:selectedModelName,...(sourceReferences.length ? { sourceReferences } : {})});
-    return value;
+    return quickQuestions ? {...value,quickQuestions} : value;
   }
 
-  publishAssistant(prepared: AssistantPreparation, result: AssistantReply, requestKey: string) {
+  publishAssistant(prepared: AssistantPreparation, result: RenderedAssistantReply, requestKey: string) {
     const session=prepared.session, message=prepared.message, context=JSON.parse(prepared.contextJson) as ReturnType<AiService['assistantContext']>;
     const bound=context.bound, {reply,source,evidenceIds:citations,modelId:selectedModelId}=result;
     if (source !== prepared.execution || selectedModelId !== prepared.modelId) throw new ConflictException('回答与原模型不一致');
     // Recheck the current profile inside the publication transaction, including rule-based excerpts.
-    if (!guardTeachingOutput(reply, learnerAudience(this.store, session.studentId)).allowed) {
+    if (!guardTeachingOutput({reply,quickQuestions:result.quickQuestions}, learnerAudience(this.store, session.studentId)).allowed) {
       if (source === 'direct-api') throw new DirectApiError('invalid-output');
       throw new ServiceUnavailableException('助教回答未通过教学输出检查');
     }

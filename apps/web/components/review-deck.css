@@ -1,0 +1,54 @@
+.sa-review-deck,.sa-card-sheet {
+  display:grid;
+  min-width:0;
+  gap:14px;
+  color:#203b42;
+  font:15px/1.65 "Segoe UI","Microsoft YaHei UI",sans-serif;
+  overflow-wrap:anywhere;
+}
+.sa-review-deck header,.sa-card-sheet>header,.sa-review-controls {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.sa-review-deck header,.sa-card-sheet>header { justify-content:space-between; }
+.sa-review-deck small,.sa-card-sheet small,.sa-review-deck header span { color:#52696e;font-size:13px; }
+.sa-review-face { background:#fff;border:1px solid #d4e2df;border-radius:16px;padding:clamp(16px,4vw,28px);box-shadow:0 4px #e5eeeb; }
+.sa-review-face h3,.sa-card-sheet h2 { margin:.35em 0 .8em;font-size:20px;line-height:1.5;white-space:pre-wrap; }
+.sa-review-face p,.sa-card-sheet .sa-card-original { white-space:pre-wrap;line-height:1.8; }
+.sa-review-face .sa-review-answer { border-top:1px solid #d8e7e3;padding-top:16px; }
+.sa-review-face .sa-review-controls { margin-top:18px; }
+.sa-review-deck button,.sa-card-sheet button,.sa-pack-preview .sa-review-deck button {
+  border-radius:10px;
+  background:white;
+  color:#24505a;
+  border:1px solid #cddbd9;
+  min-height:40px;
+  padding:7px 14px;
+  font:inherit;
+  cursor:pointer;
+  text-align:left;
+}
+.sa-review-deck button.sa-review-solid,.sa-card-sheet button.sa-review-solid { color:#fff;background:#225c58;border-color:#225c58; }
+:is(.sa-card-sheet,.sa-review-deck) button:disabled { opacity:.55;cursor:default; }
+:is(.sa-card-sheet,.sa-review-deck) button:focus-visible,.sa-review-deck:focus-visible { outline:3px solid #5a97ac;outline-offset:2px; }
+.sa-card-overlay { position:fixed;inset:0;display:grid;place-items:center;padding:12px;background:#1d293850;z-index:11000; }
+.sa-card-sheet { box-sizing:border-box;width:min(670px,100%);max-height:93dvh;overflow:auto;overscroll-behavior:contain;background:#f7fbf9;padding:clamp(14px,4vw,28px);border-radius:20px; }
+.sa-card-sheet>header { position:sticky;top:0;background:#f7fbf9;z-index:1; }
+.sa-card-sheet h2 { margin:0; }
+.sa-card-sheet p { margin:0; }
+.sa-card-sheet [role=alert] { color:#8b3518; }
+.sa-card-sheet ol { display:grid;gap:8px;list-style:none;padding:0;margin:0; }
+.sa-card-sheet li button { width:100%;overflow-wrap:anywhere; }
+.sa-card-sheet li small { display:block; }
+.sa-card-sheet details { border-top:1px solid #d4e2df;padding-top:8px; }
+.sa-card-sheet summary { cursor:pointer; }
+.sa-pack-preview .sa-review-deck { margin-top:18px; }
+.sa-pack-preview .sa-review-deck p,.sa-pack-preview .sa-pack-origin p { font-size:15px; }
+.sa-pack-preview .sa-review-deck button.sa-review-solid { color:#fff;background:#225c58; }
+.sa-pack-origin { margin-top:18px;padding:18px;border-radius:12px;background:white;color:#233f44;font-size:15px;line-height:1.75; }
+.sa-pack-origin:focus { outline:2px solid #699790; }
+.sa-pack-origin small { display:block; }
+.sa-pack-origin button { border:1px solid #cddbd9;background:#f7fbf9;padding:8px 12px;border-radius:9px;margin-top:8px; }
+@media print { .sa-card-overlay,.sa-review-deck { display:none; } }

@@ -34,6 +34,59 @@ describe('ordinary assistant durable turns and immutable publication context',()
   async function input(session:any,actor=parent,extra:object={}){const c=await call('get',base(session.id)+'/context',undefined,actor);return {requestKey:randomUUID(),message:'请根据已有证据说明下一步。',modelId:'deepseek-v4-flash',contextVersion:c.contextVersion,...extra};}
   const reply=()=>vi.spyOn(chat,'reply').mockResolvedValue({reply:'先比较已有条件，再用一个新情境验证。',evidenceIds:[],modelId:'deepseek-v4-flash',modelName:'Synthetic assistant model'});
   const read=(s:any,t:any)=>call('get',base(s.id)+'/turns/'+t.id);
+  it('links two practice questions to an accessible explanation without exposing hints, keys or creating formal evidence',async()=>{
+    const actor=await call('post','/auth/register',{principal:'feedback-'+randomUUID()+'@local.test',credential:'Assistant-QA-only-20261025'},null);
+    const session=await open(actor,{studentId:null,subject:null,pageContext:'studio'}),path=base(session.id);
+    const formal=()=>store.requestContext(()=>JSON.stringify(['diagnosticResponses','diagnosticReports','practiceAttempts','masteryEstimates'].map(name=>store.inspect(name))));
+    const before=await formal();
+    const request=(body:any)=>call('post',path+'/turns',body,actor);
+    const finish=async(turn:any)=>{
+      expect(await worker.runNext()).toBe(true);
+      const done=await call('get',path+'/turns/'+turn.id,undefined,actor);
+      expect(done.status).toBe('completed');
+      return done.assistantMessageId;
+    };
+    const mock=reply();
+    const source=await finish(await request(await input(session,actor)));
+    const example={messageId:source,action:'example'};
+    const exampleId=await finish(await request(await input(session,actor,{feedback:example})));
+    expect(JSON.parse((mock.mock.calls[1][0] as any).context).priorExplanation).toContain('先比较已有条件');
+    const feedback={messageId:exampleId,action:'practice'};
+    const {transfer,...one}=require('../../../../../scripts/qa/classroom-board-fixture.cjs').classroomQuickCheckFixture();
+    const questions=[{...one,hint:'先看条件。'},{...transfer,hint:'再看路线。'}];
+    mock.mockResolvedValueOnce({reply:'试着比较两个情境。',evidenceIds:[],sourceKeys:[],modelId:'deepseek-v4-flash',modelName:'synthetic',quickQuestions:questions});
+    const body=await input(session,actor,{feedback}),turn=await request(body);
+    expect((await request(body)).id).toBe(turn.id);
+    await call('post',path+'/turns',{...body,feedback:example},actor,409);
+    const messageId=await finish(turn),endpoint=path+'/quick-questions';
+    const messages=async()=>(await call('get',path+'/messages/page',undefined,actor)).messages;
+    const result=(await messages()).find((m:any)=>m.id===messageId);
+    expect(result.feedback).toEqual(feedback);
+    expect(result.quickQuestions).toHaveLength(2);
+    expect(JSON.stringify(result)).not.toMatch(/correctIndex|explanation|optionFeedback|hint/);
+    const hidden=await store.requestContext(()=>{
+      const {accountRecords,portableRecords}=require('../../../dist/apps/api/src/modules/privacy/privacy-records.js');
+      return portableRecords(accountRecords(store,actor.user.id,actor.user.principal),actor.user.id);
+    });
+    expect(JSON.stringify(hidden)).not.toContain(one.optionFeedback[0]);
+    const hint={messageId,questionId:result.quickQuestions[0].id,requestKey:randomUUID(),action:'hint'};
+    await call('post',endpoint,hint,parent,404);
+    expect((await call('post',endpoint,hint,actor)).quickQuestions[0].hint).toBe(questions[0].hint);
+    const answer={...hint,requestKey:randomUUID(),action:'answer',selectedIndex:0};
+    const first=await call('post',endpoint,answer,actor);
+    expect(first.quickQuestions[0].answer).toMatchObject({correct:false,hintUsed:true,optionFeedback:one.optionFeedback[0]});
+    expect(JSON.stringify(first)).not.toContain(one.optionFeedback[1]);
+    expect(await call('post',endpoint,answer,actor)).toEqual(first);
+    await call('post',endpoint,{...answer,requestKey:randomUUID(),selectedIndex:1},actor,409);
+    const second=await call('post',endpoint,{...answer,questionId:result.quickQuestions[1].id,requestKey:randomUUID()},actor);
+    expect(second.quickQuestions[1].answer).toMatchObject({correct:true,hintUsed:false});
+    expect((await messages()).find((m:any)=>m.id===messageId).quickQuestions).toEqual(second.quickQuestions);
+    await store.transaction(()=>{store.find('assistantMessages',{id:exampleId}).reviewStatus='pending';});
+    await call('post',endpoint,answer,actor,404);
+    await call('post',path+'/turns',{...body,requestKey:randomUUID()},actor,404);
+    expect(await formal()).toBe(before);
+    expect(mock).toHaveBeenCalledTimes(3);
+  });
   it('requires a separate HTTPS grant and binds the selected desktop model to the confirmed adult and request', async () => {
     const origin = 'https://study.example.test';
     const owner = await call('post', '/auth/register', {

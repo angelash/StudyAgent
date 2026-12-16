@@ -776,6 +776,19 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
       if (mounted.current) await practiceDraft.submit(recover ? undefined : item.id, disposition);
     } catch (error) { if (mounted.current) setNotice((error as Error).message); } finally { if (mounted.current) setBusy(false); }
   }
+  async function correct(questionId:string,selectedIndices:number[],previousCount:number,requestKey:string) {
+    if(busy) return;
+    pause(); setBusy(true); setNotice('');
+    try {
+      await revisionQueue.current;
+      if(!mounted.current) return;
+      const updated=await apiRequest<ClassroomSessionView>('/learning/classroom/sessions/'+row.current.id+'/corrections',{
+        method:'POST',body:JSON.stringify({questionId,selectedIndices,previousCount,requestKey})
+      });
+      if(mounted.current) receive(updated);
+    } catch(error) { if(mounted.current) setNotice((error as Error).message); }
+    finally { if(mounted.current) setBusy(false); }
+  }
   async function hint(questionId: string, level: number) {
     if (busy) return;
     pause(); setBusy(true); setNotice('');
@@ -895,6 +908,7 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
     onSource={session.sourceCheckId?key=>{pause();setCheckSource(key);}:undefined}
     assessment={lesson.assessment} verificationHref={lesson.verificationHref} contentStatus={session.contentStatus} notice={standalone ? notice : undefined}
     onDismiss={() => setNotice('')} onCurrent={() => openAnother(lesson.id, 'practice', true)} onLearn={id => openAnother(id)}
+    corrections={session.corrections} onCorrect={correct}
     onHint={(id,level) => void hint(id,level)} onAnswer={disposition => void answer(disposition)}
     onDiscuss={teaching.selected ? undefined : (questionId, practiceFocus) => discuss({ questionId, practiceFocus },
       practiceFocus === 'reason' ? '请结合我的第一次选择分析错因，并告诉我下一步该核对什么。' : '请换一个新情境，让我用同样的方法再做一道题。')}
