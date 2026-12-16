@@ -36,6 +36,8 @@ test('成人主题课：用生活实例理解平均数，确认蓝图、进入�
   await expect(blueprint).toContainText(lesson);
   await expect(conversation.getByText('从阅读记录出发，用移多补少和算式两种方法求平均数，再检查漏掉一天会怎样。', { exact: true })).toHaveCount(1);
   const statusButton = page.locator('.sa-composer').getByRole('button', { name: '刷新服务状态' });
+  await expect(statusButton).toBeHidden();
+  await page.locator('.sa-composer').getByLabel('模型文字检查说明').click();
   await expect(statusButton).toBeVisible();
   expect(await statusButton.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
   await page.screenshot({ path: evidence + '/blueprint.png', fullPage: true });

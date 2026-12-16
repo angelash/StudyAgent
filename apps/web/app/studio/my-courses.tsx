@@ -122,8 +122,8 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
       <label>排序<select aria-label="课程排序" value={filters.sort} onChange={event => update({ sort: event.target.value as CourseFilters['sort'] })}><option value="recent">最近学习</option><option value="added">最近添加</option><option value="title">课程名称</option></select></label>
     </div>
     <div className="ws-library-result"><p role="status">显示 {visible.length} / {rows.length} 门课程</p>{filtered && <button onClick={() => update(defaultCourseFilters)}>清除筛选</button>}</div>
-    {studentId && <p className="ws-library-meaning">课程年级按教材或课程记录筛选，未标年级的资料课可单独查看。切换年级不会修改学习档案。</p>}
-    <p className="ws-library-meaning">“已完成”指本课程讲解已读；课堂练习、项目和独立测量分别保留记录。</p>
+    {studentId && filters.grade !== 'all' && <p className="ws-library-meaning">仅筛选课程，不修改档案年级。</p>}
+    {filters.state === 'complete' && <p className="ws-library-meaning">“已完成”指讲解已读，练习、项目和测量另计。</p>}
     </div>
     {sourceError&&<p role="alert" className="ws-library-source-error">资料课程暂未读取，尚未计入上面的列表。{sourceError}<button onClick={()=>setSourceRefresh(value=>value+1)}>重试读取资料课程</button></p>}
     {canAddTemplate && studentId && subject === 'math' && <StudyTemplates key={studentId} studentId={studentId} filters={filters}
@@ -183,7 +183,7 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
       <h2>已读 {dayCounts.reduce((sum, value) => sum + value, 0)} 个微课</h2><p>成人独立课已读微课的最近学习日期。</p><div className="ws-week-strip">{days.map((day, index) => <div key={index} data-today={day.toDateString() === new Date().toDateString()}><small>{['一', '二', '三', '四', '五', '六', '日'][index]}</small><b>{dayCounts[index]}</b></div>)}</div>
       <Link className="ws-resume-card" href={resume(independentCourse)}><small>继续成人独立课</small><b>{classroom.course.title}</b><span>{nextLesson?.title} →</span></Link>
     </section>}
-      <section><h2>学习工具</h2><p>把资料、安排和复盘接回课程。</p><Link className="ws-tool-link" href={link('/studio?view=materials')}>资料与学案 <span>→</span></Link><Link className="ws-tool-link" href={link('/studio?view=calendar')}>安排学习时间 <span>→</span></Link><Link className="ws-tool-link" href={link('/studio?view=history')}>查看学习历史 <span>→</span></Link>{studentId && <Link className="ws-tool-link" href={programmingHref}><span>GESP C++ · 独立编程轨道<small className="ws-track-note">概念、跟踪、代码实现和保持分别记录</small></span><span>→</span></Link>}</section>
+      <section><h2>学习工具</h2><Link className="ws-tool-link" href={link('/studio?view=materials')}>资料与学案 <span>→</span></Link><Link className="ws-tool-link" href={link('/studio?view=calendar')}>安排学习时间 <span>→</span></Link><Link className="ws-tool-link" href={link('/studio?view=history')}>查看学习历史 <span>→</span></Link>{studentId && <Link className="ws-tool-link" href={programmingHref}><span>GESP C++ · 独立编程轨道<small className="ws-track-note">概念、跟踪、代码实现和保持分别记录</small></span><span>→</span></Link>}</section>
     </aside>
   </section>;
 }

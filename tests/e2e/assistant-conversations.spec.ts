@@ -52,6 +52,8 @@ test('model checks retain failure, historical scope and unknown states without g
   await select.selectOption('deepseek-v4-flash');await expect(check).toContainText('上次文字检查通过');
   await page.getByLabel('想一起看看什么').fill('这段完整要求尚未发送，换模型与重读目录都应保留。');
   await select.selectOption('claude-opus-5');await expect(select.locator('option:checked')).toContainText('上次未通过');
+  await expect(check).toBeHidden();
+  await panel(page).getByLabel('模型文字检查说明').click();
   for(const width of [390,768,1280]){
     await page.setViewportSize({width,height:width===390?844:1000});await check.scrollIntoViewIfNeeded();
     await expect(check).toContainText('上次文字检查未通过');await expect(check).toContainText('未取得可核对的完整回答');await expect(check).toBeInViewport();

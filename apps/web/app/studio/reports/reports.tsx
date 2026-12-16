@@ -60,8 +60,8 @@ function ActorReports({ identity }: { identity: SessionUser }) {
   if (search.get('tab') === 'knowledge' && readLearningContext(identity.id, '?' + searchKey).audience !== 'self') return <FamilyStudio />;
   function select(next: LearningContext) { window.location.assign(workspaceHref('reports', next)); }
   return <main className="learning-studio"><StudioNavigation active="reports" context={context ?? undefined} />
-    <section className="workspace-page"><h1>学习报告</h1><p className="workspace-page-intro">查看原测评、具体知识与待验证原因，再决定下一步。</p>{context?.audience !== 'self' && <ReportTabs active="sessions" context={context ?? undefined} />}
-      {context?.audience === 'self' ? <><p>本人课程、对话和白板记录保留在学习历史中。儿童知识诊断报告按孩子档案分别查看。</p><Link className="workspace-button" href={workspaceHref('history', context)}>查看我的学习历史</Link></> : <>
+    <section className="workspace-page"><h1>学习报告</h1>{context?.audience !== 'self' && <ReportTabs active="sessions" context={context ?? undefined} />}
+      {context?.audience === 'self' ? <><p>查看孩子的诊断报告，请切换学习档案。</p><Link className="workspace-button" href={workspaceHref('history', context)}>查看我的学习历史</Link></> : <>
         {children.length > 0 && context && <div className="workspace-page-controls"><label>学习档案<select aria-label="报告学习档案" disabled={identity.role === 'student'} value={context.studentId ?? ''} onChange={event => select({ ...context, studentId: event.target.value })}>{children.map(child => <option key={child.id} value={child.id}>{child.nickname} · {child.grade}年级</option>)}</select></label>
           <label>学科<select aria-label="报告学科" value={context.subject} onChange={event => select({ ...context, subject: event.target.value as Subject })}>{Object.entries(subjectNames).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label></div>}
         {error && <div className="workspace-error" role="alert"><p>{error}</p><button className="workspace-button" onClick={() => setRetry(value => value + 1)}>重新读取</button> <Link href="/studio/reports?studentId=&subject=math">重新选择可用档案</Link></div>}

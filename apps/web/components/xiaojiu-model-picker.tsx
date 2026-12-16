@@ -123,10 +123,10 @@ function checkLabel(check: XiaojiuTextCheck | undefined) {
 
 function checkNote(check: XiaojiuTextCheck | undefined) {
   if (check?.status === 'failed') return '未取得可核对的完整回答，可重试或换型。';
-  if (check?.reason === 'catalog-changed') return '旧检查记录不适用于当前目录。';
-  if (check?.reason === 'connection-changed') return '连接已变化，原检查需要更新。';
+  if (check?.reason === 'catalog-changed') return '目录已更新，需重新检查文字回复。';
+  if (check?.reason === 'connection-changed') return '连接已变化，需重新检查文字回复。';
   if (check?.reason === 'report-invalid' || check?.reason === 'report-unavailable') return '检查记录暂时无法核对。';
-  return check?.status === 'passed' ? '记录的是当时的完整文字回答。' : '';
+  return '';
 }
 
 type Availability = { tone: 'info' | 'danger' | 'warning' | 'success'; label: string; short?: string; note?: string };
@@ -161,7 +161,7 @@ export function XiaojiuModelPicker(input: {
   error?: string;
   onRetry?: () => void;
 }) {
-  const checkId = React.useId();
+  const noticeId = React.useId();
   const models = input.catalog?.models ?? [];
   const defaultModel = models.find(model => model.id === input.catalog?.defaultModel);
   const selected = input.value === 'auto' ? defaultModel : models.find(model => model.id === input.value);
@@ -182,26 +182,32 @@ export function XiaojiuModelPicker(input: {
   const connection = selected?.providerKey === 'personal' || selected?.providerKey === 'api';
   const state = describeService(selected, live);
   const check = selected?.textCheck;
+  const note = checkNote(check);
   const failed = state.tone === 'danger' || state.tone === 'warning' || (!connection && (check?.status === 'failed' || input.catalog?.catalogStale));
+  const inline = input.presentation === 'inline';
+  const warning = state.tone === 'danger' || state.tone === 'warning' ? state.label
+    : !connection && input.catalog?.catalogStale ? '目录未更新，请刷新。' : '';
+  const notice = !input.error && input.catalog && !inline ? warning : '';
   function label(model: XiaojiuModelOption) {
     const short = describeService(model, live).short;
     return model.label + (short ? ' · ' + short : '') + (model.textCheck?.status === 'failed' ? ' · 上次未通过' : '');
   }
-  const qualification = <div className="xiaojiu-model-check" id={checkId} data-status={failed ? 'failed' : check?.status ?? 'unknown'}>
+  const qualification = <div className="xiaojiu-model-check" data-status={failed ? 'failed' : check?.status ?? 'unknown'}>
+    {!input.compact && selected?.providerKey !== 'api' && selected?.description && <small>{selected.description}</small>}
     {source && <small className="xiaojiu-catalog-source" role="status" data-stale={input.catalog?.catalogStale}>{source}</small>}
     <div className="xiaojiu-service-state" data-tone={state.tone}>
-      <span role="status">{state.label}</span>
-      {selected?.providerKey !== 'personal' && input.onRetry &&
+      {notice !== state.label && <span role="status">{state.label}</span>}
+      {!input.error && selected?.providerKey !== 'personal' && input.onRetry &&
         <button type="button" disabled={input.catalog?.refreshing} onClick={input.onRetry} title="重新读取模型目录与服务状态">刷新服务状态</button>}
     </div>
     {state.note && <small>{state.note}</small>}
     {!connection && selected && <>
-      <span>{checkLabel(check)}</span>
-      {checkNote(check) && <small>{checkNote(check)}</small>}
+      {(!note || check?.status !== 'unknown') && <span>{checkLabel(check)}</span>}
+      {note && <small>{note}</small>}
     </>}
   </div>;
   return <div className="xiaojiu-model-picker" data-compact={input.compact} data-presentation={input.presentation??'panel'}>
-    <label><span>模型</span><select aria-label="选择大模型" value={input.value} aria-describedby={input.catalog ? checkId : undefined}
+    <label><span>模型</span><select aria-label="选择大模型" value={input.value} aria-describedby={notice || input.error ? noticeId : undefined}
       disabled={input.disabled || !input.catalog} onChange={event => input.onChange(event.target.value)}>
       {teaching && <optgroup label="教学连接"><option value={teaching.id}>{label(teaching)}</option></optgroup>}
       {personal.length > 0 && <optgroup label="个人连接">{personal.map(model =>
@@ -215,17 +221,17 @@ export function XiaojiuModelPicker(input: {
       {[...groups].map(([provider, rows]) => <optgroup key={provider} label={provider}>{rows.map(model =>
         <option key={model.id} value={model.id}>{label(model)}</option>)}</optgroup>)}
     </select></label>
-    {input.catalog && (input.presentation === 'inline' ? <details className="xiaojiu-model-check-popover" data-status={failed ? 'failed' : check?.status ?? 'unknown'}
+    {input.catalog && <details className="xiaojiu-model-check-popover" data-status={failed ? 'failed' : check?.status ?? 'unknown'}
       onKeyDown={event => {
         if (event.key !== 'Escape' || !event.currentTarget.open) return;
         event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus();
       }}>
-      <summary aria-label={connection ? '模型连接说明' : '模型文字检查说明'} title={state.label} aria-describedby={checkId}>{failed ? '!' : 'ⓘ'}</summary>
+      <summary aria-label={connection ? '模型连接说明' : '模型文字检查说明'} title="模型详情与服务状态">{failed ? '!' : 'ⓘ'}</summary>
       {qualification}
-    </details> : qualification)}
-    {input.error && <div className="xiaojiu-model-reload" role="alert"><span>模型目录暂未读取成功。</span>
+    </details>}
+    {notice && <small className="xiaojiu-model-warning" id={noticeId} role="status">{notice}</small>}
+    {input.error && <div className="xiaojiu-model-reload" id={noticeId} role="alert"><span>模型目录暂未读取成功。</span>
       {input.onRetry && <button type="button" onClick={input.onRetry}>重新读取模型目录</button>}</div>}
-    {!input.compact && <p><b>{selected?.label ?? (input.catalog ? '请重新选择模型' : '正在读取模型目录')}</b>
-      <span>{input.value === 'auto' ? '使用平台默认模型 ' + (defaultModel?.id ?? '') : selected?.description}</span></p>}
+    {!input.compact && selected?.providerKey === 'api' && <small>发送后将使用平台 API 配额。</small>}
   </div>;
 }

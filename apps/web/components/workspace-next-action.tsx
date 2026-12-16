@@ -29,6 +29,8 @@ export function WorkspaceNextAction({ actorId, context, classroom }: { actorId: 
   const selected=home?.actor.id===actorId&&home.selected?.id===context.studentId&&home.subject===context.subject?home:null;
   const independent=context.audience==='self';
   const latest = independent ? [...(classroom?.progress ?? [])].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] : undefined;
+  const lesson = latest && classroom?.course.units.flatMap(unit => unit.lectures)
+    .flatMap(lecture => lecture.lessons).find(item => item.id === latest.lessonId);
   if(error)return <section className="workspace-home-next" aria-label="下一步学习"><div role="alert"><p>{error}</p><button className="workspace-button" onClick={()=>setRetry(value=>value+1)}>重新读取学习安排</button></div></section>;
   if(!independent&&!selected)return <section className="workspace-home-next" aria-label="下一步学习"><p role="status">正在取回当前学习安排…</p></section>;
   const action = independent ? undefined : selected?.primary;
@@ -36,10 +38,11 @@ export function WorkspaceNextAction({ actorId, context, classroom }: { actorId: 
     : latest ? '/studio/classroom?' + new URLSearchParams({ lesson: latest.lessonId, session: latest.sessionId, courseScope: 'adult' })
     : workspaceHref('courses', context);
   return <>{selected?.selected && <div className="workspace-home-context"><strong>{selected.selected.nickname}的{subjectNames[selected.subject]}</strong><span>{selected.scope.summary}</span><Link href={workspaceHref('assessment',context)}>查看学习范围</Link></div>}
-    <section className="workspace-home-next" aria-label="下一步学习"><div><small>继续学习</small>
-      <h2>{action?.title ?? (latest ? '继续自己的课程' : '从一门课程开始')}</h2>
-      <p>{action?.reason ?? (independent ? '阅读、练习和项目分别保存，在自己的账号下接着学习。' : '按当前学习档案和学科选择课程。')}</p>
-      <span>{action?.saved ?? (latest ? '已保存原课堂位置' : independent ? '独立课程无需创建孩子档案' : '可以从已学范围开始')}</span></div>
+    <section className="workspace-home-next" aria-label="下一步学习"><div>
+      <h2>{action?.title ?? (latest ? lesson ? '继续学习《' + lesson.title + '》' : '继续上次学习' : '从一门课程开始')}</h2>
+      {action?.reason && <p>{action.reason}</p>}
+      {action?.saved && <span>{action.saved}</span>}
+      {independent && !latest && <span>独立课程无需创建孩子档案</span>}</div>
       <Link className="workspace-button" href={target}>{action?.label ?? (latest ? '继续原课堂' : '浏览课程')}</Link></section>
     {selected?.companion && <section className="workspace-home-next" aria-label="陪伴建议">
       <div><small>陪伴建议</small><h2>{selected.companion.atomName}</h2><p>{selected.companion.observation}</p>

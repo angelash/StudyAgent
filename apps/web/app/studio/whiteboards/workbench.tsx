@@ -125,8 +125,8 @@ function TopicWorkspace({ identity }: { identity: NonNullable<ReturnType<typeof 
   }
   const list = tab === 'drafts' ? drafts : published;
   return <main className="tw-shell"><StudioNavigation active="whiteboards" context={scope.studentId?{studentId:scope.studentId,subject:scope.subject}:{audience:'self',subject:'math'}} contextState={selection&&!row&&!board?(error?'unavailable':'pending'):'ready'} onRequestNavigate={(!canLeave||!formCanLeave)?()=>setNotice('请先保存或下载完整输入与原请求，再继续前往所选页面。'):undefined}/><div className="tw-body">
-    <header className="tw-page-header"><div><span className="tw-eyebrow">WHITEBOARD STUDIO</span><h1>从一个问题开始，讲清每一步。</h1><p>先生成教学稿，完整核对后再保存。AI 讲解需要内容核对。</p></div><Link href="/studio">返回学习工作台 →</Link></header>
-    {(error || notice || models.error) && <div className="tw-notice" role="status">{error || notice || models.error}<button onClick={() => { setError(''); setNotice(''); }}>收起提示</button></div>}
+    <header className="tw-page-header"><div><span className="tw-eyebrow">WHITEBOARD STUDIO</span><h1>从一个问题开始，讲清每一步。</h1><p>保存前请核对 AI 生成的教学稿。</p></div><Link href="/studio">返回学习工作台 →</Link></header>
+    {(error || notice) && <div className="tw-notice" role="status">{error || notice}<button onClick={() => { setError(''); setNotice(''); }}>收起提示</button></div>}
     <div className="tw-workspace"><aside className="tw-composer"><header><span className="tw-eyebrow">NEW BOARD</span><h2>这次想弄懂什么？</h2></header>
       <label>学习对象<select aria-label="白板学习对象" value={scope.studentId} onChange={event => changeScope({ ...scope, studentId: event.target.value })}>
         {identity.role !== 'student' && <option value="">我自己 · 成人主题</option>}{scope.studentId&&!profiles.some(profile=>profile.id===scope.studentId)&&<option value={scope.studentId}>原白板的授权学习档案</option>}{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.nickname} · {profile.grade}年级</option>)}</select></label>
@@ -137,7 +137,7 @@ function TopicWorkspace({ identity }: { identity: NonNullable<ReturnType<typeof 
       {loading ? <p role="status">正在读取原白板…</p> : row ? <TopicCandidate key={row.id} row={row} ownerId={identity.id} onChanged={value => { setRow(value); setRefresh(value => value + 1); }}
         onCanLeaveChange={canLeaveChange} onOpen={id => { sourceReturn.current = row.audience.kind === 'assistant' ? { boardId: id, draftId: row.id } : null; choose({ kind: 'whiteboard', id }); }}/> : board ? <section className="tw-saved-board"><span className="tw-eyebrow">SAVED BOARD</span><h2>{board.title}</h2><p>AI生成 · 待内容核对 · {board.origin.modelName}</p>
         <button className="tw-primary" onClick={() => setBoard({ ...board })}>继续阅读</button>{board.origin.draftId && <button onClick={() => choose({ kind: 'draft', id: board.origin.draftId! })}>查看自己的原稿</button>}</section> :
-        <div className="tw-empty"><div aria-hidden="true" className="tw-board-mark">Aa <span>＋</span> ∑</div><h2>让知识有条理地展开。</h2><p>概念、步骤、对照表与公式，保留完整讲稿。生成后你可以修改和核对，再开始逐句播放。</p><small>成人主题无需建立孩子档案。孩子白板只使用明确选择的已学知识点。</small></div>}
+        <div className="tw-empty"><div aria-hidden="true" className="tw-board-mark">Aa <span>＋</span> ∑</div><h2>白板预览</h2><p>生成后可编辑讲稿、逐句播放。</p>{scope.studentId && <small>只使用你选中的已学知识点。</small>}</div>}
       {board && <WhiteboardPlayer whiteboard={board} narrationAvailable={overview?.narrationAvailable} speech={overview?.speech} onClose={() => choose(sourceReturn.current?.boardId === board.id ? { kind: 'draft', id: sourceReturn.current.draftId } : null)}/>}
     </section><aside className="tw-library" aria-label="白板与候选历史"><header><h2>我的白板</h2><button onClick={() => choose(null)}>＋ 新白板</button></header>
       <div className="tw-tabs"><button aria-pressed={tab === 'drafts'} onClick={() => { setTab('drafts'); setListPage(1); }}>教学草稿</button><button aria-pressed={tab === 'saved'} onClick={() => { setTab('saved'); setListPage(1); }}>已保存</button></div>
@@ -222,7 +222,7 @@ function TopicComposer({ ownerId, scope, overview, models, onCreated, onCanLeave
     {scope.studentId && overview && form.atomIds.some(id => !atoms.some(atom => atom.id === id)) && <p className="tw-notice">原选择中有知识点已不在当前范围。<button onClick={() => change({ atomIds: form.atomIds.filter(id => atoms.some(atom => atom.id === id)) })}>移除当前不可用的选择</button></p>}
     {storageError && <p role="alert">本机存储暂不可用，请下载原主题和请求后再离开。</p>}
     {notice && <p className="tw-notice" role="status">{notice}</p>}
-    {preflight && <div className="tw-preflight"><b>本次使用 {preflight.modelName}</b><p>{preflight.targets.length ? preflight.targets.map(target => target.name).join('、') : '本人成人主题，不关联孩子能力记录。'}</p><p>{preflight.available ? '可生成教学候选，生成后仍需核对。' : '模型连接当前不可用，请稍后重新预检。'}</p></div>}
+    {preflight && <div className="tw-preflight"><b>本次使用 {preflight.modelName}</b><p>{preflight.targets.length ? preflight.targets.map(target => target.name).join('、') : '本人成人主题，不关联孩子能力记录。'}</p><p>{preflight.available ? '可以生成教学稿。' : '模型连接当前不可用，请稍后重新预检。'}</p></div>}
     <div className="tw-actions"><button disabled={Boolean(busy) || Boolean(pending) || !modelAvailable} onClick={() => void run('preflight')}>{busy === 'preflight' ? '正在预检…' : '预检主题与范围'}</button>
       <button className="tw-primary" disabled={Boolean(busy) || !pending && (!preflight?.available || !modelAvailable)} onClick={() => void run('generate')}>{busy === 'generate' ? '正在定位生成任务…' : pending ? '恢复原生成请求' : '生成教学稿'}</button></div>
     {busy && <button onClick={() => { request.current?.abort(); setBusy(''); setNotice('已停止等待，原请求仍保留。恢复可定位原任务。'); }}>停止等待</button>}

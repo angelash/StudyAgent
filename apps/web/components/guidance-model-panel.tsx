@@ -112,7 +112,7 @@ export function GuidanceModelPanel({plan,onChange}:{plan:GuidancePlanView;onChan
       <div className="guidance-model-controls"><XiaojiuModelPicker error={modelError} onRetry={reloadModels} catalog={catalog} value={modelId} onChange={setModelId} disabled={busy||!!pending}/>
         <button className="studio-secondary" disabled={busy||!!pending||!!rows.find(active)||plan.status!=='proposed'||plan.impact.needsReview||!catalog} onClick={()=>void submit()}>生成说明建议</button>
         <button className="studio-text-button" disabled={busy} onClick={()=>{setPollPaused(false);void refresh().catch(e=>setError(e.message));}}>读取最新状态</button></div>
-      {(error||modelError)&&<p role="alert" className="studio-error">{error||modelError}</p>}{notice&&<p role="status" className="studio-notice">{notice}</p>}{storageNotice&&<p role="status">{storageNotice}</p>}
+      {error&&<p role="alert" className="studio-error">{error}</p>}{notice&&<p role="status" className="studio-notice">{notice}</p>}{storageNotice&&<p role="status">{storageNotice}</p>}
       {pending&&<p className="guidance-model-recovery">原{pending.kind==='create'?'建议请求':'采用操作'}结果尚未确认。<button className="studio-secondary" disabled={busy} onClick={()=>void submit(true)}>读取并恢复原操作</button></p>}
       {(pending||rejected||storageNotice)&&<button className="studio-text-button" onClick={download}>下载原命令副本</button>}
       {selected&&<article className="guidance-model-result" aria-label="当前说明建议"><div className="guidance-model-state" role="status"><strong>{labels[selected.status]}</strong><span>{selected.modelName} · 原计划第{selected.planRevision}版</span></div>

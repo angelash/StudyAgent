@@ -66,10 +66,9 @@ function ActorProfiles({ identity }: { identity: SessionUser }) {
     } catch (caught) { setError(caught instanceof Error ? caught.message : '设置未保存，请重试'); }
     finally { setBusy(false); }
   }
-  const intro = canManage ? '为孩子选课，查看各自的学习记录，管理授权和学习码。' : '查看自己的诊断、报告与学习任务。';
   const records = [['assessment', '知识诊断'], ['reports', '学习报告'], ['tasks', '学习任务']] as const;
   return <main className="learning-studio"><StudioNavigation active="profiles" context={context} />
-    <section className="workspace-page workspace-profiles"><h1>学习档案</h1><p className="workspace-page-intro">{intro}</p>
+    <section className="workspace-page workspace-profiles"><h1>学习档案</h1>
       {error && <div className="workspace-error" role="alert"><p>{error}</p><button className="workspace-button" onClick={() => setRetry(value => value + 1)}>重新读取档案</button></div>}
       {loading ? <p role="status">正在读取学习档案…</p> : !error && <>
         {!profiles.length && !canManage && <p>暂无可查看的学习档案。</p>}
@@ -79,7 +78,7 @@ function ActorProfiles({ identity }: { identity: SessionUser }) {
           return <article className="workspace-page-row" key={item.id} aria-labelledby={heading}>
             <div>
               <h2 id={heading}>{item.nickname}</h2>
-              <p>{item.grade > 0 ? item.grade + '年级' : '年级未填写'} · 学习记录按各门学科分别保存</p>
+              <p>{item.grade > 0 ? item.grade + '年级' : '年级未填写'}</p>
               {created && <p className="profile-saved" role="status">档案已保存。选课时先打开数学，可在顶部切换学科。</p>}
               {canManage && <label className="workspace-profile-minor">
                 <input type="checkbox" checked={item.minor !== false} disabled={busy} onChange={event => void setMinor(item, event.target.checked)} />
@@ -101,7 +100,7 @@ function ActorProfiles({ identity }: { identity: SessionUser }) {
         })}
         {canManage && <section className="workspace-profile-create">
           <h2>添加学习档案</h2>
-          {!profiles.length && <p>先填写孩子的昵称和当前年级，保存后就能为孩子选课。你的个人学习记录会单独保留。</p>}
+          {!profiles.length && <p>建档后即可为孩子选课。你的学习记录与孩子分开保存。</p>}
           <form onSubmit={createProfile} className="workspace-page-controls">
             <label>孩子昵称<input required maxLength={50} value={nickname} disabled={busy} onChange={event => setNickname(event.target.value)} /></label>
             <label>当前年级<select value={grade} disabled={busy} onChange={event => setGrade(Number(event.target.value))}>

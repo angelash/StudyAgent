@@ -179,7 +179,7 @@ export function AssistantWidget(props:AssistantWidgetProps){
       {!conversation.historical&&(props.renderComposer?props.renderComposer({conversation,models,blocked}):<form onSubmit={e=>{e.preventDefault();if(!blocked)void conversation.submit(modelId);}}>
         <label>想一起看看什么<textarea aria-label="想一起看看什么" value={conversation.input} onChange={e=>conversation.change(e.target.value)} rows={3}
         placeholder="写下卡住的一步，或想核对的学习表现" maxLength={3000} disabled={blocked}/></label>
-        <XiaojiuModelPicker error={modelError} onRetry={reloadModels} catalog={catalog} value={modelId} onChange={setModelId} compact disabled={blocked}/>{modelError&&<p className="assistant-error" role="status">模型目录加载失败：{modelError}</p>}
+        <XiaojiuModelPicker error={modelError} onRetry={reloadModels} catalog={catalog} value={modelId} onChange={setModelId} compact disabled={blocked}/>
         <div className="assistant-controls"><small>收起后任务仍会保留，重新打开可恢复。</small><button disabled={blocked||!models.available||!conversation.input.trim()}>{conversation.busy?'正在确认…':'一起想一想 →'}</button></div>
       </form>)}
       {conversation.mismatch&&!props.readOnly&&<button className="assistant-stop-waiting" onClick={conversation.newScope}>下载原稿并转为新提问</button>}

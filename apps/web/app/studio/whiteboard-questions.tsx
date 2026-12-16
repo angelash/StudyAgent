@@ -229,7 +229,7 @@ export function WhiteboardQuestions({ board, ownerId, disabled, capture, onRetur
         <XiaojiuModelPicker compact error={models.error} onRetry={models.reload} catalog={models.catalog} value={form.modelId} disabled={!ready || busy || disabled} onChange={modelId => { models.setModelId(modelId); setForm(value => ({ ...value, modelId })); }}/>
         <button type="submit" disabled={!ready || !historyReady || busy || disabled || Boolean(activeTurn) || Boolean(pending) || !form.message.trim()}>发送</button></div>
       {pending && <div className="wb-question-pending"><p>原{pending.kind === 'create' ? '提问' : pending.kind === 'cancel' ? '取消' : '重试'}请求待确认。</p><button type="button" disabled={busy || disabled} onClick={() => void execute(pending)}>按原请求继续</button></div>}
-      {(notice || models.error) && <p role="status">{notice || models.error}</p>}
+      {notice && <p role="status">{notice}</p>}
       {storageError && <p role="status">本机副本暂未保存。请下载完整输入与原请求后再离开。</p>}
       <details className="wb-question-recovery" open={storageError}><summary>保留与恢复提问</summary><div className="wb-question-recovery-actions">
       <button type="button" className="wb-question-copy" onClick={() => { downloadTopicJson(current.current, 'whiteboard-question-copy.json'); setDownloaded(JSON.stringify(current.current)); }}>下载完整提问副本</button>

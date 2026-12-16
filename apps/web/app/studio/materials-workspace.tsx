@@ -29,7 +29,7 @@ export function MaterialsWorkspace({ identity, context, overview, onChanged, onO
     if (next < 0) return; event.preventDefault(); choose(available[next].id);
     requestAnimationFrame(() => document.getElementById(id + '-' + available[next].id)?.focus());
   }
-  return <section className="sa-page workspace-materials"><header className="workspace-materials-title"><h1>资料</h1><p>{independent ? '自己的PDF、文字与题卷，沿用当前账号保存。' : '当前学习档案的原文、PDF结构、学案与题卷。'}</p></header>
+  return <section className="sa-page workspace-materials"><header className="workspace-materials-title"><h1>资料</h1></header>
     <div className="workspace-tabs workspace-materials-tabs" role="tablist" aria-label="资料分类">{available.map((item, index) => <button type="button" role="tab" key={item.id} id={id + '-' + item.id} aria-controls={id + '-panel'} aria-selected={tab === item.id} tabIndex={tab === item.id ? 0 : -1} onKeyDown={event => move(event, index)} onClick={() => choose(item.id)}>{item.label}</button>)}</div>
     <div className="workspace-materials-panel" role="tabpanel" id={id + '-panel'} aria-labelledby={available.some(item => item.id === tab) ? id + '-' + tab : undefined}>
       {tab === 'personal' && <PersonalMaterials key={key} identity={identity} context={context} />}

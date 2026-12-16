@@ -67,6 +67,7 @@ export function StudyTemplates({ studentId, filters, courses, reading, link, onA
   if (!listed) return null;
   return <section className="ws-study-templates" aria-label="自编课程模板">
     <h2>{visible.some(row => !row.courseId && !row.archived) ? '可添加的自编课程' : '已添加的自编课程'}</h2>
+    {visible.length > 0 && <p>随堂练习提供课程目标估计，不计入正式测量。</p>}
     {visible.map(row => {
       const key = confirmationKey(row), crossGrade = row.studentGrade !== row.grade;
       return <article key={key}>
@@ -74,7 +75,6 @@ export function StudyTemplates({ studentId, filters, courses, reading, link, onA
           <small>课程年级 {row.grade} 年级 · 数学上册　档案年级 {row.studentGrade} 年级</small>
           <h3>{row.title}</h3>
           <p>{row.goal}</p>
-          <p>随堂练习提供课程目标估计，不计入正式测量。</p>
           {crossGrade && !row.courseId && !row.archived && <label>
             <input type="checkbox" checked={confirmed === key} disabled={!!pending}
               onChange={event => setConfirmed(event.target.checked ? key : '')} />
