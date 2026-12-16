@@ -71,9 +71,12 @@ test('小九教学授权：主题建课逐步确认，原键找回，切换模�
   await expect(onlyTopic).toBeChecked();
   await page.getByRole('radio', { name: '用主题关键词联网检索公开资料' }).check();
   await start.click();
+  // The model and grant are rechecked asynchronously before the confirmation dialog.
+  await expect.poll(() => grants.length).toBe(1);
   expect(grants[0]).toContain('临时教学任务文件');
   expect(grants[0]).toContain('gpt-6.3-astra');
   expect(grants[0]).toContain('允许使用主题关键词联网检索公开资料');
+  await expect(start).toBeEnabled();
   expect(posts).toHaveLength(0);
   await onlyTopic.check();
   receipt.approve = true;
