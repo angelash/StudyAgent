@@ -13,6 +13,7 @@ import { ordinaryHistory } from './classroom-turn-project';
 import { classroomAnswerKey, classroomCourse, classroomFingerprint, classroomHintKeys, classroomLesson, classroomTeachingFingerprint, curriculumClassroomLesson } from './classroom-curriculum';
 import { classroomMaterialNotice } from './course-origin';
 import { sourceCourseLesson, sourceCourseAnswerKeys } from './source-course-content';
+import { adoptedIndex } from './course-craft-preview';
 import { chemistryTutorialKeys } from './chemistry-tutorial';
 import { assertSourceCourseAccess } from './source-course.service';
 import { freezeClassroomPresentation, freezeSpeechTrack, sessionPresentation, verifySpeechTrack } from './classroom-presentation';
@@ -82,9 +83,17 @@ export class ClassroomService {
     catch { throw new ConflictException('本课采用的准确教学版本无法核对，请保留原课堂并返回课程检查'); }
   }
 
+  private answerExposed(row: ClassroomSessionRecord) {
+    if (sourceCheckExposed(this.store,row)) return true;
+    if (!row.sourceCourseId || row.sourceCheckId) return false;
+    // Early classrooms can predate the author opening the final answer keys.
+    const course = this.store.find('sourceCourses',{id:row.sourceCourseId,ownerUserId:row.ownerUserId});
+    return Boolean(course?.authoringExposedAt && course.requests.some(request=>request.kind.startsWith('craft-lesson:')));
+  }
+
   private view(row: ClassroomSessionRecord): ClassroomSessionView {
     const { answerKeys: _answerKeys, hintKeys: _hintKeys, requests: _requests, sourceCheckSources:_sourceCheckSources,retentionDisplays:_retentionDisplays,retentionLegacyGap:_retentionLegacyGap,...safe } = structuredClone(row);
-    if(row.sourceCheckId&&sourceCheckExposed(this.store,row))safe.authoringAnswerExposure=true;
+    if(this.answerExposed(row))safe.authoringAnswerExposure=true;
     safe.presentation = structuredClone(sessionPresentation(row));
     safe.messages = safe.messages.map(message => message.role === 'assistant' ? {
       ...message, speech: message.speech ? verifySpeechTrack(message.content,message.speech) : freezeSpeechTrack(message.content,'legacy-v1'),
@@ -98,10 +107,15 @@ export class ClassroomService {
       catch { current = undefined; }
       if(course&&!source){const historical=retainedCourseLesson({textbookTeachingCourseRevisions:this.store.select('textbookTeachingCourseRevisions',{courseId:course.id,studentId:course.studentId})},course.id,row.lessonId,course.studentId,course.subject);if(historical)try{const saved=this.studioLesson(historical.course,historical.lesson);archivedCourseVersion=Boolean(saved&&classroomFingerprint(saved)===row.contentFingerprint);}catch{/* An invalid historical qualification remains unavailable. */}}
     }
+    let previewCraftId: string | undefined;
     if(row.sourceCheckId){const course=this.store.find('sourceCourses',{id:row.sourceCourseId}),check=course&&publishedSourceCheck(this.store,course,row.sourceCheckId);current=check?sourceCheckLesson(check):undefined;}
     else if(row.sourceCourseId){const course=this.store.find('sourceCourses',{id:row.sourceCourseId});
-      const index=course?.result?.lessons.findIndex((_,index)=>sourceCourseLesson(course,index)?.id===row.lessonId)??-1;
-      current=course&&index>=0&&course.status==='active'?sourceCourseLesson(course,index):undefined;}
+      const index=course?.status==='active' ? course.result?.lessons.findIndex((_,i)=>sourceCourseLesson(course,i)?.id===row.lessonId)??-1
+        : course ? adoptedIndex(course,row.ownerUserId,row.lessonId) : -1;
+      current=course&&index>=0?sourceCourseLesson(course,index):undefined;
+      if (course?.craft && course.status!=='active' && current?.nextLessonId && classroomFingerprint(current)===row.contentFingerprint &&
+        adoptedIndex(course,row.ownerUserId,current.nextLessonId)<0) previewCraftId=course.craft.runId;
+    }
     const projectUnit = row.studioCourseId ? this.store.find('studioCourses', { id: row.studioCourseId })?.units
       .find(unit => unit.lessons.some(lesson => lesson.id === row.lessonId) && unit.lessons.some(lesson => lesson.kind === 'project'))?.id :
       classroomCourse().units.find(unit => row.lessonId === 'unit-exam:' + unit.id || unit.lectures.some(lecture => lecture.lessons.some(lesson => lesson.id === row.lessonId)))?.id;
@@ -111,7 +125,8 @@ export class ClassroomService {
     const revised = !!family && family!==source?.id;
     const materialNotice = source && !row.sourceCheckId ? classroomMaterialNotice(source,
       revised ? this.store.find('sourceCourses',{id:family}) ?? null : source, revised) : undefined;
-    return { ...safe, ...(materialNotice ? {materialNotice} : {}), navigationContext: activityNavigationContext(row.studentId, navigationCourse, row.lesson.verificationHref), speech: this.speech.capabilities(),
+    return { ...safe, ...(materialNotice ? {materialNotice} : {}), ...(previewCraftId ? {previewCraftId} : {}),
+      navigationContext: activityNavigationContext(row.studentId, navigationCourse, row.lesson.verificationHref), speech: this.speech.capabilities(),
       ...(projectUnit ? { projectHref: '/studio/projects?' + new URLSearchParams({ unitId: projectUnit, legacy: row.id, ...(row.studioCourseId ? { studioCourseId: row.studioCourseId } : {}) }) } : {}),
       contentStatus: current ? classroomFingerprint(current) === row.contentFingerprint ? 'current' : 'archived' : archivedCourseVersion?'archived':'unavailable' };
   }
@@ -156,8 +171,9 @@ export class ClassroomService {
         lesson=sourceCheckLesson(check);generatedKeys=sourceCheckKeys(check,lesson);courseId=course.id;studentId=course.studentId;
         authoringAnswerExposure=sourceCheckExposed(this.store,{ownerUserId:user.id,courseId:course.id,sourceCheckId:check.id,sourceCheckFingerprint:check.contentFingerprint!});
       }else{
-      if(course.status!=='active')throw new ConflictException('请先确认课程，已归档课程只能查看已有课堂记录');
-      const index=course.result?.lessons.findIndex((_,index)=>sourceCourseLesson(course,index)?.id===command.lessonId)??-1;
+      const index=course.status==='active' ? course.result?.lessons.findIndex((_,i)=>sourceCourseLesson(course,i)?.id===command.lessonId)??-1
+        : adoptedIndex(course,user.id,command.lessonId);
+      if(course.status!=='active'&&index<0)throw new ConflictException('请先确认课程或采用已复核的课时。已归档课程只能查看已有课堂记录。');
       if(index<0)throw new NotFoundException('资料课时不存在');lesson=sourceCourseLesson(course,index);generatedKeys=sourceCourseAnswerKeys(course,index);authoringAnswerExposure=course.ownerUserId===user.id&&Boolean(course.authoringExposedAt);courseId=course.id;studentId=course.studentId;
       }
     } else if (user.role === 'student') throw new ForbiddenException('成人课程实验室需由家长打开');
@@ -273,7 +289,7 @@ export class ClassroomService {
       row.answers.push({ questionId: question.id, selectedIndex, selectedIndices, correctIndices,
         ...(key.optionExplanations ? { optionExplanations: structuredClone(key.optionExplanations) } : {}),
         correct: disposition === 'answered' && selectedIndices.length === correctIndices.length && selectedIndices.every((value, index) => value === correctIndices[index]),
-        skipped: disposition !== 'answered', explanation: key.explanation,...(sourceCheckExposed(this.store,row)?{answerExposure:'authorship' as const}:{}),
+        skipped: disposition !== 'answered', explanation: key.explanation,...(this.answerExposed(row)?{answerExposure:'authorship' as const}:{}),
         ...(key.sourceReferences?{sourceReferences:structuredClone(key.sourceReferences)}:{}),
         hintUsed: command.hintUsed || Boolean(row.hintedQuestionIds?.includes(question.id)) || Boolean(row.hintReceipts?.some(hint => hint.questionId === question.id)), disposition,
         hintLevel: Math.max(0, ...(row.hintReceipts ?? []).filter(hint => hint.questionId === question.id).map(hint => hint.level)), at: new Date().toISOString() });

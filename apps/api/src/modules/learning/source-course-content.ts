@@ -23,7 +23,9 @@ export type SourceCourseRecord = { id: string; ownerUserId: string; studentId: s
   compilation?: CompilationState;
   craft?: {runId:string;maxLessons:number;outlineConfirmed?:boolean;adjustments?:string[];authorization:TopicWhiteboardAuthorization;prompt:string;questions:CourseCraftQuestion[];answers:CourseCraftAnswer['answers'];scale:CourseCraftAnswer['scale'];sources:CourseCraftSource[];
     /** Set only on courses created after 232 block 5; absent on older ones so their checkpoints stay valid. */
-    diagnosis?:CraftDiagnosisSummary|null};
+    diagnosis?:CraftDiagnosisSummary|null;
+    nodeRevision?: { action: 'edit' | 'split' | 'deepen'; lessonIndex: number; nodeFingerprint: string;
+      fingerprint: string; instructionDigest: string }};
   lessonIds?: string[];
   versioning?: SourceCourseVersioning;
   status: 'queued' | 'generating' | 'ready' | 'failed' | 'cancelled' | 'active' | 'archived'; taskId: string | null;
@@ -64,8 +66,16 @@ export function checkGeneratedCourse(raw: unknown, sources: CourseSourceSnapshot
   return result;
 }
 export function courseCitationSources(row:SourceCourseRecord){return row.compilation?row.sources.flatMap(source=>compileSourceChunks(source).map(chunk=>chunkSource(source,chunk))):row.sources;}
+function sourceLessonContent(row: SourceCourseRecord, index: number) {
+  if (row.result) return row.result.lessons[index];
+  if (row.craft?.outlineConfirmed && row.requests.some(request => request.kind === 'craft-lesson:' + index))
+    return row.generation?.lessons[index]?.final;
+}
 export function sourceCourseLesson(row: SourceCourseRecord, index: number, citationSources?:CourseSourceSnapshot[]): ClassroomLesson | undefined {
-  const raw=row.result?.lessons[index];if(!raw)return undefined;
+  const raw=sourceLessonContent(row,index);if(!raw)return undefined;
+  // An explicitly adopted lesson keeps the same exercise version and successor when the full course arrives.
+  const practiceVersion = row.requests?.find(request => request.kind === 'craft-lesson:' + index)?.hash ?? row.fingerprint ?? 'candidate';
+  const lessonCount = row.result?.lessons.length ?? row.generation?.outline?.lessons.length ?? 0;
   const id=row.lessonIds?.[index]??`source:${row.id}:${index+1}`;
   const step=(phase:ClassroomStep['phase'],title:string,narration:string,points:string[]):ClassroomStep=>({id:id+':'+phase,phase,title,narration,durationMs:Math.max(5500,narration.length*165),
     blocks:[{id:id+':'+phase+':heading',kind:'heading',text:title},{id:id+':'+phase+':notes',kind:'points',text:title,items:points}]});
@@ -86,14 +96,15 @@ export function sourceCourseLesson(row: SourceCourseRecord, index: number, citat
   return {id,title:raw.title,objective:raw.objective,lectureId:'source:'+row.id,steps,
     ...(rounding ? {roundingExperiment:true as const} : {}),
     generatedNotice:rounding ? 'StudyAgent 自编课，练习提供课程内估计，尚待教师审阅。' : '这份资料课程由 AI 生成，经你的确认用于学习，内容仍待教师核查；练习表现不进入正式能力测量。',
-    ...(index+1<(row.result?.lessons.length??0)?{nextLessonId:row.lessonIds?.[index+1]??`source:${row.id}:${index+2}`}:{ }),
+    ...(index+1<lessonCount?{nextLessonId:row.lessonIds?.[index+1]??`source:${row.id}:${index+2}`}:{ }),
     sourceReferences:raw.citations.map(citation=>{const source=sources.get(citation.sourceKey)!;if(!source)throw new Error('course_citation_source_missing');const range=row.compilation?.manifest.find(chunk=>chunk.key===citation.sourceKey),sourceKey=range?.sourceKey??source.key;return{sourceKey,title:source.title,page:source.page,quote:citation.quote,
       ...(range?{chunkKey:range.key,start:range.start,end:range.end}:{}),href:'/studio/source-courses?'+new URLSearchParams({course:row.id,source:sourceKey,...(range?{chunk:range.key}:{})})};}),
     questions:raw.questions.map((question,qi)=>({id:id+':q'+(qi+1),prompt:question.prompt,options:structuredClone(question.options),hint:'',hintCount:2})),
-    practiceVersion:row.fingerprint??'candidate' };
+    practiceVersion };
 }
 export function sourceCourseAnswerKeys(row: SourceCourseRecord,index:number) {
   const lesson=sourceCourseLesson(row,index)!;
-  return {answers:Object.fromEntries(row.result!.lessons[index].questions.map((q,qi)=>[lesson.questions[qi].id,{answer:q.answer,explanation:q.explanation}])),
-    hints:Object.fromEntries(row.result!.lessons[index].questions.map((q,qi)=>[lesson.questions[qi].id,structuredClone(q.hints)]))};
+  const raw=sourceLessonContent(row,index)!;
+  return {answers:Object.fromEntries(raw.questions.map((q,qi)=>[lesson.questions[qi].id,{answer:q.answer,explanation:q.explanation}])),
+    hints:Object.fromEntries(raw.questions.map((q,qi)=>[lesson.questions[qi].id,structuredClone(q.hints)]))};
 }

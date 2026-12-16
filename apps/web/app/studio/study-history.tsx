@@ -14,7 +14,7 @@ import './study-history.css';
 type Entry = { id:string; title:string; detail:string; at:string; href:string; type:'课堂'|'练习与测评'|'建课'|'其他' };
 const status: Record<CourseCraftView['status'],string> = {
   queued:'等待处理', researching:'查找资料中', questioning:'正在准备问题', awaiting_answers:'待回答',
-  awaiting_blueprint:'待确认蓝图', building:'编写中', completed:'已生成', failed:'生成失败', cancelled:'已取消',
+  awaiting_blueprint:'待确认蓝图', lesson_ready:'可先学', building:'编写中', completed:'已生成', failed:'生成失败', cancelled:'已取消',
 };
 type Data = { key:string; sources:SourceCourseSummary[]; runs:CourseCraftView[]; issue?:string; loading?:boolean };
 
@@ -68,6 +68,11 @@ export function studyTimeline(classroom:ClassroomCatalog|null, courses:StudioCou
       href:'/studio/classroom?'+new URLSearchParams({courseScope:'adult',lesson:row.lessonId,session:row.sessionId,tab:'practice'})});
   }
   for (const course of data.sources) {
+    if (course.adoptedVisit) {
+      entries.push({id:'adopted-'+course.id,at:course.adoptedVisit.updatedAt,type:'课堂',title:course.adoptedVisit.title,
+        detail:course.title+' · 已采用本节，整课待确认',href:sourceLessonHref(course,'last')});
+      continue;
+    }
     if (!course.lastStudied || !course.lastLessonId || course.status !== 'active') continue;
     entries.push({id:'source-'+course.id,at:course.lastStudied,type:'课堂',title:course.lastLessonTitle || course.title,
       detail:course.title+' · '+sourceCourseBasis(course), href:sourceLessonHref(course,'last')});
@@ -124,7 +129,7 @@ export function LearningPaths({classroom,courses,data,open,create}:{
   classroom:ClassroomCatalog|null; courses:StudioCourse[]; data:ReturnType<typeof useStudyHistory>;
   open:(c:StudioCourse)=>void;create:()=>void;
 }) {
-  const sources = data.sources.filter(row=>row.status==='active'||row.status==='ready').sort((a,b)=>
+  const sources = data.sources.filter(row=>row.status==='active'||row.status==='ready'||row.adoptedVisit).sort((a,b)=>
     (b.lastStudied??b.createdAt).localeCompare(a.lastStudied??a.createdAt));
   if (!sources.length && !courses.length && !classroom) {
     if (data.loading || data.issue) return null;
@@ -132,8 +137,8 @@ export function LearningPaths({classroom,courses,data,open,create}:{
   }
   return <div className="sa-cards study-paths">
     {sources.map(row=><Link key={row.id} href={sourceLessonHref(row,row.lastLessonId?'last':'next')}>
-      <span>{sourceCourseBasis(row)}</span><h3>{row.title}</h3><p>{row.lastLessonTitle || row.goal}</p>
-      <small>{row.status==='ready'?'待确认课程':row.viewed+' / '+row.lessonCount+' 节已读完'}</small>
+      <span>{sourceCourseBasis(row)}</span><h3>{row.title}</h3><p>{row.adoptedVisit?.title || row.lastLessonTitle || row.goal}</p>
+      <small>{row.adoptedVisit?'继续已采用的课堂':row.status==='ready'?'待确认课程':row.viewed+' / '+row.lessonCount+' 节已读完'}</small>
     </Link>)}
     {courses.map(c=><button key={c.id} onClick={()=>open(c)}><span>{c.grade}年级</span>
       <h3>{c.title}</h3><p>{c.objective}</p><small>{c.units.length} 单元 · {c.focusAtomIds.length} 目标</small></button>)}

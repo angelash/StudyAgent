@@ -37,6 +37,8 @@ export type StudyCourseTemplate = {
 export type SourceCourseUnit = { title: string; objective: string; lessonIndices: number[] };
 export type SourceCourseSummary = { id: string; studentId: string | null; subject: StudioSubject | null; title: string;
   grade?: number; origin?: 'primary-library'|'study-template'|'ai-topic';
+  craftStage?: 'blueprint'|'lesson';
+  adoptedVisit?: {lessonId:string;sessionId:string;title:string;updatedAt:string};
   /** Read-only presentation fields. Older or edited courses may have no reliable unit map. */
   topicSource?: 'topic'|'search'; materialKinds?: Array<'text'|'pdf'>; units?: SourceCourseUnit[];
   lessonTitles?: string[]; lastLessonTitle?: string | null; nextSessionId?: string | null;
@@ -46,6 +48,7 @@ export type SourceCourseSummary = { id: string; studentId: string | null; subjec
   goal: string; versioning?: SourceCourseVersioning; status: 'queued' | 'generating' | 'ready' | 'failed' | 'cancelled' | 'active' | 'archived';
   lessonCount: number; viewed: number; lastLessonId: string | null; lastSessionId?: string | null; nextLessonId?: string | null; nextLessonTitle?: string | null; lastStudied: string | null; createdAt: string; updatedAt: string };
 export type SourceCourseView = SourceCourseSummary & { revision: number; input: SourceCourseInput; sources: CourseSourceSnapshot[];
+  craftPreview?: {runId:string; parked:boolean; sessions:Array<{sessionId:string;lessonId:string;index:number;title:string}>};
   journey?:SourceCourseJourney;
   /** 232 §4.2 摸底: formal results the blueprint was planned from (names by status). Owner only; absent when none. */
   plannedFrom?: import('./course-craft').CourseCraftLearnerResults;

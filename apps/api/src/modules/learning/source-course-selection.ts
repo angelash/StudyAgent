@@ -17,6 +17,19 @@ export const courseSelectionShape={title:z.string().trim().min(1).max(180),goal:
 export const courseSelectionSchema=z.object(courseSelectionShape).strict().refine(value=>Boolean(value.studentId)===Boolean(value.subject),'档案和学科需要同时选择');
 export type CourseSelection=z.infer<typeof courseSelectionSchema>;
 export function materialVersion(material:StudioSourceMaterial){return sourceDigest({sha256:material.sha256,updatedAt:material.updatedAt??material.createdAt,pages:material.pages,structure:material.structure,...(material.paperCaptureOrigin?{paperCaptureOrigin:material.paperCaptureOrigin.fingerprint}:{})});}
+export function courseSourceStatus(store:InMemoryStoreService,row:SourceCourseRecord) {
+  let changed=false;
+  const versions=new Map<string,string>();
+  for (const source of row.sources) {
+    if (!versions.has(source.materialId)) {
+      const current=store.find('studioSourceMaterials',{id:source.materialId});
+      if (!current) return 'unavailable';
+      versions.set(source.materialId,materialVersion(current));
+    }
+    if (versions.get(source.materialId)!==source.version) changed=true;
+  }
+  return changed ? 'changed' : 'current';
+}
 export function readCourseSelection(store:InMemoryStoreService,students:StudentsService,user:InMemoryUserAccount,command:CourseSelection){
   if (isTeachingPortalModel(command.modelId)) throw new ForbiddenException('教学项目只适用于本人确认的主题建课，请勿选择个人资料。');
   if(command.studentId){students.assertCanAccessStudent(user,command.studentId);if(!store.find('students',{id:command.studentId}))throw new NotFoundException('学习档案不存在');}else if(user.role==='student')throw new ForbiddenException('请从自己的学习档案生成课程');

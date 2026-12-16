@@ -74,7 +74,7 @@ const averageFixture=require('./course-craft-average-fixture.cjs');
       if(input.signal?.aborted)abort();else input.signal?.addEventListener('abort',abort,{once:true});
     });
     const crafted=sourceCourseLongFixture(context,input.message);
-    if(stage.stage==='outline'&&context.topic&&Array.isArray(crafted.lessons))crafted.units=[{title:'观察与比较',objective:'区分事实与解释',lessonIndices:crafted.lessons.map((_,index)=>index)}];
+    if(stage.stage==='outline'&&!stage.node&&context.topic&&Array.isArray(crafted.lessons))crafted.units=[{title:'观察与比较',objective:'区分事实与解释',lessonIndices:crafted.lessons.map((_,index)=>index)}];
     return{...check(crafted),modelId:input.modelId,modelName:'Browser fixture · not a real model'};
   };
   const {ClassroomImageService}=require('../../apps/api/dist/apps/api/src/modules/ai/classroom-image.service.js'),sharp=require('sharp'),fs=require('node:fs'),imageService=app.get(ClassroomImageService),imageAttempts=new Map();

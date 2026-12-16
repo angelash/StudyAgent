@@ -19,7 +19,7 @@ export function readCraftCommand(raw: string | null, studentId: string, subject:
     if (path === craftPath) {
       if (typeof body.prompt !== 'string' || typeof body.modelId !== 'string') return null;
       if (body.studentId !== (studentId || undefined) || body.subject !== (studentId ? subject : undefined)) return null;
-    } else if (!/^\/learning\/course-craft\/[a-zA-Z0-9_-]+\/(answers|outline-revision|outline|retry|cancel)$/.test(path)) {
+    } else if (!/^\/learning\/course-craft\/[a-zA-Z0-9_-]+\/(answers|outline-revision|outline|adopt-lesson|continue|retry|cancel)$/.test(path)) {
       return null;
     }
     return { path, body };

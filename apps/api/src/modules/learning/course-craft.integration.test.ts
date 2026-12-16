@@ -21,7 +21,10 @@ describe('model course crafting with real SQLite transactions and source-course 
     vi.spyOn(research,'search').mockResolvedValue([{title:'匿名课堂观察',url:'https://example.org/education',content:'匿名阅览室观察：两个周末排队，两个工作日有空位。尚未记录晚间，也不知道当天是否有活动。只记录人数和开放时段，不收集个人姓名。',kind:'search_excerpt',retrievedAt:new Date().toISOString()}]);
     vi.spyOn(chat,'structured').mockImplementation(async(input:any,_schema:any,check:any)=>{
       const context=JSON.parse(input.context);if(!context.goal)return{...check({title:'从观察到解释',overview:'区分观察与解释，比较条件，并设计可以验证的后续观察。',questions:[{id:'prior',title:'你已经了解哪些方法？',kind:'multiple',options:[{id:'observation',label:'记录事实'},{id:'contrast',label:'比较条件'}]}]}),modelId:input.modelId,modelName:'synthetic'};
-      const response=sourceCoursePipelineFixture(context,input.message);if(JSON.parse(input.message).stage==='outline'&&context.topic.includes('八课'))response.lessons=Array.from({length:8},(_,i)=>({...response.lessons[i%2],title:'观察课 '+(i+1)}));
+      if(context.topic==='首课存在复核疑点') context.goal+='[review-uncertain]';
+      const response = sourceCoursePipelineFixture(context,input.message);
+      if (JSON.parse(input.message).node) return { ...check(response), modelId: input.modelId, modelName: 'synthetic' };
+      if(JSON.parse(input.message).stage==='outline'&&context.topic.includes('八课'))response.lessons=Array.from({length:8},(_,i)=>({...response.lessons[i%2],title:'观察课 '+(i+1)}));
       if(JSON.parse(input.message).stage==='outline'&&context.topic)response.units=[{title:'观察与比较',objective:'区分事实与解释',lessonIndices:response.lessons.map((_:any,index:number)=>index)}];
       if(JSON.parse(input.message).stage==='outline'&&context.topic==='核对主题课程分组')response.units=[
         {title:'观察',objective:'记录现象',lessonIndices:[0]},
@@ -35,6 +38,217 @@ describe('model course crafting with real SQLite transactions and source-course 
   const start=(prompt='用观察区分事实与解释',extra={})=>call('post',base,{prompt,modelId:'auto',requestKey:randomUUID(),...extra});
   async function prepared(prompt?:string,extra={}){const run=await start(prompt,extra);expect(await worker.runNext()).toBe(true);return call('get',base+'/'+run.id);}
   function answer(run:any,extra={}){return{expectedRevision:run.revision,requestKey:randomUUID(),scale:'brief',answers:run.questions.map((q:any)=>({questionId:q.id,selected:[],text:'',skipped:true})),...extra};}
+  async function parkTopic(prompt='先确认第一节再决定是否继续') {
+    const run = await prepared(prompt), path = base+'/'+run.id;
+    await call('post',path+'/answers',answer(run));
+    await sourceWorker.runNext();
+    const plan = await call('get',path);
+    await call('post',path+'/outline',{expectedRevision:plan.revision,requestKey:randomUUID(),
+      fingerprint:plan.blueprint.fingerprint,delivery:'first'});
+    await sourceWorker.runNext();
+    return {path,parked:await call('get',path)};
+  }
+  const actionFor = (run:any) => ({expectedRevision:run.revision,requestKey:randomUUID(),fingerprint:run.preview.fingerprint});
+  it('withholds an uncertain lesson, allows writing to finish, and leaves the whole course awaiting review', async()=>{
+    const {path,parked}=await parkTopic('首课存在复核疑点');
+    expect(parked).toMatchObject({status:'lesson_ready',preview:{reviewed:1,planned:2}});
+    expect(parked.preview.lesson).toBeUndefined();
+    await call('post',path+'/adopt-lesson',actionFor(parked),parent,409);
+    await call('post',path+'/continue',{...actionFor(parked),scope:'next'});
+    await sourceWorker.runNext();
+    const ready=await call('get','/learning/source-courses/'+parked.courseId);
+    expect(ready).toMatchObject({status:'ready',confirmedAt:null,lessonCount:2});
+    expect(ready.generation.reviews[0].decision).toBe('uncertain');
+    expect(ready.craftPreview.sessions).toHaveLength(0);
+  });
+  it('requires owner adoption, resumes each frozen session after retry, and keeps practice and fingerprints on full confirmation', async()=>{
+    const {path,parked} = await parkTopic('八课课程按需续写');
+    const root='/learning/source-courses/'+parked.courseId,sessions='/learning/classroom/sessions';
+    expect(parked).toMatchObject({status:'lesson_ready',preview:{reviewed:1,planned:8,lesson:{title:'观察课 1'}}});
+    expect(parked.preview.lesson).not.toHaveProperty('questions');
+    expect(parked.preview).not.toHaveProperty('sessionId');
+    expect(await sourceWorker.runNext()).toBe(false);
+    const first = {sourceCourseId:parked.courseId,lessonId:parked.preview.lesson.id};
+    await call('post',sessions,first,parent,409);
+    const adopt=actionFor(parked);
+    await call('post',path+'/adopt-lesson',adopt,other,404);
+    await call('post',path+'/adopt-lesson',{...adopt,fingerprint:'a'.repeat(64)},parent,409);
+    const adopted=await call('post',path+'/adopt-lesson',adopt);
+    expect(adopted.preview.lesson).toBeUndefined();
+    expect((await call('post',path+'/adopt-lesson',adopt)).preview.sessionId).toBe(adopted.preview.sessionId);
+    const opened=await call('post',sessions,first);
+    expect(opened).toMatchObject({id:adopted.preview.sessionId,contentStatus:'current',previewCraftId:parked.id});
+    expect(opened.lesson.nextLessonId).toBe('source:'+parked.courseId+':2');
+    await call('post',sessions,{...first,lessonId:opened.lesson.nextLessonId},parent,409);
+    await call('post',sessions,first,other,403);
+    await call('post',sessions+'/'+opened.id+'/answers',{questionId:opened.lesson.questions[0].id,selectedIndex:0,requestKey:randomUUID()});
+    const draft=await call('get',root);
+    expect(draft).toMatchObject({status:'queued',confirmedAt:null,fingerprint:null,lessons:[],formalMeasurementEligible:false});
+    expect(draft.craftPreview.sessions[0]).toMatchObject({sessionId:opened.id,lessonId:first.lessonId});
+    const entry=(await call('get','/learning/source-courses')).find((row:any)=>row.id===parked.courseId);
+    expect(entry.adoptedVisit).toMatchObject({sessionId:opened.id,lessonId:first.lessonId,title:opened.lesson.title});
+    await call('post',root+'/confirm',{expectedRevision:draft.revision,fingerprint:'b'.repeat(64),requestKey:randomUUID()},parent,409);
+    const next={...actionFor(adopted),scope:'next'};
+    const continuing=await call('post',path+'/continue',next);
+    expect(continuing.status).toBe('building');
+    expect((await call('post',path+'/continue',next)).revision).toBe(continuing.revision);
+    await call('post',path+'/continue',{...next,scope:'all'},parent,409);
+    vi.mocked(chat.structured).mockRejectedValueOnce(Error('synthetic writer failure'));
+    await sourceWorker.runNext();
+    const failed=await call('get',path);
+    expect(failed).toMatchObject({status:'failed',preview:{sessionId:opened.id,reviewed:1}});
+    await call('post',path+'/retry',{expectedRevision:failed.revision,requestKey:randomUUID()});
+    await sourceWorker.runNext();
+    const second = await call('get',path);
+    expect(second).toMatchObject({status:'lesson_ready',preview:{reviewed:2,lesson:{id:opened.lesson.nextLessonId}}});
+    const adoptedAgain=await call('post',path+'/adopt-lesson',actionFor(second));
+    expect(adoptedAgain.preview).toMatchObject({lessonIndex:1,lessonId:opened.lesson.nextLessonId});
+    expect((await call('post',sessions,first)).previewCraftId).toBeUndefined();
+    const both=await call('get',root);
+    expect(both.craftPreview.sessions.map((v:any)=>v.sessionId)).toEqual([opened.id,adoptedAgain.preview.sessionId]);
+    await call('post',path+'/continue',{...actionFor(adoptedAgain),scope:'all'});
+    await sourceWorker.runNext();
+    const ready=await call('get',root);
+    expect(ready).toMatchObject({status:'ready',lessonCount:8,confirmedAt:null});
+    expect((await call('post',sessions,first)).id).toBe(opened.id);
+    await call('post',sessions,{...first,lessonId:ready.lessons[2].id},parent,409);
+    const manuscript=await call('post',root+'/authoring');
+    manuscript.content.lessons[0].questions[0].explanation='更改已采用课堂的解释。';
+    await call('patch',root+'/content',{expectedRevision:ready.revision,requestKey:randomUUID(),content:manuscript.content},parent,409);
+    await call('patch',root,{expectedRevision:ready.revision,requestKey:randomUUID(),title:ready.title,goal:ready.goal,
+      lessons:ready.lessons.map(({id,title,objective}:any,i:number)=>({id,title:i?title:'覆盖原课堂',objective}))},parent,409);
+    await call('post',root+'/confirm',{expectedRevision:ready.revision,requestKey:randomUUID(),fingerprint:ready.fingerprint});
+    const resumed=await call('post',sessions,first);
+    expect((await call('get',root)).adoptedVisit).toBeUndefined();
+    expect(resumed).toMatchObject({id:opened.id,contentStatus:'current',contentFingerprint:opened.contentFingerprint});
+    expect(resumed.answers).toHaveLength(1);
+    expect(resumed.answers[0].answerExposure).toBeUndefined();
+    expect(resumed.authoringAnswerExposure).toBe(true);
+    const again=await call('post',sessions+'/'+opened.id+'/answers',{questionId:opened.lesson.questions[1].id,selectedIndex:1,requestKey:randomUUID()});
+    expect(again.answers[1].answerExposure).toBe('authorship');
+    expect(resumed.previewCraftId).toBeUndefined();
+    expect((await call('post',sessions,{...first,lessonId:opened.lesson.nextLessonId})).id).toBe(adoptedAgain.preview.sessionId);
+  });
+  it('restores a parked task after cancellation and blocks stale previews without consuming another generation',async()=>{
+    const {path,parked} = await parkTopic();
+    const stopped=await call('post',path+'/cancel',{expectedRevision:parked.revision,requestKey:randomUUID()});
+    const restored=await call('post',path+'/retry',{expectedRevision:stopped.revision,requestKey:randomUUID()});
+    expect(restored.status).toBe('lesson_ready');
+    expect(await sourceWorker.runNext()).toBe(false);
+    await store.transaction(()=>{
+      const course=store.find('sourceCourses',{id:parked.courseId});
+      store.find('studioSourceMaterials',{id:course.sources[0].materialId}).updatedAt='2025-10-01T00:00:00.000Z';
+    });
+    const stale=await call('get',path);
+    expect(stale.preview.blocked).toBe(true);
+    expect(stale.preview.lesson).toBeUndefined();
+    await call('post',path+'/adopt-lesson',actionFor(restored),parent,409);
+    await call('post',path+'/continue',{...actionFor(restored),scope:'all'},parent,409);
+    expect(await sourceWorker.runNext()).toBe(false);
+  });
+  function revision(view: any, action: string, index = 0) {
+    return { expectedRevision: view.revision, requestKey: randomUUID(), fingerprint: view.blueprint.fingerprint,
+      action, lessonIndex: index, nodeFingerprint: view.blueprint.lessons[index].fingerprint };
+  }
+  it('limits a short course to one reviewed lesson and requires confirmation before writing', async () => {
+    const run = await prepared('一节课学习比较条件', { scale: 'single' });
+    const path = base + '/' + run.id;
+    expect(run.scale).toBe('single');
+    await call('post', path + '/answers', answer(run), parent, 400);
+    const work = await call('post', path + '/answers', answer(run, { scale: 'single' }));
+    await sourceWorker.runNext();
+    const plan = await call('get', path);
+    expect(plan.status).toBe('awaiting_blueprint');
+    expect(plan.blueprint.maxLessons).toBe(1);
+    expect(plan.blueprint.lessons).toHaveLength(1);
+    expect(plan.blueprint.units).toHaveLength(1);
+    await call('post', path + '/outline-revision', revision(plan, 'split'), parent, 400);
+    expect(await sourceWorker.runNext()).toBe(false);
+    await call('post', path + '/outline', { expectedRevision: plan.revision, requestKey: randomUUID(),
+      fingerprint: plan.blueprint.fingerprint });
+    await sourceWorker.runNext();
+    const course = await call('get', '/learning/source-courses/' + work.courseId);
+    expect(course.generation).toMatchObject({ plannedLessons: 1, draftedLessons: 1, reviewedLessons: 1 });
+    expect(course.formalMeasurementEligible).toBe(false);
+  });
+  it('edits, deepens, splits and restores only the selected node with scope and replay checks', async () => {
+    const run = await prepared('核对主题课程分组');
+    const path = base + '/' + run.id, change = path + '/outline-revision';
+    const work = await call('post', path + '/answers', answer(run));
+    await sourceWorker.runNext();
+    const original = await call('get', path);
+    const edit = { ...revision(original, 'edit'), instruction: '从记录一次具体观察开始。' };
+    await call('post', change, { ...edit, lessonIndex: 1 }, parent, 409);
+    await call('post', change, { ...edit, title: '强行覆盖' }, parent, 400);
+    await call('post', change, edit, other, 404);
+    await call('post', change, edit);
+    await call('post', change, edit);
+    await call('post', change, { ...edit, instruction: '变更原来的请求内容' }, parent, 409);
+    await sourceWorker.runNext();
+    const edited = await call('get', path);
+    expect(edited.blueprint.previous).toMatchObject({ action: 'edit', lessonIndex: 0, fingerprint: original.blueprint.fingerprint });
+    expect(edited.blueprint.previous.lessons).toEqual(original.blueprint.lessons);
+    expect(edited.blueprint.lessons[1]).toEqual(original.blueprint.lessons[1]);
+    expect(edited.blueprint.lessons[0].fingerprint).not.toBe(edit.nodeFingerprint);
+    expect(edited.blueprint.lessons[0]).not.toHaveProperty('sourceKeys');
+    await call('post', change, { ...edit, requestKey: randomUUID() }, parent, 409);
+    const deepen = revision(edited, 'deepen');
+    await call('post', change, deepen);
+    await sourceWorker.runNext();
+    const deeper = await call('get', path);
+    expect(deeper.blueprint.previous.action).toBe('deepen');
+    expect(deeper.blueprint.lessons).toHaveLength(2);
+    const split = revision(deeper, 'split');
+    await call('post', change, split);
+    await sourceWorker.runNext();
+    const after = await call('get', path);
+    expect(after.blueprint.units.map((u: any) => u.lessonIndices)).toEqual([[0, 1], [2]]);
+    expect(after.blueprint.lessons[2].title).toBe(original.blueprint.lessons[1].title);
+    expect(after.blueprint.remainingAdjustments).toBe(2);
+    const undo = { expectedRevision: after.revision, action: 'undo', requestKey: randomUUID(),
+      fingerprint: after.blueprint.fingerprint, previousFingerprint: deeper.blueprint.fingerprint };
+    await call('post', change, { ...undo, previousFingerprint: original.blueprint.fingerprint }, parent, 409);
+    const beforeCalls = chat.structured.mock.calls.length;
+    const restored = await call('post', change, undo);
+    expect((await call('post', change, undo)).revision).toBe(restored.revision);
+    expect(restored.blueprint.fingerprint).toBe(deeper.blueprint.fingerprint);
+    expect(restored.blueprint.previous).toBeUndefined();
+    expect(restored.blueprint.remainingAdjustments).toBe(2);
+    expect(await sourceWorker.runNext()).toBe(false);
+    expect(chat.structured.mock.calls.length).toBe(beforeCalls);
+    await call('post', path + '/outline', { expectedRevision: restored.revision, requestKey: randomUUID(),
+      fingerprint: restored.blueprint.fingerprint });
+    await call('post', change, revision(restored, 'deepen'), parent, 409);
+    await sourceWorker.runNext();
+    const course = await call('get', '/learning/source-courses/' + work.courseId);
+    expect(course.generation.reviewedLessons).toBe(2);
+    for (const [input] of chat.structured.mock.calls.slice(beforeCalls)) {
+      expect(JSON.parse(input.context).preferences.adjustments).not.toContain(edit.instruction);
+    }
+  });
+  it('rejects a node response with new sources and retries from the frozen outline', async () => {
+    const run = await prepared('加深一节短课中的推理');
+    const path = base + '/' + run.id;
+    await call('post', path + '/answers', answer(run, { scale: 'single' }));
+    await sourceWorker.runNext();
+    const plan = await call('get', path);
+    await call('post', path + '/outline-revision', revision(plan, 'deepen'));
+    chat.structured.mockImplementationOnce(async (input: any, _schema: any, check: any) => {
+      const { node } = JSON.parse(input.message);
+      return { ...check({ lessons: [{ ...node.target, title: '擅自替换来源', sourceKeys: ['unknown'] }] }),
+        modelId: input.modelId, modelName: 'synthetic' };
+    });
+    await sourceWorker.runNext();
+    const failed = await call('get', path);
+    expect(failed.status).toBe('failed');
+    expect(failed.blueprint).toBeUndefined();
+    await call('post', path + '/retry', { expectedRevision: failed.revision, requestKey: randomUUID() });
+    await sourceWorker.runNext();
+    const recovered = await call('get', path);
+    expect(recovered.blueprint.previous.fingerprint).toBe(plan.blueprint.fingerprint);
+    expect(recovered.blueprint.remainingAdjustments).toBe(4);
+    expect(recovered.blueprint.lessons).toHaveLength(1);
+  });
   it('projects a confirmed topic blueprint to list, course and classroom without claiming an upload',async()=>{
     const run=await prepared('核对主题课程分组');
     const saved=await call('post',base+'/'+run.id+'/answers',answer(run));
@@ -162,6 +376,7 @@ describe('model course crafting with real SQLite transactions and source-course 
     const stale = await call('get',base+'/'+measured.id);
     expect(stale.blueprint).toMatchObject({ needsReplan: true, lessons: [] });
     expect(stale.blueprint).not.toHaveProperty('learnerResults');
+    await call('post',base+'/'+measured.id+'/outline-revision',revision(measuredRun,'deepen'),parent,409);
     const hidden = await call('get','/learning/source-courses/'+measuredRun.courseId);
     expect(hidden).not.toHaveProperty('plannedFrom');
     expect(hidden.generation.scopeNote).toBeNull();
@@ -262,7 +477,7 @@ describe('model course crafting with real SQLite transactions and source-course 
       await post(path + '/outline-revision', revise);
       await sourceWorker.runNext();
       const next = await call('get', path);
-      const confirm = { expectedRevision: next.revision, fingerprint: next.blueprint.fingerprint, requestKey: randomUUID() };
+      const confirm = { expectedRevision: next.revision, fingerprint: next.blueprint.fingerprint, delivery:'first', requestKey: randomUUID() };
       await call('post', path + '/outline', confirm, parent, 403);
       await post(path + '/outline', confirm);
       steps.mockRejectedValueOnce(new auth.ConnectionError('assistant_portal_failed', 'private transport data'));
@@ -289,6 +504,17 @@ describe('model course crafting with real SQLite transactions and source-course 
       await call('post', path + '/retry', retry, parent, 403);
       await post(path + '/retry', retry);
       await sourceWorker.runNext();
+      const reviewed = await call('get',path);
+      expect(reviewed.status).toBe('lesson_ready');
+      const untilReview=steps.mock.calls.length;
+      const accept=actionFor(reviewed);
+      await call('post',path+'/adopt-lesson',accept,parent,403);
+      const accepted=await post(path+'/adopt-lesson',accept);
+      const more={...actionFor(accepted),scope:'next'};
+      await call('post',path+'/continue',more,parent,403);
+      expect(steps.mock.calls).toHaveLength(untilReview);
+      await post(path+'/continue',more);
+      await sourceWorker.runNext();
       expect((await call('get', path)).status).toBe('completed');
       expect(steps.mock.calls.map(([s]: any[]) => s.operation)).toEqual([
         'questions', 'outline-0', 'outline-1', 'lesson-1-0', 'lesson-1-0', 'review-1-0', 'lesson-1-1', 'review-1-1'
@@ -314,6 +540,7 @@ describe('model course crafting with real SQLite transactions and source-course 
       expect(course.lessons).toHaveLength(2);
       await call('post', coursePath + '/confirm', { expectedRevision: course.revision, fingerprint: course.fingerprint, requestKey: randomUUID() });
       const session = await call('post', '/learning/classroom/sessions', { sourceCourseId: course.id, lessonId: course.lessons[0].id });
+      expect(session.id).toBe(accepted.preview.sessionId);
       expect(session.lesson.questions).toHaveLength(2);
       const search = await post(base, { modelId, prompt: command.prompt, requestKey: randomUUID() });
       expect(search.sourceMode).toBe('search');

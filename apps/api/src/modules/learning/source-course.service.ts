@@ -7,6 +7,8 @@ import type { CourseSourceSnapshot, SourceCourseSummary, SourceCourseView, Studi
 import { InMemoryStoreService, InMemoryUserAccount } from '../../infrastructure/in-memory-store.service';
 import { validate } from '../../common/validation';
 import { courseOrigin, publishedCourseUnits } from './course-origin';
+import { adoptedSessions, checkAdoptedLessons } from './course-craft-preview';
+import { courseSourceStatus } from './source-course-selection';
 import { roundingContent, roundingTemplate } from './rounding-template';
 import { StudentsService } from '../students/students.service';
 import { assertMaterialAccess, studioMaterialView,materialTaskStatus } from './studio-material-access';
@@ -127,9 +129,10 @@ export class SourceCourseService {
     this.store.append('studioSourceMaterials',row);return{material:studioMaterialView(row),version:materialVersion(row)};
   }
   private sourceStatus(row:SourceCourseRecord):SourceCourseView['sourceStatus']{
-    let changed=false;const versions=new Map<string,string>();for(const source of row.sources){if(!versions.has(source.materialId)){const current=this.store.find('studioSourceMaterials',{id:source.materialId});if(!current)return'unavailable';versions.set(source.materialId,materialVersion(current));}if(versions.get(source.materialId)!==source.version)changed=true;}return changed?'changed':'current';
+    return courseSourceStatus(this.store,row);
   }
-  private async view(row:SourceCourseRecord,provisional?:{state:string;version:number;generation:number;errorCode:string|null},viewerId=row.ownerUserId,compact=false):Promise<SourceCourseView>{
+  private async view(row:SourceCourseRecord,provisional?:{state:string;version:number;generation:number;errorCode:string|null;
+    payload?:Record<string,unknown>},viewerId=row.ownerUserId,compact=false):Promise<SourceCourseView>{
     const task=provisional??(row.taskId?await this.store.tasks.get(row.taskId):null),status=['active','archived','ready','cancelled'].includes(row.status)?row.status:
       !task?'failed':task.state==='failed'?'failed':task.state==='cancelled'||task.state==='cancel_requested'?'cancelled':task.state==='running'?'generating':row.status;
     const sessions=this.store.select('classroomSessions',{ownerUserId:viewerId,courseId:row.id}),citationSources=row.result&&!compact?courseCitationSources(row):[],lessons=compact?[]:row.result?.lessons.map((_,index)=>sourceCourseLesson(row,index,citationSources)!)??[];
@@ -165,9 +168,20 @@ export class SourceCourseService {
       route.find(lesson => !viewed.has(lesson.id)) ?? route[0];
     const current = craftDiagnosisCurrent(this.store, row);
     const generation = generationView(row);
+    const ownedCraft = row.craft && !row.confirmedAt && !row.versioning && viewerId===row.ownerUserId ? row.craft : null;
+    const parked = row.status==='queued' && task?.state==='succeeded';
+    const progressive = task?.payload?.through !== undefined;
+    const adopted = ownedCraft ? adoptedSessions(row,viewerId,sessions) : [];
+    const visited = new Set(adopted.map(item=>item.sessionId));
+    const visit = sessions.filter(session=>visited.has(session.id)).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0];
+    const craftPreview = !compact && ownedCraft && (parked || progressive)
+      ? {runId:ownedCraft.runId, parked,sessions:adopted} : undefined;
     if (generation && !current && !row.craft?.outlineConfirmed) generation.scopeNote = null;
     return{id:row.id,studentId:row.studentId,subject:row.subject,title:row.result?.title??row.input.title,goal:row.input.goal,...(row.versioning?{versioning:sourceCourseVersioningView(row,viewerId,new Set(this.store.inspect('sourceCourses').filter(candidate=>candidate.confirmedAt&&['active','archived'].includes(candidate.status)).map(candidate=>candidate.id)))}:{}),status:status as SourceCourseView['status'],
       ...origin, ...(units ? { units } : {}), ...(lastPractice ? { lastPractice } : {}),
+      ...(craftPreview ? {craftPreview} : {}),
+      ...(visit ? {adoptedVisit:{lessonId:visit.lessonId,sessionId:visit.id,title:visit.lesson.title,updatedAt:visit.updatedAt}} : {}),
+      ...(ownedCraft && parked ? {craftStage:ownedCraft.outlineConfirmed ? 'lesson' : 'blueprint'} : {}),
       ...(!origin.origin && !row.craft ? { materialKinds:[...new Set(row.sources.map(source=>source.kind))] } : {}),
       lessonTitles:lessonList.map(lesson=>lesson.title), readLessonActivityDates:[...viewed.values()],
       lastLessonTitle:recent ? byId.get(recent.lessonId)?.title ?? null : null,
@@ -241,7 +255,10 @@ export class SourceCourseService {
       lessons:z.array(z.object({id, title:z.string().trim().min(1).max(100),objective:z.string().trim().min(1).max(350)}).strict()).min(1).max(row.craft?.maxLessons??(row.compilation?24:6))}).strict(),input);
     if(!this.replay(row,command,'edit')){if(row.status!=='ready'||!row.result)throw new ConflictException('只有等待审阅的候选可以修改，已确认内容请重新生成新版本');
       const ids=row.result.lessons.map((_,index)=>sourceCourseLesson(row,index)!.id);if(new Set(command.lessons.map(item=>item.id)).size!==command.lessons.length||command.lessons.some(item=>!ids.includes(item.id)))throw new BadRequestException('课时标识与当前候选不一致');
-      row.result={...row.result,title:command.title,lessons:command.lessons.map(edit=>({...row.result!.lessons[ids.indexOf(edit.id)],title:edit.title,objective:edit.objective}))};
+      const updated={...row.result,title:command.title,lessons:command.lessons.map(edit=>({
+        ...row.result!.lessons[ids.indexOf(edit.id)],title:edit.title,objective:edit.objective}))};
+      checkAdoptedLessons(row,updated);
+      row.result=updated;
       if(row.lessonIds)row.lessonIds=command.lessons.map(lesson=>lesson.id);
       row.input.title=command.title;row.input.goal=command.goal;row.edits.push({at:new Date().toISOString(),changes:structuredClone(command)});row.fingerprint=sourceDigest({input:row.input,sources:row.sources,result:row.result});this.finish(row,command,'edit');}
     return this.view(row);
@@ -292,6 +309,7 @@ export class SourceCourseService {
       if(row.status!=='ready'||!row.result)throw new ConflictException('只有等待审阅的候选可以修改完整内容；已确认课程需另建候选');
       if(this.sourceStatus(row)!=='current')throw new ConflictException('来源资料已变化，请重新选页生成，当前编辑稿可先导出保留');
       let content;try{content=checkGeneratedCourse(command.content,courseCitationSources(row),row.craft?.maxLessons??(row.compilation?24:6));}catch(error){throw new BadRequestException(error instanceof Error?error.message:'课程内容未通过核对');}
+      checkAdoptedLessons(row,content);
       row.authoringExposedAt??=new Date().toISOString();row.result=structuredClone(content);row.input.title=content.title;
       row.edits.push({at:new Date().toISOString(),changes:{kind:'content-edit',content:structuredClone(content)}});
       row.fingerprint=sourceDigest({input:row.input,sources:row.sources,result:row.result});this.finish(row,command,'content-edit');
@@ -302,6 +320,7 @@ export class SourceCourseService {
     const row=this.record(user,courseId,true),command=validate(z.object({expectedRevision:revision,requestKey:key,fingerprint:z.string().regex(/^[a-f0-9]{64}$/)}).strict(),input);
     if(!this.replay(row,command,'confirm')){if(row.versioning?.parentCourseId)throw new ConflictException('请先预览修订发布对旧版本的影响');if(row.status!=='ready'||row.fingerprint!==command.fingerprint||!row.result)throw new ConflictException('请重新审阅当前课程候选');
       if(this.sourceStatus(row)!=='current')throw new ConflictException('来源资料已经更新或不可用，请重新选择原页生成，旧预览不能直接确认');
+      checkAdoptedLessons(row,row.result);
       row.status='active';row.confirmedAt=new Date().toISOString();this.finish(row,command,'confirm');}
     return this.view(row);
   }
@@ -312,6 +331,7 @@ export class SourceCourseService {
     if(action==='archive'){if(row.versioning)throw new ConflictException('请先预览课程版本归档影响');if(row.status!=='active')throw new ConflictException('只有已确认课程可以归档');row.status='archived';this.finish(row,command,action);return this.view(row);}
     if(!row.taskId)throw new ConflictException('这是人工修订候选，没有可取消或重试的生成任务');
     const task=await this.store.tasks.get(row.taskId);if(!task||task.version!==command.expectedTaskVersion)throw new ConflictException('生成任务已变化，请刷新状态');
+    if(row.craft && task.payload.through!==undefined)throw new ConflictException('请回到原主题建课记录管理按需生成的课时。');
     if(action==='cancel'){if(!['queued','running','retry_wait','cancel_requested'].includes(task.state)||['active','archived'].includes(row.status))throw new ConflictException('当前任务不能取消');row.status='cancelled';}
     else{if(!['failed','cancelled'].includes(task.state)||this.sourceStatus(row)!=='current')throw new ConflictException('请先核对失败/取消状态及当前来源，再重试');if(row.generation&&(row.generation.version!==SOURCE_COURSE_PIPELINE||row.generation.inputFingerprint!==generationFingerprint(row,row.generation.input)))throw new ConflictException('生成进度与当前流水线不兼容，请按原始目标重新创建课程。来源快照仍保留。');if(row.compilation){if(task.errorCode==='course_checkpoint_incompatible')throw new ConflictException('已保存阶段未通过完整性核对，请保留原稿并重新创建课程。');try{verifyCompilation(row);}catch{throw new ConflictException('长资料进度与原始来源不兼容，请保留原稿并重新创建。');}}row.status='queued';}
     await this.store.controlTask({id:task.id,action,expectedVersion:task.version,actorId:user.id});this.finish(row,command,action);

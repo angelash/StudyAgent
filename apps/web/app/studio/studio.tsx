@@ -1,4 +1,5 @@
 'use client';
+import { intentKey, rememberTopic, recallTopic } from '../../lib/course-intent';
 import { LearningPaths, StudyHistory, studyTimeline, useStudyHistory } from './study-history';
 import { CourseCraftWorkspace } from './course-craft';
 import { courseCraftHref } from '../../lib/course-craft-navigation';
@@ -73,8 +74,17 @@ function LearningStudioWorkspace({identity}:{identity:ReturnType<typeof useSessi
   const chemistry = subject === 'chemistry' && chemistryCatalog?.studentId === studentId ? chemistryCatalog : null;
   const [topics, setTopics] = React.useState<Record<string, string>>({});
   const scopeKey = studentId ? JSON.stringify([studentId, subject]) : 'self';
-  const prompt = topics[scopeKey] ?? '';
-  function setPrompt(value: string) { setTopics(current => ({ ...current, [scopeKey]: value })); }
+  const intent = intentKey(identity?.id??'',studentId,subject);
+  const prompt = topics[intent] ?? (identity ? recallTopic(intent) : '');
+  const [question,setQuestion] = React.useState<{key:string;text:string}>();
+  function setPrompt(value:string) {
+    if (identity) rememberTopic(intent,value);
+    setTopics(current=>({...current,[intent]:value}));
+  }
+  function askAboutTopic() {
+    if (prompt.trim()) setQuestion({key:intent,text:prompt.trim()});
+    changeMode('instant');
+  }
   const savedFilters = React.useRef(new Map<string, CourseFilters>());
   const scopeFocus = React.useRef<'learner' | 'subject' | null>(null);
   const learnerPicker = React.useRef<HTMLSelectElement | null>(null);
@@ -270,9 +280,11 @@ function LearningStudioWorkspace({identity}:{identity:ReturnType<typeof useSessi
         <Link className="workspace-button" href="/studio/profiles">添加孩子档案</Link></aside>}
     {historyData.issue && <div className="sa-error" role="alert"><span>{historyData.issue}</span>
       <button onClick={historyData.retry}>重新读取记录</button></div>}
-      {view==='home'&&overview&&<section className={'sa-home'+(mode==='instant'?' sa-reference-assistant':'')}><WorkspaceNextAction actorId={identity.id} context={workspaceContext} resume={timeline.latest} loading={historyData.loading}/>{mode==='craft'&&<nav className="workspace-home-shortcuts" aria-label="今天要做的事"><Link href={workspaceHref('tasks',workspaceContext)}>学习任务</Link>{!independentWorkspace&&<Link href={workspaceHref('profiles',workspaceContext)}>诊断与报告</Link>}</nav>}<div className={'sa-tabs'+(mode==='instant'?' home-mode-tabs':'')}><button className={'home-mode-tab'+(mode==='craft'?' active':'')} data-active={mode==='craft'} onClick={()=>changeMode('craft')}>主题建课</button><button className={'home-mode-tab'+(mode==='instant'?' active':'')} data-active={mode==='instant'} onClick={()=>changeMode('instant')}>即时助教</button></div>{mode==='craft'&&<><div className="sa-hero"><h1>今天，想学些什么？</h1></div><CourseCraftWorkspace actorId={identity.id} studentId={studentId} subject={subject} prompt={prompt} setPrompt={setPrompt} catalog={modelCatalog} modelId={modelId} setModelId={setModelId} modelError={modelError} reloadModels={reloadModels} onAdvanced={()=>setShowBuilder(true)}/><div className="sa-prompts"><button onClick={()=>{changeMode('instant');setPrompt(visualExample);const a=overview?.selected?.atoms.find(x=>x.teaching?.visual);if(a)setVisual(a);}}><b>可视化</b><span>{visualExample}</span></button><button onClick={()=>{if(independentWorkspace)window.location.assign('/studio/source-courses?new=1');else{setPrompt('从已知点生成练习');setShowBuilder(true);}}}><b>{independentWorkspace?'资料课程':'个性化练习'}</b><span>{independentWorkspace?'用自己的资料设计课程':'从我的已知点生成练习'}</span></button><button onClick={()=>independentWorkspace?window.location.assign(workspaceHref('tasks',workspaceContext)):navigate('feed')}><b>{independentWorkspace?'学习任务':'主动学习'}</b><span>{independentWorkspace?'回到自己的课程记录':'看看今天最值得做什么'}</span></button></div>
+      {view==='home'&&overview&&<section className={'sa-home'+(mode==='instant'?' sa-reference-assistant':'')}><WorkspaceNextAction actorId={identity.id} context={workspaceContext} resume={timeline.latest} loading={historyData.loading}/>{mode==='craft'&&<nav className="workspace-home-shortcuts" aria-label="今天要做的事"><Link href={workspaceHref('tasks',workspaceContext)}>学习任务</Link>{!independentWorkspace&&<Link href={workspaceHref('profiles',workspaceContext)}>诊断与报告</Link>}</nav>}<div className={'sa-tabs'+(mode==='instant'?' home-mode-tabs':'')}><button className={'home-mode-tab'+(mode==='craft'?' active':'')} data-active={mode==='craft'} onClick={()=>changeMode('craft')}>主题建课</button><button className={'home-mode-tab'+(mode==='instant'?' active':'')} data-active={mode==='instant'} onClick={()=>changeMode('instant')}>即时助教</button></div>{mode==='craft'&&<><div className="sa-hero"><h1>今天，想学些什么？</h1></div><CourseCraftWorkspace actorId={identity.id} studentId={studentId} subject={subject} prompt={prompt} setPrompt={setPrompt} catalog={modelCatalog} modelId={modelId} setModelId={setModelId} modelError={modelError} reloadModels={reloadModels} onAsk={askAboutTopic} onAdvanced={()=>setShowBuilder(true)}/><div className="sa-prompts"><button onClick={()=>{setQuestion({key:intent,text:visualExample});changeMode('instant');setPrompt(visualExample);const a=overview?.selected?.atoms.find(x=>x.teaching?.visual);if(a)setVisual(a);}}><b>可视化</b><span>{visualExample}</span></button><button onClick={()=>{if(independentWorkspace)window.location.assign('/studio/source-courses?new=1&courseScope=adult&fromCraft=1');else{setPrompt('从已知点生成练习');setShowBuilder(true);}}}><b>{independentWorkspace?'资料课程':'个性化练习'}</b><span>{independentWorkspace?'用自己的资料设计课程':'从我的已知点生成练习'}</span></button><button onClick={()=>independentWorkspace?window.location.assign(workspaceHref('tasks',workspaceContext)):navigate('feed')}><b>{independentWorkspace?'学习任务':'主动学习'}</b><span>{independentWorkspace?'回到自己的课程记录':'看看今天最值得做什么'}</span></button></div>
         </>}
-        {mode==='instant'&&<StudioInstantAssistant identity={identity} studentId={studentId} subject={subject} locationVersion={locationVersion} whiteboardBusy={busy} onWhiteboard={text=>void makeWhiteboard(text)} onWorkspace={(target,packs)=>{navigate(target,undefined,packs?'packs':undefined);if(target==='calendar')setPlannerRequest(value=>value+1);}}/>}
+        {mode==='instant'&&<StudioInstantAssistant
+          incoming={question?.key===intent?question.text:undefined} onReceived={()=>setQuestion(undefined)}
+          identity={identity} studentId={studentId} subject={subject} locationVersion={locationVersion} whiteboardBusy={busy} onWhiteboard={text=>void makeWhiteboard(text)} onWorkspace={(target,packs)=>{navigate(target,undefined,packs?'packs':undefined);if(target==='calendar')setPlannerRequest(value=>value+1);}}/>}
         {visual?.teaching&&<div className="sa-visual"><h2>{visual.name}</h2><TeachingGuide snapshot={{atomVersion:1,teaching:visual.teaching}}/></div>}
         {mode==='craft'&&<><div className="sa-section-head"><h2>{active?'从课程继续':'你的学习路径'}</h2><button onClick={openCourseCraft}>创建课程</button></div>
         <LearningPaths courses={courses} classroom={classroom} data={historyData}

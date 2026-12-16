@@ -13,12 +13,15 @@ import { materialVersion } from './source-course-selection';
 import { craftSourceTitle, craftTaskKind, courseCraftPublic, type CourseCraftRecord } from './course-craft-record';
 import { DiagnosticsService } from '../diagnostics/diagnostics.service';
 import { craftDiagnosisCurrent, readCraftDiagnosis, learnerResults } from './course-craft-diagnosis';
+import { captureOutline, craftBlueprint, outlineRevisionSchema, restoreOutline } from './course-craft-outline';
 
 import type { AuthenticatedRequest } from '../../common/auth.guard';
 import { assertTeachingVersion, isTeachingPortalModel, teachingCourseUncertain, teachingSelection } from '../ai/teaching-portal-project';
 import { courseProjectLink } from '../ai/teaching-portal-course';
 import { desktopProjectView } from '../ai/desktop-project-view';
-import { authorizeCraftTask, confirmCraftProject, checkCraftProject } from './course-craft-project';
+import { authorizeCraftTask, confirmCraftProject, checkCraftProject, checkCraftTask } from './course-craft-project';
+import { ClassroomService } from './classroom.service';
+import { checkPreviewInputs, craftPreview, lessonDigest, receiptKind, validateCourseCheckpoint } from './course-craft-preview';
 
 const uncertainMessage = '小九可能已收到这次任务，无法确认结果。请先在小九核对项目会话，如仍需建课，请另起一个学习主题。';
 
@@ -42,7 +45,8 @@ export function craftAuthority(store:InMemoryStoreService,students:StudentsServi
 }
 @Injectable()
 export class CourseCraftService {
-  constructor(private readonly store:InMemoryStoreService,private readonly students:StudentsService,private readonly chat:XiaojiuChatService,private readonly models:XiaojiuModelsService,private readonly diagnostics:DiagnosticsService){}
+  constructor(private readonly store:InMemoryStoreService,private readonly students:StudentsService,private readonly chat:XiaojiuChatService,
+    private readonly models:XiaojiuModelsService,private readonly diagnostics:DiagnosticsService,private readonly classroom:ClassroomService){}
   private diagnosis(user: InMemoryUserAccount, row: CourseCraftRecord) {
     // A linked learner controls local ownership and output safeguards, never the project input.
     return isTeachingPortalModel(row.modelId) ? null : readCraftDiagnosis(this.diagnostics, user, row.studentId, row.subject);
@@ -67,11 +71,13 @@ export class CourseCraftService {
           result.status = 'awaiting_blueprint';
           const fingerprint = generationDigest(outline);
           result.blueprint = craftDiagnosisCurrent(this.store, course)
-            ? { ...outline, fingerprint, lessons: outline.lessons.map(({ title, objective }) => ({ title, objective })),
-              scopeNote: row.sourceMode === 'topic' ? '仅按用户主题规划，未联网检索或查阅教材。' + outline.scopeNote : outline.scopeNote,
-              ...learnerResults(course.craft.diagnosis) }
+            ? { ...craftBlueprint(course, row.sourceMode === 'topic'), ...learnerResults(course.craft.diagnosis) }
             : { fingerprint, needsReplan: true, title: '需要重新规划', overview: '原蓝图参考的学习范围已变化或无法核对。', scopeNote: '', lessons: [] };
         }
+        const parked = result.status === 'building' && course.status === 'queued' && course.craft.outlineConfirmed === true &&
+          work?.state === 'succeeded' && work.payload.through !== undefined;
+        if (parked) result.status = 'lesson_ready';
+        if (result.status !== 'completed') result.preview = craftPreview(this.store,course,work,parked);
         if (result.status === 'failed') {
           result.error = '课程编写暂未完成，已写课时保留。可以从断点重试。';
           result.errorCode = publicFailure(work?.errorCode);
@@ -118,7 +124,8 @@ export class CourseCraftService {
       const row:CourseCraftRecord={id:this.store.nextId('course_craft'),ownerUserId:user.id,studentId:command.studentId??null,subject:command.subject??null,prompt:command.prompt,modelId:model.id,modelName:model.label,
         ...(project ? { projectVersion: project.version, sourceMode: command.sourceMode ?? 'search' } : {}),
         ...(command.desktopModelId ? { desktopModelId: command.desktopModelId } : {}),
-        requestKey:command.requestKey,requestHash:hash,authorization,revision:0,taskId:this.store.nextId('task'),status:'queued',title:null,overview:null,sources:[],questions:[],answers:null,scale:null,courseId:null,createdAt:now,updatedAt:now,commands:[]};
+        requestKey:command.requestKey,requestHash:hash,authorization,revision:0,taskId:this.store.nextId('task'),status:'queued',title:null,overview:null,
+        sources:[],questions:[],answers:null,scale:command.scale ?? null,courseId:null,createdAt:now,updatedAt:now,commands:[]};
       authorizeCraftTask(row, row.taskId);
       this.store.append('courseCraftRuns',row);
       await this.store.enqueueTask({id:row.taskId,kind:craftTaskKind,ownerUserId:user.id,requestKey:'craft:'+row.id,payloadHash:hash,payload:{runId:row.id},createdAt:now,
@@ -134,8 +141,9 @@ export class CourseCraftService {
       row.authorization=captureWhiteboardActorAuthorization(this.store,this.students,user,row.studentId,session);craftAuthority(this.store,this.students,row);if(row.revision!==command.expectedRevision||row.status!=='awaiting_answers'||row.courseId)throw new ConflictException('当前问题已更新，请读取原任务后继续');
       if(new Set(command.answers.map(a=>a.questionId)).size!==row.questions.length||command.answers.length!==row.questions.length)throw new BadRequestException('请回答或跳过每个问题');
       for(const answer of command.answers){const question=row.questions.find(q=>q.id===answer.questionId);if(!question||answer.selected.some(id=>!question.options.some(o=>o.id===id))||new Set(answer.selected).size!==answer.selected.length||question.kind==='single'&&answer.selected.length>1||question.kind==='text'&&answer.selected.length||answer.skipped&&(answer.selected.length||answer.text)||!answer.skipped&&!answer.selected.length&&!answer.text)throw new BadRequestException('请核对回答选项，或明确跳过该问题');}
+      if (row.scale === 'single' && command.scale !== 'single') throw new BadRequestException('已选择单节短课，请按一节课继续。');
       row.authorization=captureWhiteboardActorAuthorization(this.store,this.students,user,row.studentId,session);row.answers=structuredClone(command.answers);row.scale=command.scale;
-      const now=new Date().toISOString(),minutes=15,goal=(row.overview??row.prompt).slice(0,1000),maxLessons={brief:20,standard:50,deep:60}[command.scale];
+      const now=new Date().toISOString(),minutes=15,goal=(row.overview??row.prompt).slice(0,1000),maxLessons={single:1,brief:20,standard:50,deep:60}[command.scale];
       // The original topic is a statement of intent, never textbook evidence.
       const topic = row.sourceMode === 'topic';
       const notice = topic ? '用户学习主题' : '网络检索摘要';
@@ -160,7 +168,7 @@ export class CourseCraftService {
       row.courseId=course.id;row.status='building';row.revision++;row.updatedAt=now;row.commands.push({key:command.requestKey,hash,kind:'answer'});return this.view(row);
     });}
   async reviseOutline(user:InMemoryUserAccount,id:string,input:unknown,session:InMemoryAuthSession,request?:AuthenticatedRequest){
-    const command=validate(z.object({expectedRevision:z.number().int().nonnegative(),fingerprint:z.string().regex(/^[a-f0-9]{64}$/),instruction:z.string().trim().min(3).max(1000),requestKey:z.string().min(8).max(180)}).strict(),input),hash=generationDigest({...command,requestKey:undefined});
+    const command = validate(outlineRevisionSchema, input), hash = generationDigest({ ...command, requestKey: undefined });
     return this.store.transaction(async()=>{
       const row=this.record(user,id);
       confirmCraftProject(this.store, user, session, request, row.modelId, row.studentId);
@@ -168,17 +176,40 @@ export class CourseCraftService {
       row.authorization=captureWhiteboardActorAuthorization(this.store,this.students,user,row.studentId,session);craftAuthority(this.store,this.students,row);const course=row.courseId?this.store.find('sourceCourses',{id:row.courseId,ownerUserId:user.id}):null;
       if(row.revision!==command.expectedRevision||!course?.craft||course.status==='cancelled'||course.craft.outlineConfirmed||!course.generation?.outline||generationDigest(course.generation.outline)!==command.fingerprint)throw new ConflictException('蓝图已更新，请重新读取');
       const old=course.taskId?await this.store.tasks.get(course.taskId):null;if(old?.state!=='succeeded')throw new ConflictException('请等待当前蓝图保存完成');
-      if((course.craft.adjustments?.length??0)>=5)throw new BadRequestException('本次已调整五轮，请明确另开学习主题以保留完整调整记录。');
-      course.edits.push({at:new Date().toISOString(),changes:{kind:'craft-outline',outline:structuredClone(course.generation.outline),instruction:command.instruction}});
-      course.craft.diagnosis = this.diagnosis(user, row);
-      course.craft.adjustments=[...(course.craft.adjustments??[]),command.instruction];course.craft.authorization=structuredClone(row.authorization);course.generation=newCourseGeneration(course,'creation');course.taskId=this.store.nextId('task');course.status='queued';const now=new Date().toISOString();
+      if (course.craft.runId !== row.id || course.studentId !== row.studentId || course.subject !== row.subject ||
+        course.generation.lessons.length || old.ownerUserId !== row.ownerUserId || old.payload.courseId !== course.id) {
+        throw new ConflictException('课程与蓝图不匹配，请重新读取。');
+      }
+      if ('action' in command && !craftDiagnosisCurrent(this.store, course)) {
+        throw new ConflictException('学习范围已变化，请先按当前范围重新规划整门课程。');
+      }
+      try { validateCourseCheckpoint(this.store, course); }
+      catch { throw new ConflictException('无法核对原蓝图，已停止调整。'); }
+      course.craft.authorization = structuredClone(row.authorization);
+      if ('action' in command && command.action === 'undo') {
+        restoreOutline(course, command.previousFingerprint);
+        try { validateCourseCheckpoint(this.store, course); }
+        catch { throw new ConflictException('上一版蓝图未通过当前检查。'); }
+        row.revision++;
+        row.updatedAt = course.updatedAt;
+        row.commands.push({ key: command.requestKey, hash, kind: 'revise-outline' });
+        return this.view(row);
+      }
+      captureOutline(course, command);
+      if (!('action' in command)) course.craft.diagnosis = this.diagnosis(user, row);
+      course.generation = newCourseGeneration(course, 'creation');
+      course.taskId = this.store.nextId('task');
+      course.status = 'queued';
+      const now = new Date().toISOString();
       authorizeCraftTask(row, course.taskId);
-      await this.store.enqueueTask({id:course.taskId,kind:'learning.source-course.generate',ownerUserId:user.id,requestKey:'craft-outline:'+row.id+':'+course.craft.adjustments.length,payloadHash:sourceDigest({courseId:course.id}),payload:{courseId:course.id},createdAt:now,
+      await this.store.enqueueTask({id:course.taskId,kind:'learning.source-course.generate',ownerUserId:user.id,
+        requestKey:'craft-outline:'+row.id+':'+course.craft.adjustments!.length,payloadHash:sourceDigest({courseId:course.id}),payload:{courseId:course.id},createdAt:now,
         maxAttempts: isTeachingPortalModel(row.modelId) ? 1 : 2 });
       row.revision++;row.status='building';row.updatedAt=now;row.commands.push({key:command.requestKey,hash,kind:'revise-outline'});return this.view(row);
     });}
   async confirmOutline(user:InMemoryUserAccount,id:string,input:unknown,session:InMemoryAuthSession,request?:AuthenticatedRequest){
-    const command=validate(z.object({expectedRevision:z.number().int().nonnegative(),fingerprint:z.string().regex(/^[a-f0-9]{64}$/),requestKey:z.string().min(8).max(180)}).strict(),input),hash=generationDigest({...command,requestKey:undefined});
+    const command=validate(courseCraftControlSchema.extend({fingerprint:z.string().regex(/^[a-f0-9]{64}$/),
+      delivery:z.enum(['first','all']).optional()}),input),hash=generationDigest({...command,requestKey:undefined});
     return this.store.transaction(async()=>{
       const row=this.record(user,id);
       confirmCraftProject(this.store, user, session, request, row.modelId, row.studentId);
@@ -190,11 +221,67 @@ export class CourseCraftService {
         throw new ConflictException('原蓝图参考的学习范围已变化，请按当前范围重新规划');
       course.craft.outlineConfirmed=true;course.craft.authorization=structuredClone(row.authorization);course.taskId=this.store.nextId('task');course.status='queued';const now=new Date().toISOString();
       authorizeCraftTask(row, course.taskId);
-      await this.store.enqueueTask({id:course.taskId,kind:'learning.source-course.generate',ownerUserId:user.id,requestKey:'craft-details:'+row.id,payloadHash:sourceDigest({courseId:course.id}),payload:{courseId:course.id},createdAt:now,
+      if (command.delivery === 'first') checkPreviewInputs(this.store,course);
+      const payload={courseId:course.id,...(command.delivery==='first'?{through:1}:{})};
+      await this.store.enqueueTask({id:course.taskId,kind:'learning.source-course.generate',ownerUserId:user.id,requestKey:'craft-details:'+row.id,
+        payloadHash:sourceDigest(payload),payload,createdAt:now,
         maxAttempts: isTeachingPortalModel(row.modelId) ? 1 : 2 });
 
       row.revision++;row.status='building';row.updatedAt=now;row.commands.push({key:command.requestKey,hash,kind:'outline'});return this.view(row);
     });}
+  async previewAction(user: InMemoryUserAccount, id: string, action: 'adopt-lesson'|'continue',
+    input: unknown, session: InMemoryAuthSession, request?: AuthenticatedRequest) {
+    const schema = courseCraftControlSchema.extend({fingerprint:z.string().regex(/^[a-f0-9]{64}$/)});
+    const command = action === 'continue' ? validate(schema.extend({scope:z.enum(['next','all'])}),input) : validate(schema,input);
+    const hash = generationDigest({...command,requestKey:undefined});
+    return this.store.transaction(async () => {
+      const row = this.record(user,id);
+      confirmCraftProject(this.store,user,session,request,row.modelId,row.studentId);
+      const previous = row.commands.find(v=>v.key===command.requestKey);
+      if (previous) {
+        if (previous.kind !== action || previous.hash !== hash) throw new ConflictException('请求标识已用于其他课时或操作');
+        return this.view(row);
+      }
+      row.authorization = captureWhiteboardActorAuthorization(this.store,this.students,user,row.studentId,session);
+      craftAuthority(this.store,this.students,row);
+      const course = row.courseId && this.store.find('sourceCourses',{id:row.courseId,ownerUserId:user.id});
+      if (row.revision !== command.expectedRevision || row.status !== 'building' || !course || !course.craft?.outlineConfirmed ||
+        course.craft.runId !== row.id || course.studentId !== row.studentId || course.subject !== row.subject ||
+        course.input.modelId !== row.modelId || course.status !== 'queued' || course.result || !course.taskId)
+        throw new ConflictException('课程状态已变化，请重新读取课程进度。');
+      const task = await this.store.tasks.get(course.taskId);
+      if (!task || task.state !== 'succeeded' || task.kind !== 'learning.source-course.generate' ||
+        task.payload.courseId !== course.id || task.ownerUserId !== user.id || task.payload.through === undefined)
+        throw new ConflictException('请等待当前课时复核完成。');
+      checkCraftTask(row,task);
+      checkPreviewInputs(this.store,course);
+      const preview = craftPreview(this.store,course,task,true);
+      if (!preview || preview.blocked || preview.fingerprint !== command.fingerprint) throw new ConflictException('课时复核记录已变化，请重新核对。');
+      const now = new Date().toISOString();
+      if ('scope' in command) {
+        if (uncertainProject(row,task.errorCode)) throw new ConflictException(uncertainMessage);
+        if (!isTeachingPortalModel(row.modelId) && !this.chat.enabled) throw new ServiceUnavailableException('请先连接模型');
+        course.craft.authorization = structuredClone(row.authorization);
+        course.taskId = this.store.nextId('task');
+        authorizeCraftTask(row,course.taskId);
+        const payload = {courseId:course.id,through:command.scope === 'next' ? preview.reviewed + 1 : preview.planned};
+        await this.store.enqueueTask({id:course.taskId,kind:'learning.source-course.generate',ownerUserId:user.id,
+          requestKey:'craft-continue:'+row.id+':'+preview.reviewed,payloadHash:sourceDigest(payload),payload,createdAt:now,
+          maxAttempts:isTeachingPortalModel(row.modelId) ? 1 : 2});
+      } else {
+        if (!preview.lesson) throw new ConflictException('这节课已采用或仍需要人工核查，不能重复采用。');
+        const index = preview.reviewed - 1;
+        course.requests.push({key:'craft-lesson:'+course.taskId,hash:lessonDigest(course,index),kind:receiptKind(index)});
+        this.classroom.open(user,{sourceCourseId:course.id,lessonId:preview.lesson.id});
+      }
+      course.revision++;
+      course.updatedAt = now;
+      row.revision++;
+      row.updatedAt = now;
+      row.commands.push({key:command.requestKey,hash,kind:action});
+      return this.view(row);
+    });
+  }
   async control(user:InMemoryUserAccount,id:string,action:'cancel'|'retry',input:unknown,session:InMemoryAuthSession,request?:AuthenticatedRequest){
     const command=validate(courseCraftControlSchema,input),hash=generationDigest({...command,requestKey:undefined});
     return this.store.transaction(async()=>{
@@ -217,11 +304,13 @@ export class CourseCraftService {
         row.authorization = captureWhiteboardActorAuthorization(this.store, this.students, user, row.studentId, session);
         craftAuthority(this.store, this.students, row);
         if (uncertainProject(row, task.errorCode)) throw new ConflictException(uncertainMessage);
+        if (course && task.payload.through !== undefined) checkPreviewInputs(this.store,course);
         if (task.state === 'succeeded' && row.status === 'cancelled' && !row.courseId && row.questions.length &&
           row.sources.length && !row.answers) {
           // The questions are a completed checkpoint. No new provider request or queue generation is needed.
           row.status = 'awaiting_answers';
-        } else if (task.state === 'succeeded' && course?.status === 'cancelled' && course.craft && !course.craft.outlineConfirmed) {
+        } else if (task.state === 'succeeded' && course?.status === 'cancelled' && course.craft &&
+          (!course.craft.outlineConfirmed || task.payload.through !== undefined)) {
           course.status = 'queued';
           course.craft.authorization = structuredClone(row.authorization);
           row.status = 'building';
@@ -232,6 +321,7 @@ export class CourseCraftService {
             course.craft.authorization = structuredClone(row.authorization);
             course.status = 'queued';
             if (!course.craft.outlineConfirmed && !craftDiagnosisCurrent(this.store, course)) {
+              delete course.craft.nodeRevision;
               course.craft.diagnosis = this.diagnosis(user, row);
               course.generation = newCourseGeneration(course, 'creation');
             }

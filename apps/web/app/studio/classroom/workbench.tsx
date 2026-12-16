@@ -1,4 +1,5 @@
 'use client';
+import { courseCraftHref } from '../../../lib/course-craft-navigation';
 import { RoundingExperiment } from './rounding-experiment';
 import { classroomMathMarkdown } from '@study-agent/contracts';
 import { LoginLink } from '../../../components/login-link';
@@ -143,6 +144,10 @@ function ClassroomWorkspace({identity}:{identity:ReturnType<typeof useSessionUse
   function close() {
     setSession(null);
     const actualSubject=session?.navigationContext?.audience==='student'?session.navigationContext.subject:undefined;
+    if (session?.previewCraftId && (!session.studentId || actualSubject)) {
+      window.location.assign(courseCraftHref(session.studentId,actualSubject??null,session.previewCraftId));
+      return;
+    }
     const location = new URLSearchParams(window.location.search);
     const reportId = location.get('returnReport'), reportAtom = location.get('returnAtom');
     if (studio.current && session?.studentId && actualSubject && reportId && reportId.length <= 180) {
@@ -902,7 +907,10 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
           void save(latest => ({ cursor: Math.max(0, latest.cursor - 1) })).then(value => setPage(Math.floor(value.cursor / 3)))
             .catch(error => setNotice(error.message)).finally(() => setBusy(false));
         }} disabled={session.cursor === 0 || busy}>‹ 上一步</button>
-          <span>{session.cursor + 1} / {lesson.steps.length}</span><button onClick={() => void advance()} disabled={busy}>下一步 ›</button>{session.status === 'completed' && nextLesson && <button onClick={() => openAnother(nextLesson.id)}>下一课 →</button>}</div>
+          <span>{session.cursor + 1} / {lesson.steps.length}</span><button onClick={() => void advance()} disabled={busy}>下一步 ›</button>
+          {session.previewCraftId ? <button disabled={busy} onClick={()=>requestExit()}>回蓝图生成下一课 →</button>
+            : session.status === 'completed' && nextLesson && <button onClick={() => openAnother(nextLesson.id)}>下一课 →</button>}
+        </div>
         <ClassroomTurnStatus state={turns} onReturn={turn=>void returnToTurn(turn)} onEdit={command=>{
           if (command.modelId === teachingProject) {
             setTypedQuestion(command.message);

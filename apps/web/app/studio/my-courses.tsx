@@ -93,7 +93,7 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
   }
   function actionTitle(row: LibraryCourse) {
     if (row.state === 'complete') return '核对练习与单元表现';
-    if (row.sourceCourse) return row.sourceCourse.nextLessonTitle ?? '查看课程';
+    if (row.sourceCourse) return row.sourceCourse.adoptedVisit?.title ?? row.sourceCourse.nextLessonTitle ?? '查看课程';
     return (row.course ? nextFor(row.course)?.title : nextLesson?.title) ?? '查看课程';
   }
   const lastHref = independentCourse?.lastStudied ? independentCourse.sourceCourse
@@ -101,7 +101,7 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
     : recent && link('/studio/classroom?' + new URLSearchParams({lesson:recent.lessonId,session:recent.sessionId}))
     : undefined;
   const lastTitle = independentCourse?.sourceCourse
-    ? independentCourse.sourceCourse.lastLessonTitle
+    ? independentCourse.sourceCourse.adoptedVisit?.title ?? independentCourse.sourceCourse.lastLessonTitle
     : lessonList.find(lesson => lesson.id === recent?.lessonId)?.title;
   function nextFor(course: StudioCourse) {
     const lessons = course.units.flatMap(unit => unit.lessons).filter(lesson => lesson.kind === 'learn');
@@ -160,13 +160,14 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
         <div className="ws-ticket-meta">
           <span><small>来源</small>{row.sourceCourse ? sourceCourseBasis(row.sourceCourse) : row.source === 'authored' ? 'StudyAgent 自编'
             : row.course?.status === 'draft' ? '预设课程 · 待添加' : '已确认学习范围'}</span>
-          <span><small>课程结构</small>{unitCount ? unitCount + ' 单元 · ' : ''}{row.total} 微课</span>
+          <span><small>课程结构</small>{row.sourceCourse?.adoptedVisit?'已采用部分课节':(unitCount ? unitCount + ' 单元 · ' : '')+row.total+' 微课'}</span>
         </div>
         <p className="ws-ticket-state">{row.state === 'complete' ? '讲解已读' : row.state === 'active' ? '进行中' : '未开始'}
           {row.lastStudied && <time> · {new Date(row.lastStudied).toLocaleDateString('zh-CN')}</time>}
         </p>
       </div><CourseCover/>
-        <div className="ws-ticket-progress" aria-label={`讲解已读 ${row.viewed} / ${row.total}`}><i style={{ width: (row.viewed / Math.max(1, row.total) * 100) + '%' }}/><span>{row.viewed} / {row.total} 讲</span></div></>;
+        {row.sourceCourse?.adoptedVisit ? <p className="ws-ticket-progress">整课待确认</p> :
+        <div className="ws-ticket-progress" aria-label={`讲解已读 ${row.viewed} / ${row.total}`}><i style={{ width: (row.viewed / Math.max(1, row.total) * 100) + '%' }}/><span>{row.viewed} / {row.total} 讲</span></div>}</>;
       return <article className="ws-course-ticket" key={row.id} data-course-type={row.type} data-course-state={row.state}>
         {row.course ? <button className="ws-ticket-main" onClick={() => onOpen(row.course!)} aria-label={'打开课程：' + row.title}>{body}</button> : <Link className="ws-ticket-main" href={row.sourceCourse?link('/studio/source-courses?course='+row.id):link('/studio/classroom')} aria-label={'打开课程：' + row.title}>{body}</Link>}
         <Link className="ws-ticket-next" ref={node => {

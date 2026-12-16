@@ -17,6 +17,11 @@ export function sourceCourseBasis(course: SourceCourseSummary) {
 
 /** An archived course can reopen an existing session, but must never create a replacement. */
 export function sourceLessonHref(course: SourceCourseSummary, mode: 'next'|'last'|'practice' = 'next') {
+  if (course.adoptedVisit && course.status!=='active' && mode!=='practice') {
+    const {lessonId,sessionId} = course.adoptedVisit;
+    return '/studio/classroom?' + new URLSearchParams({sourceCourseId:course.id,lesson:lessonId,session:sessionId,
+      ...(course.studentId?{returnStudent:course.studentId,returnSubject:course.subject??'math'}:{courseScope:'adult'})});
+  }
   const practice = mode === 'practice' ? course.lastPractice : undefined;
   const last = mode === 'last' || course.status === 'archived';
   const lesson = mode === 'practice' ? practice?.lessonId : last ? course.lastLessonId : course.nextLessonId;
@@ -101,15 +106,15 @@ export function libraryCourses(courses: StudioCourse[], classroom: ClassroomCata
       state: lessons.length > 0 && viewed === lessons.length ? 'complete' : lastStudied ? 'active' : 'new',
       lastStudied, added: course.createdAt, searchText: [course.title, course.objective, course.textbookVersion, course.grade + '年级', course.subject].join(' '), course };
   });
-  for (const course of sourceCourses.filter(course => course.status === 'active')) {
+  for (const course of sourceCourses.filter(course => course.status === 'active' || course.adoptedVisit)) {
     const template = course.origin === 'study-template';
     const topic = course.origin === 'ai-topic';
     const terms = template ? templateSearchText(course.title, course.goal, course.grade)
       : [course.title,course.goal,topic ? 'AI 主题课 AI主题课 AI 生成' : '资料',sourceCourseBasis(course)].join(' ');
     rows.push({ id:course.id, title:course.title, type:course.studentId?'primary':'adult', source:template?'authored':topic?'ai-topic':'material',
       grade:course.grade, total:course.lessonCount, viewed:course.viewed,
-      state:course.lessonCount > 0 && course.viewed === course.lessonCount ? 'complete' : course.lastStudied ? 'active' : 'new',
-      lastStudied:course.lastStudied, added:course.createdAt, sourceCourse:course,
+      state:course.adoptedVisit ? 'active' : course.lessonCount > 0 && course.viewed === course.lessonCount ? 'complete' : course.lastStudied ? 'active' : 'new',
+      lastStudied:course.adoptedVisit?.updatedAt??course.lastStudied, added:course.createdAt, sourceCourse:course,
       searchText:[terms, ...(course.units ?? []).flatMap(unit=>[unit.title,unit.objective]), ...(course.lessonTitles ?? [])].join(' ') });
   }
   if (classroom) {

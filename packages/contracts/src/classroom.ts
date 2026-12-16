@@ -54,6 +54,8 @@ export type ClassroomSession = { id: string; ownerUserId: string; studentId: str
 export type ClassroomSessionView = ClassroomSession & { speech: StudioSpeechCapabilities;
   navigationContext?: ActivityNavigationContext;
   materialNotice?: string;
+  /** Owner can return to the same craft run while the next lesson is still unavailable. */
+  previewCraftId?: string;
   projectHref?: string;
   contentStatus?: 'current' | 'archived' | 'unavailable' };
 export type ClassroomCatalog = { course: ClassroomCourse; progress: Array<{ lessonId: string; sessionId: string;

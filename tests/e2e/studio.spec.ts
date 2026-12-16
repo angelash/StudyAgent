@@ -85,9 +85,9 @@ test('a parent can build and reopen an evidence-backed learning studio course', 
 
   await selectWorkspaceView(page, '首页');
   await page.getByRole('button', { name: '即时助教' }).click();
-  await page.getByRole('button', { name: 'Concept Explanation' }).click();
-  await page.getByRole('button', { name: 'Tools', exact: true }).click();
-  await page.getByRole('menuitem', { name: /Whiteboard session/ }).click();
+  await page.getByRole('button', { name: '讲清概念' }).click();
+  await page.getByRole('button', { name: '学习工具', exact: true }).click();
+  await page.getByRole('menuitem', { name: /白板讲解/ }).click();
   await page.getByLabel('想一起看看什么', { exact: true }).fill('解释异分母分数加法');
   await page.getByRole('button', { name: '预览白板主题', exact: true }).click();
   await expect(page.getByText('WHITEBOARD SESSION', { exact: true })).toBeVisible();

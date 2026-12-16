@@ -56,7 +56,7 @@ for (const width of [390, 768, 880, 1440]) test(`lecture-assistant: usable cours
   await expect(picker).toHaveValue(catalog.defaultModel);
   await page.getByLabel('模型文字检查说明').click(); await expect(page.getByText('尚未进行文字检查', { exact: true })).toBeVisible();
   await page.getByLabel('模型文字检查说明').click();
-  await page.getByRole('button', { name: 'Tools', exact: true }).click(); await expect(page.getByRole('menuitem', { name: /Whiteboard session/ })).toBeVisible();
+  await page.getByRole('button', { name: '学习工具', exact: true }).click(); await expect(page.getByRole('menuitem', { name: /白板讲解/ })).toBeVisible();
   await page.keyboard.press('Escape'); await expect(page.getByRole('menu', { name: '' })).toHaveCount(0);
   const layout=await page.evaluate(()=>({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,controls:[...document.querySelectorAll('.input-box,.button-row,.composer-right-group,select[aria-label="选择大模型"],button[aria-label="发送学习问题"]')].map(element=>{const box=element.getBoundingClientRect(),style=getComputedStyle(element);return{selector:element.className,left:box.left,right:box.right,width:box.width,minWidth:style.minWidth,cssWidth:style.width};})}));
   if(!process.env.CI){mkdirSync(evidence,{recursive:true});writeFileSync(evidence+'/entry-'+width+'-layout.json',JSON.stringify(layout,null,2));}
@@ -176,7 +176,7 @@ test('lecture-assistant: changing the selected learner fences a late whiteboard 
   test.setTimeout(120000);const actor=await login(page),children:Array<{id:string}>=[];
   for(const nickname of ['白板匿名档案甲','白板匿名档案乙'])children.push((await call(actor,'/students',{nickname,grade:5,preferredSessionMinutes:15,defaultVersionMap:{math:'common',chinese:'common',english:'common'}})).profile);
   const scope=await fetch(api+'/students/'+children[0].id+'/learning-scope?subject=math',{method:'PUT',headers:{'Content-Type':'application/json',Authorization:'Bearer '+actor.token},body:JSON.stringify({subject:'math',grade:5,term:'upper',textbookVolumeId:null,textbookVersion:'按已学知识点确认',learnedAtomIds:['core:math:fractionadd','core:math:fractionsubtract'],currentAtomId:'core:math:fractionadd',minutesPerSession:15,progressMode:'knowledge',selectedLessonIds:[]})});expect(scope.status).toBe(200);
-  await page.goto('/studio?mode=instant&student='+children[0].id);await expect(input(page)).toBeEnabled();await page.getByRole('button',{name:'Tools',exact:true}).click();await page.getByRole('menuitem',{name:/Whiteboard session/}).click();await input(page).fill('解释异分母分数加法');
+  await page.goto('/studio?mode=instant&student='+children[0].id);await expect(input(page)).toBeEnabled();await page.getByRole('button',{name:'学习工具',exact:true}).click();await page.getByRole('menuitem',{name:/白板讲解/}).click();await input(page).fill('解释异分母分数加法');
   let release!:()=>void;const gate=new Promise<void>(resolve=>release=resolve);let captured=false,returned=false;const saves:string[]=[];
   page.on('request',request=>{if(request.method()==='POST'&&/\/learning\/studio\/whiteboards$/.test(request.url()))saves.push(request.url());});
   await page.route('**/api/learning/studio/whiteboards/preview',async route=>{const response=await route.fetch();expect(response.ok()).toBe(true);captured=true;await gate;try{await route.fulfill({response});}catch{/* The previous learner's client was aborted. */}finally{returned=true;}});
@@ -193,6 +193,6 @@ for(const mode of ['lecture','independent'])test('lecture-navigation: '+mode+' t
   const assertScope=()=>{const current=new URL(page.url());for(const key of keys)expect(current.searchParams.get(key),'preserved '+key).toBe(original.searchParams.get(key));};
   await input(page).fill(draft);await page.getByRole('button',{name:'打开学习资料',exact:true}).click();await expect(page).toHaveURL(/view=materials/);assertScope();await page.reload();await expect(page.locator('.sa-top strong')).toHaveText('资料');
   await page.locator('.ws-navigation').getByRole('button',{name:'首页',exact:true}).click();await expect(input(page)).toHaveValue(draft);assertScope();
-  await page.getByRole('button',{name:'Tools',exact:true}).click();await page.getByRole('menuitem',{name:/Study Planner/}).click();await expect(page).toHaveURL(/view=calendar/);assertScope();
+  await page.getByRole('button',{name:'学习工具',exact:true}).click();await page.getByRole('menuitem',{name:/学习计划/}).click();await expect(page).toHaveURL(/view=calendar/);assertScope();
   await page.locator('.ws-navigation').getByRole('button',{name:'首页',exact:true}).click();await expect(input(page)).toHaveValue(draft);assertScope();await expect(page.getByRole('region',{name:'当前讲座上下文'})).toHaveCount(mode==='lecture'?1:0);expect(posts).toEqual([]);await shot(page,'navigation-retained-'+mode);
 });

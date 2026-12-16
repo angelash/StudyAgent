@@ -16,3 +16,77 @@
 .sa-craft-recovery > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .sa-craft-recovery button:disabled { cursor: not-allowed; }
 .sa-craft-error a { color: #633912; text-underline-offset: 3px; }
+.sa-craft-paths {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-width: 0;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+}
+.sa-composer .sa-craft-paths button {
+  width:auto; height:auto; min-height:36px; line-height:1.4; white-space:nowrap;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 12px;
+  color: #525e57;
+  border: 0;
+  background: transparent;
+  border-radius: 18px;
+  cursor: pointer;
+}
+.sa-composer .sa-craft-paths button:hover { background: #f4f5f2; }
+.sa-composer .sa-craft-paths button[aria-pressed=true] { background: #e4eee5; color: #193d2b; font-weight: 600; }
+.sa-craft-paths small { color: #687169; font-size: 12px; margin-inline: 8px; }
+.sa-craft-blueprint, .sa-craft-preview, .sa-craft-lessons { overflow-wrap: anywhere; min-width: 0; }
+.sa-craft-plan-meta, .sa-craft-node, .sa-craft-delivery { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sa-craft-plan-meta { margin: 18px 0 8px; gap: 10px; }
+.sa-craft-plan-meta span { font-size: 13px; color: #647068; }
+.sa-craft-plan-meta button { margin-left: auto; }
+.sa-craft-delivery { margin-block: 12px; }
+.sa-craft-delivery p { margin: 0 0 5px; width: 100%; }
+.sa-craft-node { padding: 5px 0; }
+.sa-craft-node button { padding: 5px 8px; color: #315945; border-color: #d7e1d9; }
+.sa-craft-node button[aria-expanded=true], .sa-craft-node button:enabled:hover { background: #edf5ee; }
+.sa-craft-blueprint button:disabled { cursor: not-allowed; }
+.sa-craft-map article { min-width: 0; }
+.sa-craft-map .sa-craft-adjustment { flex-direction: column; align-items: stretch; margin: 6px 0; }
+.sa-craft-adjustment textarea { box-sizing: border-box; min-width: 0; resize: vertical; }
+.sa-craft-diff summary, .sa-craft-lessons summary { cursor: pointer; color: #315945; padding: 9px 0; }
+.sa-craft-diff > div { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+.sa-craft-diff section { background: #f4f5f2; padding: 16px; border-radius: 12px; font-size: 13px; }
+.sa-craft-diff section:last-child { background: #ecf4ee; }
+.sa-craft-diff h5, .sa-craft-diff h6 { font-size: 14px; margin: 0 0 8px; }
+.sa-craft-diff h6 { border-top: 1px solid #d8e1d9; padding-top: 10px; }
+.sa-craft-diff ol { padding-left: 20px; }
+.sa-craft-diff p { margin: 3px 0 10px; color: #59665d; }
+.sa-craft-preview { background: #eff5ef; padding: 16px 20px; border-radius: 16px; margin: 14px 0; }
+.sa-craft-preview h3, .sa-craft-preview h4 { margin: 10px 0 4px; }
+.sa-craft-preview p { margin: 6px 0 12px; white-space: pre-line; }
+.sa-craft-preview a { display: block; color: #215338; text-underline-offset: 4px; margin: 6px 0; }
+.sa-craft-preview footer { margin-top: 14px; }
+.sa-craft-lessons progress { width: min(100%, 240px); display: block; height: 8px; margin-top: 6px; accent-color: #418055; }
+.sa-craft-lessons ol { list-style: none; padding: 0; margin: 0; }
+.sa-craft-lessons li { display: flex; gap: 12px; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #ecf0ed; }
+.sa-craft-lessons strong { flex: none; font-weight: 500; color: #66736e; }
+.sa-craft-lessons li[data-checked=true] strong { color: #2d654d; }
+@media(max-width:650px) {
+  .sa-craft-diff > div { grid-template-columns: minmax(0,1fr); }
+  .sa-composer .sa-craft-paths button { padding: 9px; }
+  .sa-craft-paths small { flex-basis: 100%; }
+  .sa-craft-plan-meta button { margin-left: 0; }
+  .sa-craft-node button, .sa-craft-delivery button, .sa-craft-preview button { min-height: 40px; }
+  .sa-craft-preview { padding: 14px; }
+}
+
+@media (max-width: 540px) {
+  .sa-app .sa-composer .sa-craft-paths {display:grid; grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  .sa-composer .sa-craft-paths small {grid-column:1/-1;line-height:1.5}
+  .sa-app .sa-composer .sa-craft-paths button {padding:8px 2px;min-height:40px}
+  .sa-app .sa-home .sa-hero {padding-block:10px;margin-block:8px}
+  .sa-app .sa-home .workspace-home-next {padding-block:10px;margin-block:6px}
+  .sa-app .sa-home .workspace-home-shortcuts {margin-block:6px}
+  .sa-app .sa-home .sa-composer textarea {font-size:16px}
+}
