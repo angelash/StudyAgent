@@ -1,0 +1,47 @@
+.pc-planner { margin: 16px 0; color: #23382c; line-height: 1.6; font-size: 14px; overflow-wrap: anywhere; scroll-margin-top: 45px; }
+.pc-planner > header, .pc-planner .pc-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pc-planner fieldset { min-width: 0; margin: 14px 0; padding: 0; border: 0; }
+.pc-planner > fieldset { background: #fff; border: 1px solid #dce5dc; border-radius: 16px; padding: 16px 20px; }
+.pc-planner legend { font-weight: 600; font-size: 15px; margin-bottom: 8px; }
+.pc-planner > fieldset > legend { background: #fff; padding: 0 8px; margin-bottom: 0; }
+.pc-planner input:not([type=checkbox]), .pc-planner select {
+  width: 100%; max-width: 100%; box-sizing: border-box; min-width: 0;
+  display: block; border-radius: 8px; border: 1px solid #ccd9d0; padding: 8px; font: inherit; color: inherit;
+}
+.pc-planner input[type=checkbox] { width: auto; flex: none; margin: 0; accent-color: #326349; }
+.pc-planner .pc-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr)); gap: 10px; align-items: end; }
+.pc-planner .pc-grid label { min-width: 0; }
+.pc-planner .pc-row { margin-block: 12px; }
+.pc-planner .pc-load { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin: 12px 0 0; }
+.pc-planner .pc-load div { padding: 9px; background: #f2f6f1; border-radius: 10px; }
+.pc-planner .pc-load dt { font-size: 12px; color: #506455; }
+.pc-planner .pc-load dd { margin: 0; font-weight: 600; }
+.pc-planner .pc-row label, .pc-planner .pc-lessons label { display: flex; align-items: center; gap: 6px; padding: 7px; cursor: pointer; }
+.pc-planner .pc-lessons { max-height: 260px; overflow-y: auto; border-radius: 10px; background: #f5f8f5; padding: 6px; }
+.pc-planner button {
+  padding: 8px 13px; font: inherit; cursor: pointer; color: #284834; border-radius: 9px;
+  border: 1px solid #d1ddd4; background: white; max-width: 100%; height: auto;
+}
+.pc-planner button[aria-pressed=true], .pc-planner button[aria-expanded=true] { background: #e4f1e5; border-color: #6e9274; }
+.pc-planner button.pc-primary { background: #203e2e; color: white; border-color: #203e2e; }
+.pc-planner button:disabled { cursor: not-allowed; opacity: .58; }
+.pc-planner section { margin-top: 14px; padding-top: 8px; border-top: 1px solid #dce5dc; }
+.pc-planner p { margin-block: 8px; }
+.pc-planner .pc-warning, .pc-planner [role=alert] { color: #88420e; background: #fff3e6; padding: 10px; border-radius: 9px; }
+.pc-planner details { border-top: 1px solid #e6ebe5; padding-block: 10px; }
+.pc-planner summary { cursor: pointer; }
+.pc-planner summary[draggable=true] { cursor: grab; }
+.pc-planner .pc-dropdays {
+  display: grid; gap: 6px; grid-template-columns: repeat(auto-fill,minmax(min(128px,100%),1fr));
+  overflow: auto; max-height: 236px; padding: 5px 0;
+}
+.pc-planner [data-pc-day] { background: #f4f7f5; border: 1px dashed #acbaad; padding: 9px; border-radius: 10px; font-size: 13px; }
+.pc-planner [data-pc-day] > * { pointer-events: none; display: block; }
+.pc-planner [data-pc-day][data-full=true] { background: #fff3e6; color: #88420e; }
+.pc-planner [data-pc-day][data-over=true] { background: #d6ecd9; border: 1px solid #41714b; }
+.pc-planner details .pc-grid { margin: 8px 0; }
+.pc-planner :focus-visible { outline: 2px solid #487a56; outline-offset: 2px; }
+@media(max-width: 600px) {
+  .pc-planner > fieldset { padding: 12px; }
+  .pc-planner button, .pc-planner .pc-lessons label { min-height: 40px; }
+}

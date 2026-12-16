@@ -786,6 +786,8 @@ export * from './assistant-teaching-assignment';
 
 export * from './assistant-guidance';
 export * from './guidance-calendar';
+export * from './course-calendar';
+export * from './course-calendar-plan';
 
 export * from './retention';
 export * from './controlled-contrast';

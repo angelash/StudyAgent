@@ -1,4 +1,5 @@
 import type { CourseCraftRecord } from '../modules/learning/course-craft-record';
+import type { PersonalCalendarRecord } from '../modules/learning/personal-calendar-record';
 import type { GuidanceIntentRecord } from '../modules/learning/assistant-guidance-record';
 import type {PaperImageUploadRecord,PaperCaptureCommandRecord,PaperCaptureFileAsset,PaperCaptureGroupRecord,PaperCaptureDerivationRecord} from '../modules/learning/paper-capture-record';
 import type {PaperCapturePageRecord} from '../modules/learning/paper-capture-page';
@@ -568,6 +569,7 @@ export class InMemoryStoreService implements OnModuleInit, OnApplicationBootstra
   sourceCourseStages: SourceCourseStageRecord[] = [];
   studioActivities: StudioActivity[] = [];
   studioStudyPlans: StudioStudyPlan[] = [];
+  personalCalendarPlans: PersonalCalendarRecord[] = [];
   studioSourceMaterials: StudioSourceMaterial[] = [];
   studioMaterialUploads: StudioMaterialUploadRecord[] = [];
   studioMaterialAssets: StudioMaterialAssetRecord[] = [];
@@ -716,6 +718,7 @@ export class InMemoryStoreService implements OnModuleInit, OnApplicationBootstra
     this.sourceCourseStages = [];
     this.studioActivities = [];
     this.studioStudyPlans = [];
+    this.personalCalendarPlans = [];
     this.studioSourceMaterials = [];
     this.studioMaterialUploads = [];
     this.studioMaterialAssets = [];

@@ -61,6 +61,8 @@ function parts(epoch: number, timeZone: string) {
 
 export function canonicalTimeZone(timeZone: string) { return formatter(timeZone).resolvedOptions().timeZone; }
 
+export function calendarLocalMinute(epoch: number, timeZone: string) { return parts(epoch, timeZone); }
+
 export function localMinuteChoices(input: LocalMinute, timeZone: string): ZonedMinute[] {
   const anchor = parseLocal(input), canonical = canonicalTimeZone(timeZone), offsets = new Set<number>();
   // Sampling both sides discovers actual database offsets rather than assuming

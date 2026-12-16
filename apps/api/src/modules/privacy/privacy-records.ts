@@ -122,6 +122,7 @@ export function accountRecords(store: InMemoryStoreService, actorId: string, pri
   const sourceCourseIds=ids(result,'sourceCourses');add(result,store,'sourceCourseStages',row=>sourceCourseIds.has(row.courseId));
   add(result,store,'sourceCourseChecks',row=>sourceCourseIds.has(row.courseId)||row.ownerUserId===actorId&&(!row.studentId||!['published','superseded','withdrawn'].includes(row.status)));
   add(result,store,'courseCraftRuns',row=>row.ownerUserId===actorId);
+  add(result,store,'personalCalendarPlans',row=>row.ownerUserId===actorId);
   add(result,store,'studioTopicWhiteboardDrafts',row=>row.ownerUserId===actorId);
   add(result,store,'studioTopicWhiteboards',row=>row.ownerUserId===actorId&&(!row.studentId||row.privateToCreator||row.sourceProtocol==='assistant-topic-whiteboard-v1'
     ||rows(store,'studioTopicWhiteboardDrafts').some(draft=>draft.id===row.sourceDraftId&&draft.prepared?.version==='assistant-topic-whiteboard-v1')));
@@ -314,6 +315,8 @@ export function portableRecords(selected: Selection, actorId: string): Record<st
     else if(name==='studioOriginalRepairs')result[name]=records.map(({id,materialId,uploadId,status,revision,createdAt,updatedAt,completedAt,receipt})=>({id,materialId,uploadId,status,revision,createdAt,updatedAt,completedAt,receipt}));
     else if(name==='studioConnectors')result[name]=records.map(({encryptedFeedUrl:_feed,requestKey:_key,requestHash:_hash,...row})=>row);
     else if(name==='courseCraftRuns')result[name]=records.filter(row=>row.ownerUserId===actorId).map(row=>courseCraftPublic(row as any));
+    else if(name==='personalCalendarPlans')result[name]=records.filter(row=>row.ownerUserId===actorId)
+      .map(({commands:_commands,courseFingerprint:_fingerprint,ownerUserId:_owner,...plan})=>plan);
     else if(name==='sourceCourses')result[name]=records.filter(row=>allowedCourses.has(row.id))
       .map(({requests:_requests,result:_result,originalResult:_original,edits:_edits,generation:_generation,compilation:_compilation,craft:_craft,...row})=>({...row,...(row.versioning?{versioning:sourceCourseVersioningView(row as any,actorId,publishedCourses)}:{}),generation:generationView({...row,result:_result,generation:_generation} as any),...(_compilation?{compilation:compilationView({...row,result:_result,compilation:_compilation} as any,actorId)}:{}),lessons:_result?.lessons.map((_:unknown,index:number)=>sourceCourseLesson({...row,result:_result,compilation:_compilation} as any,index))??[]}));
     else if(name==='sourceCourseStages')result[name]=records.filter(row=>allowedCourses.has(row.courseId)).map(({id,courseId,kind,key,createdAt,modelId,modelName,copiedFrom})=>({id,courseId,kind,key,createdAt,modelId,modelName,...(copiedFrom?{copiedFrom}:{})}));

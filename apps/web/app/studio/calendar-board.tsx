@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import type { StudioScheduleEvent, StudioStudyPlan } from '@study-agent/contracts';
+import type { StudioScheduleEvent, StudioStudyPlan, PersonalCalendarEvent } from '@study-agent/contracts';
 import { apiRequest } from '../../lib/api';
 import { WorkspaceDialog } from './workspace-dialog';
 import type { PaperReviewCalendarEvent } from '@study-agent/contracts';
@@ -10,7 +10,8 @@ import { PaperReviewCalendarControls, usePaperReviewCalendar } from './paper-rev
 
 export function calendarDate(value: Date) { return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`; }
 function dayDate(value: string) { return new Date(value + 'T12:00:00'); }
-function includesDay(event: StudioScheduleEvent, day: string) {
+type DisplayEvent = StudioScheduleEvent | PersonalCalendarEvent;
+function includesDay(event: DisplayEvent, day: string) {
   const start = event.allDay ? event.startsAt.slice(0, 10) : calendarDate(new Date(event.startsAt));
   const last = new Date(Math.max(Date.parse(event.startsAt), Date.parse(event.endsAt) - 1));
   const end = event.allDay ? last.toISOString().slice(0, 10) : calendarDate(last);
@@ -19,7 +20,8 @@ function includesDay(event: StudioScheduleEvent, day: string) {
 function inputTime(value: string) { const date = new Date(value); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
 function queryDay() { const day = new URLSearchParams(window.location.search).get('date'); return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(dayDate(day).getTime()) && calendarDate(dayDate(day)) === day ? day : calendarDate(new Date()); }
 
-export function CalendarBoard({ user, studentId, events, plans, canManage, onNew, onSources, onPlanner, onExport, onChanged, onError }: {
+export function CalendarBoard({ user, studentId, events, plans, canManage, onNew, onSources, onPlanner, onExport, onChanged, onError, personal }: {
+  personal?: { events:PersonalCalendarEvent[]; onOpen:(event:PersonalCalendarEvent)=>void; focusDay?:{date:string} };
   user: SessionUser; studentId: string;
   events: StudioScheduleEvent[]; plans: StudioStudyPlan[]; canManage: boolean; onNew: (day: string) => void;
   onSources: () => void; onPlanner: () => void; onExport: () => void; onChanged: () => Promise<void>; onError: (error: string) => void;
@@ -35,6 +37,12 @@ export function CalendarBoard({ user, studentId, events, plans, canManage, onNew
   function selectDate(value: string) { setDay(value); const url = new URL(window.location.href); url.searchParams.set('date', value); window.history.replaceState(null, '', url.pathname + url.search); }
   function changeMode(value: typeof mode) { setMode(value); const url = new URL(window.location.href); url.searchParams.set('mode', value); window.history.replaceState(null, '', url.pathname + url.search); }
   function changeFilter(value: typeof filter) { setFilter(value); const url = new URL(window.location.href); url.searchParams.set('tasks', value); window.history.replaceState(null, '', url.pathname + url.search); }
+  React.useEffect(()=>{
+    if(personal?.focusDay) {
+      changeFilter('confirmed');
+      selectDate(personal.focusDay.date);
+    }
+  },[personal?.focusDay]);
   const date = dayDate(day), first = new Date(date.getFullYear(), date.getMonth(), 1, 12);
   const gridStart = mode === 'month' ? new Date(first) : new Date(date); gridStart.setDate(gridStart.getDate() - gridStart.getDay());
   const count = mode === 'week' ? 7 : Math.ceil((first.getDay() + new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()) / 7) * 7;
@@ -48,12 +56,15 @@ export function CalendarBoard({ user, studentId, events, plans, canManage, onNew
     location.searchParams.set('date', event.date); location.searchParams.set('reviewScope', reviews.scope);
     return paperCalendarItemHref(event.href, location.pathname + location.search);
   }
-  const filtered = events.filter(event => filter === 'pending' ? event.confirmed === false : event.confirmed !== false);
+  const visible:DisplayEvent[] = personal ? personal.events.filter(item=>item.status!=='skipped') : events;
+  const filtered = visible.filter(event => filter === 'pending' ? event.confirmed === false : event.confirmed !== false);
   const selectedDay = filtered.filter(event => includesDay(event, day)).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   const selected = events.find(event => event.id === selectedId), completed = selectedDay.filter(event => event.status === 'completed'), pending = selectedDay.filter(event => event.status !== 'completed' && event.status !== 'skipped');
   const removable = filtered.filter(event => event.source === 'studyagent' && !event.planId && !event.guidance && days.some(date => includesDay(event, calendarDate(date))));
   async function run(work: () => Promise<void>) { if (busy) return; setBusy(true); onError(''); setDialogError(''); try { await work(); await onChanged(); } catch (error) { setDialogError((error as Error).message); onError((error as Error).message); } finally { setBusy(false); } }
-  function openEvent(event: StudioScheduleEvent) { setSelectedId(event.id); setDialogError(''); setEditing(false); setTitle(event.title); setDescription(event.description); setStart(inputTime(event.startsAt)); setEnd(inputTime(event.endsAt)); }
+  function openEvent(event: DisplayEvent) {
+    if('localDate' in event) { personal?.onOpen(event); return; }
+    setSelectedId(event.id); setDialogError(''); setEditing(false); setTitle(event.title); setDescription(event.description); setStart(inputTime(event.startsAt)); setEnd(inputTime(event.endsAt)); }
   async function update(event: StudioScheduleEvent, changes: object) { await apiRequest('/learning/studio/calendar/events/' + encodeURIComponent(event.id) + '/update', { method: 'POST', body: JSON.stringify({ expectedRevision: event.revision ?? 0, ...changes }) }); }
   async function status(event: StudioScheduleEvent, value: 'completed' | 'scheduled' | 'skipped') {
     if (event.planId) {

@@ -3,6 +3,7 @@ import * as React from 'react';
 import type { KnowledgeAtom, StudioIntegrationOverview, StudioStudyPlan, StudioSubject, StudioWhiteboard } from '@study-agent/contracts';
 import { apiRequest } from '../../lib/api';
 import { StudyPlanner } from './study-planner';
+import { PersonalCalendarViewPanel } from './personal-calendar-view';
 import { CalendarBoard } from './calendar-board';
 import { WorkspaceDialog } from './workspace-dialog';
 import type { SessionUser } from '../../lib/session-user';
@@ -66,8 +67,9 @@ export function IntegrationCalendar({ user, studentId, subject, value, plans, at
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = result.filename; anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }); }
+  if(!studentId && user.role!=='student') return <PersonalCalendarViewPanel key={user.id} user={user} openPlanner={openPlanner}/>;
   return <section className="sa-calendar-view ws-calendar-view">
-    {!studentId && <div className="ws-calendar-adult"><p>这里显示本人的原卷复习；课程计划需要先选择学习档案。</p><a href="/studio/profiles">打开学习档案 →</a></div>}<CalendarBoard user={user} studentId={studentId} events={value.events} plans={plans} canManage={canManage && Boolean(studentId)}
+    <CalendarBoard user={user} studentId={studentId} events={value.events} plans={plans} canManage={canManage && Boolean(studentId)}
       onNew={day=>openForm('plan',day)} onSources={()=>openForm('sync')} onPlanner={()=>setManagement(!management)} onExport={()=>void exportCalendar()}
       onChanged={onChanged} onError={onError}/>
     <details className="ws-calendar-management" open={management} onToggle={event=>setManagement(event.currentTarget.open)}><summary>学习计划与同步来源</summary>
