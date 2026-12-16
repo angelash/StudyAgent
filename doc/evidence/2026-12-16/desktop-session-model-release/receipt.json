@@ -1,0 +1,204 @@
+{
+  "date": "2026-12-16",
+  "scope": "小九 StudyAgent 项目选型与独立即时助教 HTTPS 单独授权",
+  "revision": "cdeb5f524a9596345cc2efdfb10645c3745b4ff8",
+  "ci": {
+    "url": "https://github.com/angelash/StudyAgent/actions/runs/49536997268",
+    "checksPassed": 6,
+    "matchedRemoteMain": true
+  },
+  "production": {
+    "origin": "https://study-agent.iepose.cn",
+    "previousBuild": "_LNCs7ootSbL3CAkp0ZjO",
+    "build": "2r3xgmhuBmexUYIv5mqDB",
+    "anonymousOnlyInProduction": true,
+    "stopped": "2026-12-16T09:18:26.1236678+08:00",
+    "verifiedOffline": "2026-12-16T09:19:07.2211632+08:00",
+    "ready": "2026-12-16T09:19:27.6976214+08:00",
+    "oldServiceAbsentChecks": 3,
+    "productionTeachingPair": false,
+    "productionAssistantPair": false
+  },
+  "backups": {
+    "online": {
+      "manifestSha256": "796e5506cacbe777cf62c7516f675ab6911bfd5efb11c32f05b293f4d2123c95",
+      "deletionLedgerCount": 6,
+      "materialIssues": 0
+    },
+    "offline": {
+      "manifestSha256": "b4d471ece0c77b8a1e3815dd354520a4e244e774f0d6281a62a73ad7e65a5370",
+      "deletionLedgerCount": 6,
+      "materialIssues": 0
+    },
+    "runtime-pre": {
+      "files": 1350,
+      "manifestSha256": "3e154153c3eedd7c016c35b51f2e8dcb8a2223a83d108223e9c065f6913e0dc1"
+    },
+    "runtime-old": {
+      "files": 1328,
+      "manifestSha256": "ede6694b8478c2bb54889c03a8e27db22b060c2a2d5912557eb980097acc65bd"
+    },
+    "runtime-new": {
+      "files": 1261,
+      "manifestSha256": "f78a7348254464edf3144785803068099f0ac8f8581446c8428250ac91546499"
+    }
+  },
+  "preserved": {
+    "schema": 38,
+    "integrity": "ok",
+    "backupIntegrity": "ok",
+    "original": 90039,
+    "current": 90039,
+    "missing": 0,
+    "changed": 0,
+    "envMatch": true
+  },
+  "observations": {
+    "seconds": 1830.0,
+    "samples": 38,
+    "failed": 0,
+    "instanceCounts": [
+      1,
+      1,
+      1
+    ],
+    "restarts": 0,
+    "portConflicts": 0,
+    "newErrors": 0,
+    "health": 122,
+    "sha256": "ee1e67bb1a9af3e53d200501cb689b626a729978fbb98587b30512e67d340752"
+  },
+  "http": {
+    "checks": [
+      33,
+      33
+    ],
+    "anonymousRejected": [
+      18,
+      18
+    ],
+    "anonymousPages": 6,
+    "viewportWidths": [
+      390,
+      768,
+      1400
+    ]
+  },
+  "picker": {
+    "web": "公网静态资源",
+    "api": "隔离服务与临时合成成人账号，确认提交处拦截",
+    "widths": [
+      1360,
+      390
+    ],
+    "views": 3,
+    "errors": 0,
+    "confirmedModel": "gpt-6.3-astra",
+    "matchedBackendJsFiles": 638,
+    "screenshotSha256": {
+      "assistant-1360.png": "f17075f89d8a31ed8d6783939ea5320845f98997637a0623e26110b55925a083",
+      "assistant-390.png": "6cbe3dbaf042618dc8f1c6eb24e036a80d1ccd0c8903830cb3f7a32150f67d9f",
+      "assistant-picker.png": "8e3fa0c3b8ef29b950705f9a77a0224ae3e0e580ecdf3abc6d1bb9f7cb1aa82f",
+      "classroom-1360.png": "f91429f6601d54bed87e5e0aab1b7563bd655f64b5b3494b50beed18f5f1e876",
+      "classroom-390.png": "ed3c48255ff263f81d71d015e82a9db1b779665ffb2e7205f96a556af5f382bc",
+      "classroom-picker.png": "bfd0643b8de8d32d090e30aeecee30d1942d4c5ea5ec196805376871de970aa4",
+      "course-1360.png": "65cb74d4584f0824729fb8dbe351faccaa3399eb753635db6f7d8d2dde265c3a",
+      "course-390.png": "4e0d5a5cf08ca7b2dcfb12cd0e96f4d134e039a713e4b541254ac40fc59fbe80",
+      "course-picker.png": "323710a761db1bee554303f3b916d43f356f9e15c158b041dccc8ed06c7bd9ae"
+    }
+  },
+  "projects": {
+    "scope": "与上线后端相同的隔离构建、合成成人、临时配对、实际桌面。按会话及轮次核对小九运行元数据。正式账号未代配对。",
+    "directory": 26,
+    "runtime": {
+      "assistant": {
+        "turns": 2,
+        "requested": "gpt-6.3-astra",
+        "runtime": "gpt-6.3-astra",
+        "complete": true
+      },
+      "classroom": {
+        "turns": 1,
+        "requested": "gpt-6.3-astra",
+        "runtime": "gpt-6.3-astra",
+        "complete": true
+      },
+      "continuity": [
+        43,
+        44
+      ],
+      "course": {
+        "turns": 4,
+        "requested": "gpt-6.3-astra",
+        "runtime": "gpt-6.3-astra",
+        "complete": true
+      },
+      "lessonCount": 1,
+      "stages": [
+        "awaiting_answers",
+        "awaiting_blueprint",
+        "completed"
+      ],
+      "recoveredDuplicate": true,
+      "uniqueTurns": 7,
+      "sessions": 3
+    },
+    "verifiedSha256": "0f359c4257ba77d58e137049a16db90c40a0a7624639e083a09b768d78db5c2e",
+    "lessonReview": "平均数示例 3、5、7 平分后每盒 5 支，已检查 3 道练习的答案与解释。"
+  },
+  "simulatedPortal": {
+    "logout": {
+      "outboundAttempts": 0,
+      "retried": false,
+      "task": "failed",
+      "code": null
+    },
+    "unpair": {
+      "outboundAttempts": 0,
+      "retried": false,
+      "task": "failed",
+      "code": "assistant_context_changed"
+    },
+    "midway": {
+      "outboundAttempts": 0,
+      "retried": false,
+      "task": "failed",
+      "code": "assistant_portal_failed"
+    },
+    "retired": {
+      "outboundAttempts": 0,
+      "retried": false,
+      "task": "failed",
+      "code": "assistant_portal_failed"
+    },
+    "lost": {
+      "outboundAttempts": 1,
+      "retried": false,
+      "task": "failed",
+      "code": "assistant_portal_uncertain"
+    }
+  },
+  "followUp": {
+    "simulatedBrowser": {
+      "reads": 3,
+      "posts": 1,
+      "requested": "gpt-6.3-astra",
+      "framework": "teaching-portal-project",
+      "confirmed": true,
+      "restoredText": true,
+      "restoredRoute": "teaching-portal-project",
+      "restoredModel": "",
+      "restoredLabel": "跟随小九桌面",
+      "focusLookups": 0,
+      "canSendAfterAge": true,
+      "manualRefreshPreventsSend": true,
+      "pageErrors": 0
+    },
+    "notes": [
+      "课堂断线刷新后，保留文字并修改提问会恢复项目入口和正文，型号回到跟随桌面。没有实际重发。",
+      "模拟目录变化并前移浏览器时间 4 分钟，页面重新获得焦点未更新目录。手动刷新后已禁用失效型号，服务端另行核验。",
+      "模拟型号下架及预检撤销均未外发，仍需细分失败提示并与回执不明区分。",
+      "网页选择器显示请求型号。此次运行型号依据独立核对的自检轮次，不覆盖旧平台网关。"
+    ]
+  }
+}
