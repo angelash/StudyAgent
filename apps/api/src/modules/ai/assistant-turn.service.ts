@@ -211,13 +211,26 @@ export class AssistantTurnService {
     return {messages:page.map(({requestKey:_key,...m})=>m),location,nextCursor:selected.length>offset+c.pageSize&&last?Buffer.from(JSON.stringify({sessionId,query:c.query,at:last.createdAt,id:last.id})).toString('base64url'):null};
   }
   async history(user:InMemoryUserAccount,input:unknown){
-    const c=validate(z.object({query:z.string().trim().max(120).default(''),page:z.coerce.number().int().min(1).max(200).default(1),pageSize:z.coerce.number().int().min(1).max(30).default(15)}).strict(),input);
-    const sessions=this.store.select('assistantSessions',{ownerUserId:user.id,status:'active'});
+    const c = validate(z.object({
+      query: z.string().trim().max(120).default(''),
+      page: z.coerce.number().int().min(1).max(200).default(1),
+      pageSize: z.coerce.number().int().min(1).max(30).default(15),
+      audience: z.literal('self').optional(),
+      studentId: z.string().min(1).max(180).optional(),
+      subject: z.enum(['math', 'chinese', 'english', 'chemistry']).optional(),
+    }).strict().refine(v => Boolean(v.studentId) === Boolean(v.subject) && !(v.studentId && v.audience)), input);
+    // The in-assistant search still spans the owner's accessible sessions. The history tab
+    // counts and pages only conversations within the requested learning scope.
+    if (c.studentId) this.students.assertCanAccessStudent(user, c.studentId);
+    const sessions = this.store.select('assistantSessions', { ownerUserId: user.id, status: 'active',
+      ...(c.studentId ? { studentId: c.studentId, subject: c.subject } : c.audience ? { studentId: null } : {})
+    }).filter(session => !c.audience || session.subject == null);
     if(sessions.length>3000)throw new BadRequestException('会话数量超出本次检索预算，请从具体学习活动进入');
     let scanned=0;
     const selected=sessions.flatMap(s=>{try{const location=this.location(s.id,user);
       const messages=this.store.select('assistantMessages',{sessionId:s.id}).map(displayReply);
       const turns=this.store.select('assistantTurns',{sessionId:s.id,ownerUserId:user.id});
+      if ((c.audience || c.studentId) && !messages.length && !turns.length) return [];
       scanned+=messages.length+turns.length;if(scanned>10000)throw new BadRequestException('历史超出本次检索预算，请从具体学习活动进入');
       const matching=c.query?messages.filter(m=>m.content.toLocaleLowerCase().includes(c.query.toLocaleLowerCase())):messages;
       const turnMatches=(c.query?turns.filter(t=>t.message.toLocaleLowerCase().includes(c.query.toLocaleLowerCase())):turns).sort((a,b)=>compare(a.updatedAt,b.updatedAt)||compare(a.id,b.id));

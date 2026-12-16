@@ -5,3 +5,14 @@
 @media(max-width:650px){.sa-craft-workspace>.sa-composer>div{flex-wrap:wrap;gap:7px}.sa-craft-workspace .sa-craft-materials{white-space:nowrap}.sa-craft-workspace>.sa-composer>div>button[type=button]{white-space:nowrap}.sa-craft-workspace>.sa-composer>div>.sa-spacer{display:none}.sa-craft-workspace>.sa-composer .xiaojiu-model-picker{min-width:0;flex:1 1 160px}}
 
 .sa-craft-conversation{scroll-margin-top:28px}@media(max-width:650px){.sa-craft-workspace>.sa-composer>div{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:8px}.sa-craft-workspace .sa-craft-materials{grid-column:1;grid-row:1}.sa-craft-workspace>.sa-composer>div>button[type=button]{grid-column:2;grid-row:1;justify-self:start}.sa-craft-workspace>.sa-composer .xiaojiu-model-picker{grid-column:1 / 3;grid-row:2;width:100%;box-sizing:border-box}.sa-craft-workspace>.sa-composer>div>button[type=submit]{grid-column:3;grid-row:2;align-self:center}}
+
+.sa-craft-conversation > header > div, .sa-craft-history button span { min-width: 0; overflow-wrap: anywhere; }
+.sa-craft-conversation > header > span, .sa-craft-history button small { flex-shrink: 0; }
+.sa-craft-conversation > header > span[data-attention=true], .sa-craft-history button[data-attention=true] small { color: #914518; }
+.sa-craft-history button[aria-current=true] { font-weight: 600; color: #183e36; }
+.sa-craft-recovery { margin: 12px 0; padding: 14px 16px; background: #fff6ed; color: #763b1c; border-radius: 12px; }
+.sa-craft-recovery p { margin: 0 0 8px; font-size: 14px; overflow-wrap: anywhere; }
+.sa-craft-recovery p:last-of-type:has(+ div:empty) { margin-bottom: 0; }
+.sa-craft-recovery > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.sa-craft-recovery button:disabled { cursor: not-allowed; }
+.sa-craft-error a { color: #633912; text-underline-offset: 3px; }

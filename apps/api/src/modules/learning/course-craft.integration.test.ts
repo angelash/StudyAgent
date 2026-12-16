@@ -23,6 +23,10 @@ describe('model course crafting with real SQLite transactions and source-course 
       const context=JSON.parse(input.context);if(!context.goal)return{...check({title:'从观察到解释',overview:'区分观察与解释，比较条件，并设计可以验证的后续观察。',questions:[{id:'prior',title:'你已经了解哪些方法？',kind:'multiple',options:[{id:'observation',label:'记录事实'},{id:'contrast',label:'比较条件'}]}]}),modelId:input.modelId,modelName:'synthetic'};
       const response=sourceCoursePipelineFixture(context,input.message);if(JSON.parse(input.message).stage==='outline'&&context.topic.includes('八课'))response.lessons=Array.from({length:8},(_,i)=>({...response.lessons[i%2],title:'观察课 '+(i+1)}));
       if(JSON.parse(input.message).stage==='outline'&&context.topic)response.units=[{title:'观察与比较',objective:'区分事实与解释',lessonIndices:response.lessons.map((_:any,index:number)=>index)}];
+      if(JSON.parse(input.message).stage==='outline'&&context.topic==='核对主题课程分组')response.units=[
+        {title:'观察',objective:'记录现象',lessonIndices:[0]},
+        {title:'比较',objective:'检验解释',lessonIndices:[1]}
+      ];
       return{...check(response),modelId:input.modelId,modelName:'synthetic'};
     });
   }
@@ -31,6 +35,41 @@ describe('model course crafting with real SQLite transactions and source-course 
   const start=(prompt='用观察区分事实与解释',extra={})=>call('post',base,{prompt,modelId:'auto',requestKey:randomUUID(),...extra});
   async function prepared(prompt?:string,extra={}){const run=await start(prompt,extra);expect(await worker.runNext()).toBe(true);return call('get',base+'/'+run.id);}
   function answer(run:any,extra={}){return{expectedRevision:run.revision,requestKey:randomUUID(),scale:'brief',answers:run.questions.map((q:any)=>({questionId:q.id,selected:[],text:'',skipped:true})),...extra};}
+  it('projects a confirmed topic blueprint to list, course and classroom without claiming an upload',async()=>{
+    const run=await prepared('核对主题课程分组');
+    const saved=await call('post',base+'/'+run.id+'/answers',answer(run));
+    await sourceWorker.runNext();
+    const blueprint=await call('get',base+'/'+run.id);
+    await call('post',base+'/'+run.id+'/outline',{
+      expectedRevision:blueprint.revision,requestKey:randomUUID(),fingerprint:blueprint.blueprint.fingerprint
+    });
+    await sourceWorker.runNext();
+    const root='/learning/source-courses',course=await call('get',root+'/'+saved.courseId);
+    expect(course).toMatchObject({origin:'ai-topic',topicSource:'search',units:blueprint.blueprint.units});
+    expect(course.units).toHaveLength(2);
+    expect(course).not.toHaveProperty('materialKinds');
+    await call('post',root+'/'+course.id+'/confirm',{
+      expectedRevision:course.revision,fingerprint:course.fingerprint,requestKey:randomUUID()
+    });
+    const lesson=course.lessons[1];
+    const opened=await call('post','/learning/classroom/sessions',{lessonId:lesson.id,sourceCourseId:course.id});
+    expect(opened.materialNotice).toContain('主题与检索摘要');
+    const summary=(await call('get',root)).find((item:any)=>item.id===course.id);
+    expect(summary).toMatchObject({origin:'ai-topic',topicSource:'search',units:course.units,
+      lastSessionId:opened.id,nextSessionId:opened.id,lastLessonTitle:lesson.title,nextLessonId:lesson.id});
+    expect(summary).not.toHaveProperty('sources');
+    expect(summary).not.toHaveProperty('lessons');
+    expect(summary).not.toHaveProperty('lastPractice');
+    const answered=await call('post','/learning/classroom/sessions/'+opened.id+'/answers',{
+      questionId:opened.lesson.questions[0].id,selectedIndex:0,requestKey:randomUUID()
+    });
+    await call('post','/learning/classroom/sessions',{lessonId:course.lessons[0].id,sourceCourseId:course.id});
+    const history=await call('get',root+'/'+course.id);
+    expect(history.lastLessonId).toBe(course.lessons[0].id);
+    expect(history.lastPractice).toEqual({sessionId:opened.id,lessonId:lesson.id,lessonTitle:lesson.title,
+      total:lesson.questions.length,answered:1,at:answered.answers[0].at});
+    expect((await call('get',root,undefined,other)).some((item:any)=>item.id===course.id)).toBe(false);
+  });
   it('sends the exact selected model and topic, persists the original request across restart and hides other owners',async()=>{const command={prompt:'小学数学六年级上学期',modelId:'auto',requestKey:randomUUID(),studentId,subject:'math'},run=await call('post',base,command);expect(run.modelId).not.toBe('auto');expect(run.status).toBe('queued');expect(run).not.toHaveProperty('authorization');expect((await call('post',base,command)).id).toBe(run.id);await call('post',base,{...command,prompt:'另一个主题'},parent,409);await call('get',base+'/'+run.id,undefined,other,404);expect((await call('get',base,undefined,other))).toHaveLength(0);vi.restoreAllMocks();await app.close();await boot();await worker.runNext();const saved=await call('get',base+'/'+run.id);expect(saved.status).toBe('awaiting_answers');expect(research.search).toHaveBeenCalledWith(command.prompt,run.modelId,expect.any(AbortSignal),expect.any(Function));expect(saved.questions).toHaveLength(1);expect(saved.sources[0].kind).toBe('search_excerpt');await store.requestContext(()=>expect(store.find('students',{id:studentId}).grade).toBe(4));});
   it('rejects invalid or incomplete answers and creates one course from a repeated skip command',async()=>{const run=await prepared();await call('post',base+'/'+run.id+'/answers',answer(run,{answers:[]}),parent,400);await call('post',base+'/'+run.id+'/answers',answer(run,{answers:[{questionId:'prior',selected:['forged'],text:'',skipped:false}]}),parent,400);const command=answer(run),saved=await call('post',base+'/'+run.id+'/answers',command);expect(saved.status).toBe('building');expect((await call('post',base+'/'+run.id+'/answers',command)).courseId).toBe(saved.courseId);expect(await sourceWorker.runNext()).toBe(true);const blueprint=await call('get',base+'/'+run.id);expect(blueprint.status).toBe('awaiting_blueprint');expect(blueprint.blueprint.lessons).toHaveLength(2);expect(blueprint.blueprint.fingerprint).toMatch(/^[a-f0-9]{64}$/);const confirm={expectedRevision:blueprint.revision,requestKey:randomUUID(),fingerprint:blueprint.blueprint.fingerprint};await call('post',base+'/'+run.id+'/outline',{...confirm,fingerprint:'f'.repeat(64)},parent,409);await call('post',base+'/'+run.id+'/outline',confirm);await call('post',base+'/'+run.id+'/outline',confirm);await sourceWorker.runNext();const final=await call('get',base+'/'+run.id);expect(final.status).toBe('completed');const course=await call('get','/learning/source-courses/'+final.courseId);expect(course.lessons.length).toBe(2);expect(course.generation.modelId).toBe(run.modelId);expect(course.formalMeasurementEligible).toBe(false);await call('post','/learning/source-courses/'+course.id+'/confirm',{expectedRevision:course.revision,fingerprint:course.fingerprint,requestKey:randomUUID()});});
   it('supports more than six lessons in a topic course and preserves the original source-course limit',async()=>{const run=await prepared('观察与比较的八课课程'),saved=await call('post',base+'/'+run.id+'/answers',answer(run));await sourceWorker.runNext();const blueprint=await call('get',base+'/'+run.id);expect(blueprint.blueprint.lessons).toHaveLength(8);await call('post',base+'/'+run.id+'/outline',{expectedRevision:blueprint.revision,requestKey:randomUUID(),fingerprint:blueprint.blueprint.fingerprint});await sourceWorker.runNext();const course=await call('get','/learning/source-courses/'+saved.courseId);expect(course.lessons).toHaveLength(8);expect(course.generation.plannedLessons).toBe(8);const author=await call('post','/learning/source-courses/'+course.id+'/authoring');expect(author.maximumLessons).toBe(20);const edited=await call('patch','/learning/source-courses/'+course.id+'/content',{expectedRevision:author.revision,requestKey:randomUUID(),content:author.content},parent,200);expect(edited.lessonCount).toBe(8);});

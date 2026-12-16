@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import Link from 'next/link';
-import type { ClassroomCatalog, LearningHome } from '@study-agent/contracts';
+import type { LearningHome } from '@study-agent/contracts';
 import { apiRequest } from '../lib/api';
 import type { LearningContext } from '../lib/learning-context';
 import { workspaceHref } from '../lib/workspace-navigation';
@@ -15,7 +15,9 @@ function actionHref(action: LearningHome['primary']) {
   return url.pathname + url.search + url.hash;
 }
 
-export function WorkspaceNextAction({ actorId, context, classroom }: { actorId: string; context: LearningContext; classroom: ClassroomCatalog | null }) {
+export function WorkspaceNextAction({ actorId, context, resume, loading }: {
+  actorId:string; context:LearningContext; resume?:{title:string; detail:string; href:string}; loading?:boolean;
+}) {
   const [home, setHome] = React.useState<LearningHome | null>(null), [error, setError] = React.useState(''), [retry, setRetry] = React.useState(0);
   const generation = React.useRef(0);
   React.useEffect(() => {
@@ -28,18 +30,20 @@ export function WorkspaceNextAction({ actorId, context, classroom }: { actorId: 
   },[actorId,context.studentId,context.subject,context.audience,retry]);
   const selected=home?.actor.id===actorId&&home.selected?.id===context.studentId&&home.subject===context.subject?home:null;
   const independent=context.audience==='self';
-  const latest = independent ? [...(classroom?.progress ?? [])].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] : undefined;
-  const lesson = latest && classroom?.course.units.flatMap(unit => unit.lectures)
-    .flatMap(lecture => lecture.lessons).find(item => item.id === latest.lessonId);
+  const latest = independent ? resume : undefined;
+  if(independent && loading && !latest)return <section className="workspace-home-next" aria-label="下一步学习">
+    <p role="status">正在取回学习进度…</p></section>;
   if(error)return <section className="workspace-home-next" aria-label="下一步学习"><div role="alert"><p>{error}</p><button className="workspace-button" onClick={()=>setRetry(value=>value+1)}>重新读取学习安排</button></div></section>;
   if(!independent&&!selected)return <section className="workspace-home-next" aria-label="下一步学习"><p role="status">正在取回当前学习安排…</p></section>;
   const action = independent ? undefined : selected?.primary;
   const target = action ? actionHref(action)
-    : latest ? '/studio/classroom?' + new URLSearchParams({ lesson: latest.lessonId, session: latest.sessionId, courseScope: 'adult' })
+    : latest ? latest.href
     : workspaceHref('courses', context);
   return <>{selected?.selected && <div className="workspace-home-context"><strong>{selected.selected.nickname}的{subjectNames[selected.subject]}</strong><span>{selected.scope.summary}</span><Link href={workspaceHref('assessment',context)}>查看学习范围</Link></div>}
     <section className="workspace-home-next" aria-label="下一步学习"><div>
-      <h2>{action?.title ?? (latest ? lesson ? '继续学习《' + lesson.title + '》' : '继续上次学习' : '从一门课程开始')}</h2>
+      <h2>{action?.title ?? (latest ? '继续学习《' + latest.title + '》' : '从一门课程开始')}</h2>
+      {latest && <p>{latest.detail}</p>}
+      {!independent && resume && <Link href={resume.href}>继续原课堂 · {resume.title}</Link>}
       {action?.reason && <p>{action.reason}</p>}
       {action?.saved && <span>{action.saved}</span>}
       {independent && !latest && <span>独立课程无需创建孩子档案</span>}</div>

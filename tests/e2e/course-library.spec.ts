@@ -216,7 +216,8 @@ test('a new family switches from profiles to the child library and back to indep
   await expect(subject).toHaveCount(0);
   await expect(adultCourse(page)).toBeVisible();
   await expect(page.getByRole('link', { name: '教学课堂 ↗', exact: true })).toBeVisible();
-  await expect(page.getByText('继续成人独立课', { exact: true })).toBeVisible();
+  await expect(page.getByText('开始成人独立课', { exact: true })).toBeVisible();
+  await expect(page.getByText('继续成人独立课', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('课程类型').locator('option[value="primary"]')).toHaveCount(0);
   await expect(page.locator('.ws-course-ticket[data-course-type="primary"]')).toHaveCount(0);
   await expect(page.getByRole('link', { name: '添加孩子档案', exact: true })).toHaveCount(0);

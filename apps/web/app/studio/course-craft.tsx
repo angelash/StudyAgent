@@ -6,6 +6,7 @@ import type { CourseCraftAnswer, CourseCraftView, SourceCourseView, StudioSubjec
 import { ApiRequestError } from '../../lib/api';
 import { modelTaskFailure, taskErrorText, taskRequest } from '../../lib/model-task-feedback';
 import { craftCommandRun, craftPath, readCraftCommand, refusedCourseWrite, type CraftCommand } from '../../lib/course-craft-recovery';
+import { courseCraftHref } from '../../lib/course-craft-navigation';
 import { modelInDirectory, verifyPlatformModel, XiaojiuModelPicker } from '../../components/xiaojiu-model-picker';
 import { ProjectReceipt } from '../../components/project-receipt';
 import { useTeachingConnection } from '../../components/teaching-connection';
@@ -14,14 +15,24 @@ import './course-craft.css';
 
 type Props={actorId:string;studentId:string;subject:StudioSubject;prompt:string;setPrompt:(value:string)=>void;
   catalog:XiaojiuModelCatalog|null;modelId:string;setModelId:(value:string)=>void;modelError:string;reloadModels:()=>Promise<void>;onAdvanced:()=>void};
-const stateNames:Record<CourseCraftView['status'],string>={queued:'已收到主题，等待开始',researching:'正在检索课程大纲与学习来源',questioning:'正在整理目标与必要问题',awaiting_answers:'等待你的回答',awaiting_blueprint:'课程蓝图已生成，等待确认',building:'正在编排和编写课程',completed:'课程已生成',failed:'这次生成尚未完成',cancelled:'已停止生成'};
+const stateNames:Record<CourseCraftView['status'],string>={
+  queued:'已收到主题，等待开始',researching:'正在检索课程大纲与学习来源',questioning:'正在整理目标与必要问题',
+  awaiting_answers:'等待你的回答',awaiting_blueprint:'课程蓝图已生成，等待确认',building:'正在编排和编写课程',
+  completed:'课程已生成',failed:'生成失败',cancelled:'已停止生成'
+};
 const pendingStates=['queued','researching','questioning','building'];
 const pairingNote = '继续生成需要建课时的教学配对。若已更换或重新配对，请另起一个学习主题。';
 function topicRun(run: CourseCraftView) {
   return run.sourceMode === 'topic' || run.sources.some(source => source.kind === 'user_topic');
 }
 function stateLabel(run: CourseCraftView) {
+  if (run.errorCode === 'assistant_portal_uncertain') return '结果待核对';
   return run.status === 'researching' && topicRun(run) ? '正在整理你的课程主题' : stateNames[run.status];
+}
+function heading(run: CourseCraftView) {
+  if (run.status === 'awaiting_blueprint' && run.blueprint && run.title === run.blueprint.title) return '请核对课程蓝图';
+  if (run.title?.trim()) return run.title;
+  return ['queued', 'researching', 'questioning'].includes(run.status) ? '正在理解你的学习目标' : run.prompt;
 }
 export function CourseCraftWorkspace(props:Props){return <CourseCraftConversation key={JSON.stringify([props.actorId,props.studentId,props.studentId?props.subject:null])} {...props}/>;}
 function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,catalog,modelId,setModelId,modelError,reloadModels,onAdvanced}:Props){
@@ -35,15 +46,22 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
   const generation=React.useRef(0),operation=React.useRef<AbortController|null>(null),runId=React.useRef<string|null>(linked);
   const [pending,setPending]=React.useState<CraftCommand|null>(null);
   const [restoreAttempt, setRestoreAttempt] = React.useState(0);
+  const [originalScope, setOriginalScope] = React.useState<{ id: string; href: string; self: boolean } | null>(null);
+  const recovery = originalScope?.id === linked ? originalScope : null;
   const blocked=busy||Boolean(pending);
   const storageKey='study.course-craft.pending:'+JSON.stringify([actorId,studentId,studentId?subject:null]);
   const localDraft=React.useRef<string|null>(null);
   React.useEffect(()=>{if(!run?.id){localDraft.current=null;return;}const key=storageKey+':answers:'+run.id;try{const saved=localStorage.getItem(key);if(saved){const parsed=JSON.parse(saved);setAnswers(parsed.answers??{});if(['brief','standard','deep'].includes(parsed.scale))setScale(parsed.scale);}}catch{}localDraft.current=key;},[run?.id,storageKey]);
   React.useEffect(()=>{if(!run?.id||localDraft.current!==storageKey+':answers:'+run.id)return;try{localStorage.setItem(localDraft.current,JSON.stringify({answers,scale}));}catch{}},[answers,scale,run?.id,storageKey]);
   const scope:Record<string,string>=studentId?{studentId,subject}:{};
-  function route(id:string|null){runId.current=id;const query=new URLSearchParams(window.location.search);if(id)query.set('craft',id);else query.delete('craft');window.history.replaceState(null,'','/studio?'+query);}
+  const sourceScope:Record<string,string> = studentId ? scope : { courseScope: 'adult' };
+  function route(id: string | null) {
+    runId.current = id;
+    window.history.replaceState(null, '', courseCraftHref(studentId, subject, id));
+  }
   function accept(value:CourseCraftView){runId.current=value.id;setRun(value);setHistory(current=>[value,...current.filter(v=>v.id!==value.id)]);}
   React.useEffect(()=>{const controller=new AbortController(),epoch=++generation.current;operation.current?.abort();operation.current=null;setBusy(false);setRun(null);setCourse(null);setAnswers({});setError('');runId.current=linked;
+    setOriginalScope(null);
     let saved:CraftCommand|null=null;
     try{saved=readCraftCommand(localStorage.getItem(storageKey),studentId,subject);}catch{}
     setPending(saved);
@@ -55,7 +73,29 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
       if (epoch !== generation.current) return;
       setHistory(list.filter(v => v.studentId === (studentId || null) && (!studentId || v.subject === subject)));
     }).catch(caught => { if (!controller.signal.aborted) setError(taskErrorText(caught)); });
-    if(linked)void taskRequest<CourseCraftView>('/learning/course-craft/'+encodeURIComponent(linked),{signal:controller.signal}).then(value=>{if(epoch!==generation.current)return;if(value.studentId!==(studentId||null)||studentId&&value.subject!==subject)throw Error('这次生成属于另一个学习范围，请从原范围打开。');accept(value);setScale(value.scale??'standard');if(value.answers)setAnswers(Object.fromEntries(value.answers.map(a=>[a.questionId,a])));}).catch(caught=>{if(!controller.signal.aborted)setError(taskErrorText(caught));});
+    if (linked) {
+      if (!/^[a-zA-Z0-9_-]{1,180}$/.test(linked) || new Set(params.getAll('craft')).size !== 1) {
+        setError('生成记录链接无效，请从最近的课程生成记录打开。');
+      } else void taskRequest<CourseCraftView>(craftPath + '/' + encodeURIComponent(linked), {
+        signal: controller.signal, headers: { 'X-Study-Actor': actorId }
+      }).then(value => {
+        if (epoch !== generation.current || runId.current !== linked) return;
+        if (value.id !== linked || (value.studentId === null ? value.subject !== null : !value.studentId || !value.subject))
+          throw Error('生成记录与链接不一致，请从最近的课程生成记录打开。');
+        const href = courseCraftHref(value.studentId, value.subject, linked);
+        if (value.studentId !== (studentId || null) || studentId && value.subject !== subject) {
+          // Only the owner-checked GET may produce this link. Do not switch profiles or expose the task here.
+          setOriginalScope({ id: linked, href, self: !value.studentId });
+          return;
+        }
+        if (window.location.pathname + window.location.search !== href) route(linked);
+        accept(value);
+        setScale(value.scale ?? 'standard');
+        if (value.answers) setAnswers(Object.fromEntries(value.answers.map(a => [a.questionId, a])));
+      }).catch(caught => {
+        if (!controller.signal.aborted && runId.current === linked) setError(taskErrorText(caught));
+      });
+    }
     return()=>{controller.abort();operation.current?.abort();generation.current++;};
   },[linked,actorId,studentId,subject,storageKey,restoreAttempt]);
   React.useEffect(() => {
@@ -69,7 +109,13 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
     document.addEventListener('visibilitychange', restore);
     return () => document.removeEventListener('visibilitychange', restore);
   }, [studentId, run?.status]);
-  React.useEffect(()=>{if(run?.id)document.querySelector('.sa-craft-conversation')?.scrollIntoView({block:'start',behavior:'smooth'});},[run?.id]);
+  const needsAttention = run?.status === 'failed' || run?.status === 'cancelled';
+  const conversation = React.useRef<HTMLElement>(null);
+  const scopeNotice = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const target = recovery ? scopeNotice.current : conversation.current;
+    if (target) target.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [run?.id, needsAttention, recovery]);
   React.useEffect(()=>{if(!run?.id)return;const id=run.id,controller=new AbortController(),epoch=generation.current;let timer:ReturnType<typeof setTimeout>;
     const poll=async()=>{try{
       const current=await taskRequest<CourseCraftView>('/learning/course-craft/'+encodeURIComponent(id),{signal:controller.signal});
@@ -190,6 +236,7 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
   const failure = modelTaskFailure(run?.errorCode) ?? modelTaskFailure(task?.state==='failed'?task.errorCode:null);
   const rejectedGateway = run?.status === 'failed' && run.modelId !== teachingProject &&
     ['gateway_client', 'gateway_model'].includes(run.errorCode ?? task?.errorCode ?? '');
+  const unavailable = rejectedGateway && !modelInDirectory(catalog, run.modelId);
   function reuseTopic() {
     if (!run || blocked || !teaching.ready) return;
     if (prompt.trim() && prompt.trim() !== run.prompt && !window.confirm('要用原主题替换输入框中的内容吗？')) return;
@@ -209,7 +256,7 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
         <label><input type="radio" name="teaching-source" checked={sourceMode === 'search'} onChange={() => setSourceMode('search')}/>
           用主题关键词联网检索公开资料</label>
       </fieldset>}
-      <div><Link className="sa-craft-materials" href={'/studio/source-courses?'+new URLSearchParams({new:'1',...scope})}>＋ 资料</Link>
+      <div><Link className="sa-craft-materials" href={'/studio/source-courses?'+new URLSearchParams({new:'1',...sourceScope})}>＋ 资料</Link>
         <button type="button" onClick={onAdvanced}>高级课程蓝图</button><span className="sa-spacer"/>
         <XiaojiuModelPicker catalog={teaching.catalog} value={teaching.modelId} onChange={teaching.setModelId} error={modelError}
           onRetry={reloadModels} compact disabled={blocked}/>
@@ -217,6 +264,10 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
       </div>
     </form>
     {teaching.panel}
+    {recovery && <div className="sa-craft-error" ref={scopeNotice} role="alert">
+      <p>这次生成属于{recovery.self ? '本人独立学习' : '其他学习档案或学科'}。切回原范围后可查看进度。</p>
+      <Link href={recovery.href}>{recovery.self ? '切回本人并打开原任务' : '切回原档案和学科并打开任务'}</Link>
+    </div>}
     {(error||pending&&!busy)&&<div className="sa-craft-error" role="alert">
       <p>{staleReceipt ? '原任务结果待核对，已停止恢复。清除浏览器里的待办不会删除课程记录。'
         : error||'上次请求尚待核对。请用同一请求恢复，避免重复建课。'}</p>
@@ -229,9 +280,25 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
     </div>}
     {pending&&!busy&&pending.path===craftPath&&pending.body.prompt!==prompt.trim()&&
       <p>将按原主题「{String(pending.body.prompt)}」恢复，当前编辑的主题不会随这次请求发送。</p>}
-    {run&&<section className="sa-craft-conversation" aria-label="AI课程生成会话"><p className="sa-craft-user">{run.prompt}</p><header><div><small>{run.modelName}</small><h2>{run.status==='awaiting_blueprint' && run.blueprint && run.title===run.blueprint.title
-        ? '请核对课程蓝图' : run.title??'正在理解你的学习目标'}</h2></div><span role="status">{stateLabel(run)}</span></header>
+    {run && <section ref={conversation} className="sa-craft-conversation" aria-label="AI课程生成会话">
+      {heading(run) !== run.prompt && !needsAttention && <p className="sa-craft-user">{run.prompt}</p>}
+      <header><div><small>{run.modelName}</small><h2>{heading(run)}</h2></div>
+        <span role="status" data-attention={needsAttention}>{projectUncertain ? '结果待核对' : stateLabel(run)}</span>
+      </header>
+      {needsAttention && <div className="sa-craft-recovery">
+        {projectUncertain ? <p role="alert">{modelTaskFailure('assistant_portal_uncertain')}</p>
+          : run.status === 'failed' && <p role="alert">{failure ?? run.error ?? '请从已保存进度重试。'}</p>}
+        {remaining && <p>已编写 {remaining.draftedLessons} / {remaining.plannedLessons ?? '—'} 节 · 已复核 {remaining.reviewedLessons} 节</p>}
+        {unavailable && <p>原模型当前不可用。恢复授权后可刷新再重试。</p>}
+        <div>
+          {!projectUncertain && <button className="sa-craft-primary" disabled={blocked || unavailable}
+            onClick={() => control('retry')}>从已保存进度重试</button>}
+          {unavailable && <button disabled={blocked} onClick={() => void reloadModels()}>刷新原模型状态</button>}
+          {rejectedGateway && teaching.ready && <button disabled={blocked} onClick={reuseTopic}>用小九项目重新填写原主题</button>}
+        </div>
+      </div>}
       <ProjectReceipt receipt={run.projectReceipt} latest/>
+      {needsAttention && heading(run) !== run.prompt && <p className="sa-craft-user">{run.prompt}</p>}
       <ol className="sa-craft-stages" aria-label="课程生成进度">
         <li data-done={run.sources.length>0}>{topicRun(run) ? '整理课程主题' : '检索课程依据'}</li>
         <li data-done={run.questions.length>0}>确认基础与偏好</li><li data-done={Boolean(run.courseId)}>编排课程</li>
@@ -298,21 +365,20 @@ function CourseCraftConversation({actorId,studentId,subject,prompt,setPrompt,cat
           remaining.stage==='reviewing'?'正在复核讲解与练习':remaining.stage==='integrating'?'正在整合课程':'正在逐课编写'}</strong>
         {remaining&&<p>已编写 {remaining.draftedLessons} / {remaining.plannedLessons??'—'} 节 · 已复核 {remaining.reviewedLessons} 节</p>}
         <p>你可以离开页面，稍后从生成记录接着查看。</p></div>}
-      {projectUncertain ? <p role="alert">{modelTaskFailure('assistant_portal_uncertain')}</p>
-        : run.status==='failed'&&<p role="alert">{failure ?? run.error ?? '这次生成未完成，请稍后从已保存进度重试。'}</p>}
+      {!needsAttention && projectUncertain && <p role="alert">{modelTaskFailure('assistant_portal_uncertain')}</p>}
       {run.modelId === teachingProject && run.status !== 'completed' && !projectUncertain && <p>{pairingNote}</p>}
-      {run.status==='completed'&&course&&course.id===run.courseId&&<div className="sa-craft-result"><h3>{course.title}</h3><p>{course.lessonCount} 节课已生成，可以直接审阅后开始学习。</p><ol>{course.lessons.map(lesson=><li key={lesson.id}>{lesson.title}</li>)}</ol><Link className="sa-craft-primary" href={'/studio/source-courses?'+new URLSearchParams({course:course.id,...scope})}>打开课程 →</Link></div>}
+      {run.status==='completed'&&course&&course.id===run.courseId&&<div className="sa-craft-result"><h3>{course.title}</h3>
+        <p>{course.lessonCount} 节课已生成，可以直接审阅后开始学习。</p><ol>{course.lessons.map(lesson=><li key={lesson.id}>{lesson.title}</li>)}</ol>
+        <Link className="sa-craft-primary" href={'/studio/source-courses?'+new URLSearchParams({course:course.id,...sourceScope})}>打开课程 →</Link></div>}
       <footer className="sa-craft-controls">
-        {rejectedGateway && teaching.ready && <button disabled={blocked} onClick={reuseTopic}>用小九项目重新填写原主题</button>}
-        {!projectUncertain && ['failed','cancelled'].includes(run.status) && <button disabled={blocked || Boolean(rejectedGateway && !modelInDirectory(catalog, run.modelId))}
-          onClick={()=>control('retry')}>从已保存进度重试</button>}
         {[...pendingStates,'awaiting_answers','awaiting_blueprint'].includes(run.status) && <button disabled={blocked} onClick={()=>control('cancel')}>停止生成</button>}
         <button disabled={blocked} onClick={()=>{route(null);setRun(null);setCourse(null);setAnswers({});}}>另起一个学习主题</button>
       </footer>
     </section>}
     {history.length > 0 && <details className="sa-craft-history">
       <summary>最近30条课程生成记录</summary>
-      {history.map(item => <button key={item.id} type="button" disabled={busy} onClick={() => {
+      {history.map(item => <button key={item.id} type="button" disabled={busy} aria-current={run?.id === item.id || undefined}
+        data-attention={item.status === 'failed' || item.errorCode === 'assistant_portal_uncertain'} onClick={() => {
         route(item.id); accept({ ...item, blueprint:undefined });
         setAnswers(item.answers ? Object.fromEntries(item.answers.map(a => [a.questionId,a])) : {});
         setScale(item.scale ?? 'standard'); setRefresh(v => v + 1);

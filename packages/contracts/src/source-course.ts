@@ -34,8 +34,15 @@ export type StudyCourseTemplate = {
   id: string; version: number; title: string; goal: string; grade: number; subject: 'math';
   courseId: string|null; archived: boolean; studentGrade: number;
 };
+export type SourceCourseUnit = { title: string; objective: string; lessonIndices: number[] };
 export type SourceCourseSummary = { id: string; studentId: string | null; subject: StudioSubject | null; title: string;
-  grade?: number; origin?: 'primary-library'|'study-template';
+  grade?: number; origin?: 'primary-library'|'study-template'|'ai-topic';
+  /** Read-only presentation fields. Older or edited courses may have no reliable unit map. */
+  topicSource?: 'topic'|'search'; materialKinds?: Array<'text'|'pdf'>; units?: SourceCourseUnit[];
+  lessonTitles?: string[]; lastLessonTitle?: string | null; nextSessionId?: string | null;
+  lastPractice?: { sessionId: string; lessonId: string; lessonTitle: string; answered: number; total: number; at: string };
+  /** Most recent activity timestamp per completed lesson for this viewer, not completion or assessment dates. */
+  readLessonActivityDates?: string[];
   goal: string; versioning?: SourceCourseVersioning; status: 'queued' | 'generating' | 'ready' | 'failed' | 'cancelled' | 'active' | 'archived';
   lessonCount: number; viewed: number; lastLessonId: string | null; lastSessionId?: string | null; nextLessonId?: string | null; nextLessonTitle?: string | null; lastStudied: string | null; createdAt: string; updatedAt: string };
 export type SourceCourseView = SourceCourseSummary & { revision: number; input: SourceCourseInput; sources: CourseSourceSnapshot[];

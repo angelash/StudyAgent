@@ -1,0 +1,18 @@
+.conversation-history button.sa-history {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--sa-line);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.conversation-history .sa-history span { min-width: 0; }
+.conversation-history .sa-history strong { font-size: 15px; font-weight: 500; }
+.conversation-history .sa-history small { display: block; margin-top: 6px; color: var(--sa-muted); }
+.conversation-history .sa-history:hover strong { text-decoration: underline; }
+.conversation-history nav { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
+.conversation-transcript { padding: 14px; background: #f8fafb; border-radius: 12px; }
+.conversation-transcript p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; font-size: 14px; }
+.conversation-transcript b { display: block; margin-bottom: 4px; font-size: 12px; color: var(--sa-muted); }
+.conversation-transcript p[data-match=true] { background: #fff1c7; border-radius: 8px; padding: 8px; }

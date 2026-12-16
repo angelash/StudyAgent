@@ -1,0 +1,37 @@
+.cl-room .cl-signal[data-offline="true"], .cl-room .cl-signal[data-sync="saving"], .cl-room .cl-signal[data-sync="checking"] { color: #966417; }
+.cl-room .cl-signal[data-sync="failed"], .cl-room .cl-signal[data-sync="conflict"] { color: #a32d20; }
+.cl-progress-recovery {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  border: 1px solid #ecd5a6;
+  border-radius: 12px;
+  background: #fff9e9;
+  color: #664412;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.cl-room > .cl-progress-recovery {
+  position: fixed;
+  z-index: 100;
+  top: max(88px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(660px, calc(100vw - 32px));
+  width: max-content;
+  box-sizing: border-box;
+  box-shadow: 0 6px 20px #42280014;
+}
+.cl-room .cl-progress-recovery button {
+  border: 0;
+  border-radius: 7px;
+  background: #624719;
+  color: white;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+.cl-room .cl-progress-recovery button:disabled { opacity: .6; cursor: wait; }
+@media print { .cl-progress-recovery { display: none; } }

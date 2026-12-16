@@ -6,7 +6,8 @@ import {sharedRequest} from '../../lib/shared-resource';
 import { workspaceHref } from '../../lib/workspace-navigation';
 import { CourseCover } from './classroom/diagram';
 import { StudyTemplates } from './course-templates';
-import { defaultCourseFilters, filterLibraryCourses, libraryCourses, readCourseFilters, sourceCourseCredit, writeCourseFilters, type CourseFilters, type LibraryCourse } from './course-library-state';
+import { classroomVisits, defaultCourseFilters, filterLibraryCourses, independentCourseAction, libraryCourses, readCourseFilters,
+  sourceCourseBasis, sourceLessonHref, writeCourseFilters, type CourseFilters, type LibraryCourse } from './course-library-state';
 import './classroom/classroom.css';
 import './course-library.css';
 
@@ -60,11 +61,11 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
   }
   const rows = libraryCourses(courses, studentId ? null : classroom, sourceCourses);
   const visible = filterLibraryCourses(rows, filters);
-  const independentCourse = rows.find(row => row.type === 'adult' && row.source === 'authored');
+  const independentCourse = !studentId && !readingSources && !sourceError ? independentCourseAction(rows) : undefined;
   const lessonList = classroom?.course.units.flatMap(unit => unit.lectures.flatMap(lecture => lecture.lessons)) ?? [];
   const reading = classroom?.readingProgress ?? classroom?.progress ?? [];
   const progress = new Map(reading.map(row => [row.lessonId, row]));
-  const recent = [...reading].filter(row => lessonList.some(lesson => lesson.id === row.lessonId)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  const recent = classroomVisits(classroom).find(row=>lessonList.some(lesson=>lesson.id===row.lessonId));
   const nextLesson = lessonList.find(lesson => lesson.id === recent?.lessonId && !recent.completed) ?? lessonList.find(lesson => !progress.get(lesson.id)?.completed) ?? lessonList[0];
   function link(base: string) {
     const [pathname, query] = base.split('?'), params = writeCourseFilters(new URLSearchParams(query), filters);
@@ -74,11 +75,7 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
     return pathname + '?' + params;
   }
   function resume(row: LibraryCourse) {
-    if (row.sourceCourse) {
-      const source = row.sourceCourse, lesson = source.nextLessonId ?? `source:${row.id}:1`;
-      return link('/studio/classroom?' + new URLSearchParams({ sourceCourseId:row.id, lesson,
-        ...(source.origin === 'study-template' && source.lastLessonId === lesson && source.lastSessionId ? {session:source.lastSessionId} : {}) }));
-    }
+    if (row.sourceCourse) return link(sourceLessonHref(row.sourceCourse));
     const course = row.course;
     if (!course) {
       const saved = progress.get(nextLesson?.id);
@@ -89,13 +86,34 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
       ? link('/studio/classroom?' + new URLSearchParams({ studioCourseId: course.id, lesson: next.id, returnStudent: course.studentId, returnSubject: course.subject }))
       : link('/studio?' + new URLSearchParams({ view: 'courses', course: course.id }));
   }
+  function actionHref(row: LibraryCourse) {
+    if (row.state !== 'complete') return resume(row);
+    if (row.sourceCourse) return link('/studio/source-courses?course=' + encodeURIComponent(row.id));
+    return row.course ? link('/studio?view=courses&course=' + encodeURIComponent(row.id)) : link('/studio/classroom?panel=practices');
+  }
+  function actionTitle(row: LibraryCourse) {
+    if (row.state === 'complete') return '核对练习与单元表现';
+    if (row.sourceCourse) return row.sourceCourse.nextLessonTitle ?? '查看课程';
+    return (row.course ? nextFor(row.course)?.title : nextLesson?.title) ?? '查看课程';
+  }
+  const lastHref = independentCourse?.lastStudied ? independentCourse.sourceCourse
+    ? link(sourceLessonHref(independentCourse.sourceCourse, 'last'))
+    : recent && link('/studio/classroom?' + new URLSearchParams({lesson:recent.lessonId,session:recent.sessionId}))
+    : undefined;
+  const lastTitle = independentCourse?.sourceCourse
+    ? independentCourse.sourceCourse.lastLessonTitle
+    : lessonList.find(lesson => lesson.id === recent?.lessonId)?.title;
   function nextFor(course: StudioCourse) {
     const lessons = course.units.flatMap(unit => unit.lessons).filter(lesson => lesson.kind === 'learn');
     return lessons.find(lesson => lesson.id === course.learningProgress?.lastLessonId && !course.learningProgress?.viewedLessonIds.includes(lesson.id)) ?? lessons.find(lesson => !course.learningProgress?.viewedLessonIds.includes(lesson.id)) ?? lessons[0];
   }
   const reference = new Date(); reference.setHours(0, 0, 0, 0); reference.setDate(reference.getDate() - (reference.getDay() + 6) % 7 + weekOffset * 7);
   const days = Array.from({ length: 7 }, (_, index) => { const day = new Date(reference); day.setDate(day.getDate() + index); return day; });
-  const dayCounts = days.map(day => reading.filter(row => row.completed && lessonList.some(lesson => lesson.id === row.lessonId) && new Date(row.updatedAt).toDateString() === day.toDateString()).length);
+  const activityDates = [
+    ...reading.filter(row => row.completed && lessonList.some(lesson => lesson.id === row.lessonId)).map(row => row.updatedAt),
+    ...rows.flatMap(row => row.sourceCourse?.readLessonActivityDates ?? [])
+  ].map(date => new Date(date).toDateString());
+  const dayCounts = days.map(day => activityDates.filter(date => date === day.toDateString()).length);
   const filtered = Object.keys(filters).some(key => filters[key as keyof CourseFilters] !== defaultCourseFilters[key as keyof CourseFilters]);
   const emptyScope = studentId && !rows.length && !filtered && !sourceError ? studentId + '/' + subject : '';
   const expanded = !emptyScope || expandedFor===emptyScope;
@@ -116,7 +134,7 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
       </select></label>}
       <label>内容来源<select aria-label="内容来源" value={filters.source} onChange={event => update({ source: event.target.value as CourseFilters['source'] })}>
         <option value="all">全部来源</option><option value="authored">自编主题课程</option><option value="curriculum">教材与学习范围课程</option>
-        <option value="material">资料与导入课程</option>
+        <option value="ai-topic">AI 主题课</option><option value="material">资料与导入课程</option>
       </select></label>
       <label>最近学习<select aria-label="最近学习" value={filters.recent} onChange={event => update({ recent: event.target.value as CourseFilters['recent'] })}><option value="all">不限时间</option><option value="7">近7天</option><option value="30">近30天</option></select></label>
       <label>排序<select aria-label="课程排序" value={filters.sort} onChange={event => update({ sort: event.target.value as CourseFilters['sort'] })}><option value="recent">最近学习</option><option value="added">最近添加</option><option value="title">课程名称</option></select></label>
@@ -131,35 +149,32 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
     {added && <p className="ws-library-meaning" role="status">已添加《{added}》，课程进度单独保存在当前学习档案中。</p>}
     <div className="ws-course-library">{visible.map(row => {
       const label = row.sourceCourse?.origin === 'study-template' ? '课程年级 ' + row.grade + ' 年级 · 数学上册'
+        : row.source === 'ai-topic' ? 'AI 主题课'
+        : row.sourceCourse?.origin === 'primary-library' ? row.grade + '年级 · 小学课程库'
         : row.sourceCourse ? row.sourceCourse.studentId ? '学生资料课' : '成人资料课'
         : row.type === 'adult' ? '成人独立课' : row.course?.grade + '年级 · ' +
           ({ math: '数学', chinese: '语文', english: '英语', chemistry: '化学' }[row.course!.subject]);
+      const unitCount = row.sourceCourse ? row.sourceCourse.units?.length : row.course?.units.length ?? classroom?.course.units.length;
       const body = <><div>
         <small>{label}</small><h2>{row.title} {row.state === 'new' && <em>新</em>}</h2>
         <div className="ws-ticket-meta">
-          <span><small>来源</small>{sourceCourseCredit(row.sourceCourse?.origin)?.label ??
-            (row.source === 'material' ? '自己的资料 · AI编排' : row.source === 'authored' ? 'StudyAgent 自编'
-              : row.course?.status === 'draft' ? '预设课程 · 待添加' : '已确认学习范围')}</span>
-          <span><small>课程结构</small>{row.sourceCourse ? 1 : row.course?.units.length ?? classroom?.course.units.length} 单元 · {row.total} 微课</span>
+          <span><small>来源</small>{row.sourceCourse ? sourceCourseBasis(row.sourceCourse) : row.source === 'authored' ? 'StudyAgent 自编'
+            : row.course?.status === 'draft' ? '预设课程 · 待添加' : '已确认学习范围'}</span>
+          <span><small>课程结构</small>{unitCount ? unitCount + ' 单元 · ' : ''}{row.total} 微课</span>
         </div>
         <p className="ws-ticket-state">{row.state === 'complete' ? '讲解已读' : row.state === 'active' ? '进行中' : '未开始'}
           {row.lastStudied && <time> · {new Date(row.lastStudied).toLocaleDateString('zh-CN')}</time>}
         </p>
       </div><CourseCover/>
         <div className="ws-ticket-progress" aria-label={`讲解已读 ${row.viewed} / ${row.total}`}><i style={{ width: (row.viewed / Math.max(1, row.total) * 100) + '%' }}/><span>{row.viewed} / {row.total} 讲</span></div></>;
-      const nextTitle = row.sourceCourse?row.sourceCourse.nextLessonTitle??'继续资料课程中的课时':row.course ? nextFor(row.course)?.title : nextLesson?.title;
       return <article className="ws-course-ticket" key={row.id} data-course-type={row.type} data-course-state={row.state}>
         {row.course ? <button className="ws-ticket-main" onClick={() => onOpen(row.course!)} aria-label={'打开课程：' + row.title}>{body}</button> : <Link className="ws-ticket-main" href={row.sourceCourse?link('/studio/source-courses?course='+row.id):link('/studio/classroom')} aria-label={'打开课程：' + row.title}>{body}</Link>}
         <Link className="ws-ticket-next" ref={node => {
           if (node && row.id === newCourseFocus.current) { newCourseFocus.current = null; node.focus(); }
-        }} href={row.state === 'complete'
-          ? row.sourceCourse ? link('/studio/source-courses?course=' + row.id)
-            : row.course ? link('/studio?view=courses&course=' + encodeURIComponent(row.id))
-            : link('/studio/classroom?panel=practices')
-          : resume(row)}>
+        }} href={actionHref(row)}>
           <small>{row.state === 'active' ? '继续断点' : '接下来'}</small>
           <em>{row.state === 'complete' ? '复盘' : '讲座'}</em>
-          <b>{row.state === 'complete' ? '核对练习与单元表现' : nextTitle ?? '查看课程'}</b>
+          <b>{actionTitle(row)}</b>
           <span>{row.course?.status === 'draft' ? '查看课程与考核 →' : row.state === 'complete' ? '查看课程记录 →' : row.state === 'new' ? '开始学习 →' : '继续学习 →'}</span>
         </Link>
       </article>;
@@ -176,12 +191,19 @@ export function MyCourses({ courses, classroom, studentId, subject, programmingH
         : <div className="ws-empty"><h2>{templateListed ? '已加入的课程中暂无匹配项' : filters.query ? '没有匹配的课程' : filters.state === 'complete' ? '还没有完成的课程' : '当前条件下没有课程'}</h2>
           <p>清除筛选，或调整类型、来源和学习时间。</p><button onClick={() => update(defaultCourseFilters)}>查看全部课程</button></div>)}
     </div></div>
-    <aside className="ws-course-summary">{classroom && independentCourse && <section>
+    <aside className="ws-course-summary">{independentCourse && <section>
       <header><span>{weekOffset === 0 ? '本周' : reference.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' }) + ' 起'}</span>
         <div><button aria-label="上一周学习记录" onClick={() => setWeekOffset(value => value - 1)}>‹</button>
           <button aria-label="下一周学习记录" disabled={weekOffset >= 0} onClick={() => setWeekOffset(value => value + 1)}>›</button></div></header>
       <h2>已读 {dayCounts.reduce((sum, value) => sum + value, 0)} 个微课</h2><p>成人独立课已读微课的最近学习日期。</p><div className="ws-week-strip">{days.map((day, index) => <div key={index} data-today={day.toDateString() === new Date().toDateString()}><small>{['一', '二', '三', '四', '五', '六', '日'][index]}</small><b>{dayCounts[index]}</b></div>)}</div>
-      <Link className="ws-resume-card" href={resume(independentCourse)}><small>继续成人独立课</small><b>{classroom.course.title}</b><span>{nextLesson?.title} →</span></Link>
+      <Link className="ws-resume-card" href={lastHref ?? actionHref(independentCourse)}>
+        <small>{lastHref ? '上次学习' : '开始成人独立课'}</small>
+        <b>{independentCourse.title}</b><span>{lastTitle || actionTitle(independentCourse)} →</span>
+      </Link>
+      {lastHref && lastHref !== actionHref(independentCourse) &&
+        <Link className="ws-tool-link" href={actionHref(independentCourse)}>
+          {independentCourse.state === 'complete' ? '复盘' : '下一步'} · {actionTitle(independentCourse)} <span>→</span>
+        </Link>}
     </section>}
       <section><h2>学习工具</h2><Link className="ws-tool-link" href={link('/studio?view=materials')}>资料与学案 <span>→</span></Link><Link className="ws-tool-link" href={link('/studio?view=calendar')}>安排学习时间 <span>→</span></Link><Link className="ws-tool-link" href={link('/studio?view=history')}>查看学习历史 <span>→</span></Link>{studentId && <Link className="ws-tool-link" href={programmingHref}><span>GESP C++ · 独立编程轨道<small className="ws-track-note">概念、跟踪、代码实现和保持分别记录</small></span><span>→</span></Link>}</section>
     </aside>

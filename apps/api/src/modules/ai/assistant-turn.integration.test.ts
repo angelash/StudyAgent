@@ -298,6 +298,34 @@ describe('ordinary assistant durable turns and immutable publication context',()
     await call('get',base(s.id)+'/messages/page?pageSize=51',undefined,parent,400);
     const history=await call('get','/ai/assistant/history?query=needle');expect(JSON.stringify(history)).not.toContain('FOREIGN_PRIVATE_NEEDLE');expect(history.sessions.find((r:any)=>r.sessionId===s.id).messageCount).toBe(75);
   });
+  it('scopes history before searching and paging while retaining the owner-wide search', async () => {
+    const profile = await child(), sibling = await child();
+    const math = { studentId: profile.id, subject: 'math' };
+    const marker = 'scope-' + randomUUID();
+    const { first, second, self } = await store.transaction(() => {
+      const seed = (scope: object, actor = parent) =>
+        ai.openAssistantSession({ userRole: 'parent', pageContext: 'review', ...scope }, actor.user);
+      const first = seed(math), second = seed({ ...math, pageContext: 'student_home' });
+      const english = seed({ ...math, subject: 'english' });
+      const otherProfile = seed({ ...math, studentId: sibling.id });
+      const adult = { studentId: null, subject: null, pageContext: 'studio' };
+      const self = seed(adult), foreign = seed(adult, other);
+      [first, second, english, otherProfile, self, foreign].forEach((session, i) => {
+        store.append('assistantMessages', { id: randomUUID(), sessionId: session.id, sender: 'user',
+          content: marker + '-' + i, createdAt: new Date(2026, 9, i + 1).toISOString() });
+      });
+      return { first, second, self };
+    });
+    const path = '/ai/assistant/history?query=' + marker;
+    const scoped = path + '&' + new URLSearchParams(math) + '&pageSize=1';
+    expect(await call('get', scoped)).toMatchObject({ total: 2, page: 1, sessions: [{ sessionId: second.id }] });
+    expect(await call('get', scoped + '&page=2')).toMatchObject({ total: 2, page: 2, sessions: [{ sessionId: first.id }] });
+    expect(await call('get', path + '&audience=self')).toMatchObject({ total: 1, sessions: [{ sessionId: self.id }] });
+    expect((await call('get', path)).total).toBe(5);
+    await call('get', scoped + '&audience=self', undefined, parent, 400);
+    await call('get', path + '&studentId=' + profile.id, undefined, parent, 400);
+    await call('get', scoped, undefined, other, 403);
+  });
   it('retains one queued command over a cold restart and rejects the expired worker lease',async()=>{
     const s=await open(),c=await input(s),t=await call('post',base(s.id)+'/turns',c),old=await store.tasks.claim(['assistant.turn.reply'],100);
     expect(old.id).toBeTruthy();await app.close();await new Promise(r=>setTimeout(r,120));await boot();reply();

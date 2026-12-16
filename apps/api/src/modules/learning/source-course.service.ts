@@ -6,7 +6,7 @@ import { sourceCourseContentSchema, sourceCourseLessonContentSchema, compiledSou
 import type { CourseSourceSnapshot, SourceCourseSummary, SourceCourseView, StudioSourceMaterial,SourceCourseLessonContent,SourceCourseEstimateSummary } from '@study-agent/contracts';
 import { InMemoryStoreService, InMemoryUserAccount } from '../../infrastructure/in-memory-store.service';
 import { validate } from '../../common/validation';
-import { courseOrigin } from './course-origin';
+import { courseOrigin, publishedCourseUnits } from './course-origin';
 import { roundingContent, roundingTemplate } from './rounding-template';
 import { StudentsService } from '../students/students.service';
 import { assertMaterialAccess, studioMaterialView,materialTaskStatus } from './studio-material-access';
@@ -134,15 +134,45 @@ export class SourceCourseService {
       !task?'failed':task.state==='failed'?'failed':task.state==='cancelled'||task.state==='cancel_requested'?'cancelled':task.state==='running'?'generating':row.status;
     const sessions=this.store.select('classroomSessions',{ownerUserId:viewerId,courseId:row.id}),citationSources=row.result&&!compact?courseCitationSources(row):[],lessons=compact?[]:row.result?.lessons.map((_,index)=>sourceCourseLesson(row,index,citationSources)!)??[];
     const lessonList=row.result?.lessons.map((lesson,index)=>({id:row.lessonIds?.[index]??`source:${row.id}:${index+1}`,title:lesson.title}))??[];
-    const viewed=new Set(sessions.filter(session=>session.status==='completed').map(session=>session.lessonId));
-    const recent=sessions.filter(session=>!session.sourceCheckId).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0];
-    const next=lessonList.find(lesson=>lesson.id===recent?.lessonId&&!viewed.has(lesson.id))??lessonList.find(lesson=>!viewed.has(lesson.id))??lessonList[0];
+    const byId = new Map(lessonList.map(lesson => [lesson.id, lesson]));
+    const activity = sessions.filter(session => session.sourceCourseId === row.id && session.studentId === row.studentId &&
+      !session.sourceCheckId && byId.has(session.lessonId))
+      .sort((a,b) => b.updatedAt.localeCompare(a.updatedAt));
+    const recent = activity[0];
+    let lastPractice: SourceCourseSummary['lastPractice'];
+    for (const session of activity) {
+      if (!session.answers.length) continue;
+      const valid = new Set(session.lesson.questions.map(question => question.id));
+      const answered = new Set<string>();
+      let at = '';
+      for (const receipt of session.answers) {
+        if (!valid.has(receipt.questionId) || answered.has(receipt.questionId)) continue;
+        answered.add(receipt.questionId);
+        if (receipt.at > at) at = receipt.at;
+      }
+      if (at && (!lastPractice || at > lastPractice.at)) lastPractice = {
+        sessionId:session.id, lessonId:session.lessonId, lessonTitle:session.lesson.title, at,
+        answered:answered.size, total:valid.size
+      };
+    }
+    const viewed = new Map(activity.filter(session => session.status === 'completed').reverse()
+      .map(session => [session.lessonId, session.updatedAt]));
+    const family = row.versioning?.familyId;
+    const origin = courseOrigin(row, family && family !== row.id ? this.store.find('sourceCourses',{id:family}) ?? null : row);
+    const units = origin.origin === 'ai-topic' ? publishedCourseUnits(row.generation?.outline, lessonList) : undefined;
+    const route = units?.flatMap(unit => unit.lessonIndices.map(index => lessonList[index])) ?? lessonList;
+    const next = route.find(lesson => lesson.id === recent?.lessonId && !viewed.has(lesson.id)) ??
+      route.find(lesson => !viewed.has(lesson.id)) ?? route[0];
     const current = craftDiagnosisCurrent(this.store, row);
     const generation = generationView(row);
     if (generation && !current && !row.craft?.outlineConfirmed) generation.scopeNote = null;
     return{id:row.id,studentId:row.studentId,subject:row.subject,title:row.result?.title??row.input.title,goal:row.input.goal,...(row.versioning?{versioning:sourceCourseVersioningView(row,viewerId,new Set(this.store.inspect('sourceCourses').filter(candidate=>candidate.confirmedAt&&['active','archived'].includes(candidate.status)).map(candidate=>candidate.id)))}:{}),status:status as SourceCourseView['status'],
-      ...courseOrigin(row, row.versioning && row.versioning.familyId !== row.id ? this.store.find('sourceCourses',{id:row.versioning.familyId}) : row),
-      lessonCount:lessonList.length,viewed:lessonList.filter(lesson=>viewed.has(lesson.id)).length,lastLessonId:recent?.lessonId??null,lastSessionId:recent?.id??null,
+      ...origin, ...(units ? { units } : {}), ...(lastPractice ? { lastPractice } : {}),
+      ...(!origin.origin && !row.craft ? { materialKinds:[...new Set(row.sources.map(source=>source.kind))] } : {}),
+      lessonTitles:lessonList.map(lesson=>lesson.title), readLessonActivityDates:[...viewed.values()],
+      lastLessonTitle:recent ? byId.get(recent.lessonId)?.title ?? null : null,
+      nextSessionId:next ? activity.find(session => session.lessonId === next.id)?.id ?? null : null,
+      lessonCount:lessonList.length,viewed:viewed.size,lastLessonId:recent?.lessonId??null,lastSessionId:recent?.id??null,
       nextLessonId:next?.id??null,nextLessonTitle:next?.title??null,lastStudied:recent?.updatedAt??null,
       revision:row.revision,...(row.compilation?{compilation:compact?{...compilationView(row,viewerId)!,coverage:[]}:compilationView(row,viewerId)}:{}),generation,generationInput:viewerId===row.ownerUserId?structuredClone(row.compilation?.input??row.generation?.input??null):null,overview:row.result?.overview??null,input:structuredClone(row.input),sources:compact?[]:structuredClone(row.compilation?row.sources.map(source=>({...source,text:'',blocks:[],textCharacters:source.text.length})):row.sources),permissions:{manage:viewerId===row.ownerUserId},contentReview:'pending',formalMeasurementEligible:false,
       sourceStatus:this.sourceStatus(row),fingerprint:row.fingerprint,modelName:row.modelName,lessons,
