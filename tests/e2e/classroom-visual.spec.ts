@@ -24,18 +24,32 @@ async function generate(page: Page, requirements: string) { await panel(page).ge
 async function ready(page: Page) { await expect(panel(page).getByRole('button', { name: '选作当前环节参考', exact: true }).last()).toBeVisible({ timeout: 45000 }); }
 async function close(page: Page) { await panel(page).getByRole('button', { name: '关闭讲解参考图', exact: true }).click(); await expect(panel(page)).toHaveCount(0); }
 
-for(const failFirst of [false,true])test('queued previous clicks use each confirmed position, first save '+(failFirst?'fails':'succeeds'),async({page})=>{
+for(const outcome of ['succeeds','fails','loses reply'])test('queued previous clicks use each confirmed position, first save '+outcome,async({page})=>{
+    const failFirst = outcome === 'fails';
     const actor=await enter(page);for(const step of [3,4]){await page.getByRole('button',{name:'下一步 ›',exact:true}).click();await expect(page.locator('.cl-session-navigation')).toContainText(step+' / 8');}
     const sessionId=new URL(page.url()).searchParams.get('session')!,patches:any[]=[];let entered!:()=>void,release!:()=>void;
     const arrived=new Promise<void>(resolve=>entered=resolve),gate=new Promise<void>(resolve=>release=resolve);
     await page.route('**/api/learning/classroom/sessions/*',async route=>{
         if(route.request().method()!=='PATCH'){await route.continue();return;}
         const body=route.request().postDataJSON();patches.push(body);
-        if(patches.length===1){entered();await gate;if(failFirst){await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{message:'合成首个保存失败'}})});return;}}
+        if(patches.length===1){
+            entered();await gate;
+            if(outcome==='loses reply'){
+                const written=await route.fetch();
+                expect(written.ok()).toBeTruthy();
+                await route.abort('failed');
+                return;
+            }
+            if(failFirst){
+                await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{message:'合成首个保存失败'}})});
+                return;
+            }
+        }
         await route.continue();
     });
     try{
         await page.getByRole('button',{name:'‹ 上一步',exact:true}).click();await arrived;
+        await expect(page.getByRole('button',{name:'下一步 ›',exact:true})).toBeDisabled();
         await page.getByRole('button',{name:'‹ 上一步',exact:true}).click();release();await expect.poll(()=>patches.length).toBe(2);
         expect(patches.map(body=>body.cursor)).toEqual(failFirst?[2,2]:[2,1]);
         await expect(page.locator('.cl-session-navigation')).toContainText((failFirst?3:2)+' / 8');

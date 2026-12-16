@@ -352,7 +352,9 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
     if (question.trim() !== accepted.message.trim()) return;
     setQuestion(''); turnDraft.setContext({});
   }, [turns.turn?.requestKey, turnDraft.requestKey]);
-  const busy=operationBusy||captions.busy||turns.working||turns.active||practiceDraft.working||progress.blocked;
+  const [previousCount, setPreviousCount] = React.useState(0);
+  const previousBlocked = operationBusy || captions.busy || turns.working || turns.active || practiceDraft.working || progress.blocked;
+  const busy = previousBlocked || previousCount > 0;
   const unprotectedPractice=Boolean(practiceDraft.storageNotice&&(Object.values(practiceDraft.choices).some(value=>value.length)||practiceDraft.pending||practiceDraft.rejected));
   React.useEffect(()=>{setPracticeProtected(false);navigationAllowed.current=false;},[practiceDraft.choices,practiceDraft.pending,practiceDraft.rejected,projectDraft]);
   React.useEffect(() => {
@@ -1048,10 +1050,12 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
         </div>
         <div className="cl-room-notice" role="status">{session.contentStatus && session.contentStatus !== 'current' && !standalonePractice && <span>正在查看保留的旧版课堂，内容与作答按当时版本保存。{session.contentStatus === 'archived' && <button onClick={() => openAnother(lesson.id, 'history', true)}>打开新版讲解</button>}</span>}{notice}{notice && <button onClick={() => setNotice('')} aria-label="关闭提示">×</button>}{narrationFailed && <button onClick={() => { setNarrationFailed(false); setMuted(true); setPlaying(true); setNotice('已切到文字讲解。'); }}>文字继续</button>}</div>
         <div className="cl-session-navigation"><button onClick={() => {
-          pause(); setTab('history'); setBusy(true);
-          void save(latest => ({ cursor: Math.max(0, latest.cursor - 1) })).then(value => setPage(Math.floor(value.cursor / 3)))
-            .catch(error => setNotice(error.message)).finally(() => setBusy(false));
-        }} disabled={session.cursor === 0 || busy}>‹ 上一步</button>
+          pause(); setTab('history'); setPreviousCount(count => count + 1);
+          void progress.previous().then(value => {
+            setPage(Math.floor(value.cursor / 3));
+            setNotice('');
+          }).catch(error => setNotice(error.message)).finally(() => setPreviousCount(count => count - 1));
+        }} disabled={session.cursor === 0 || previousBlocked}>‹ 上一步</button>
           <span>{session.cursor + 1} / {lesson.steps.length}</span><button onClick={() => void advance()} disabled={busy}>下一步 ›</button>
           {session.previewCraftId ? <button disabled={busy} onClick={()=>requestExit()}>回蓝图生成下一课 →</button>
             : session.status === 'completed' && nextLesson && <button onClick={() => openAnother(nextLesson.id)}>下一课 →</button>}
