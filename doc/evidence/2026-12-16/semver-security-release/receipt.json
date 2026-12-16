@@ -1,0 +1,95 @@
+{
+  "date": "2026-12-16",
+  "revision": "d073099b52c2738b3c3d751b05bf3054db4d90e2",
+  "scope": "GHSA-rfgr-cjwv-66j6 · sharp 间接依赖 semver 7.8.5 → 7.8.6，更新历史读取器的依赖校验测试。",
+  "ci": {
+    "url": "https://github.com/angelash/StudyAgent/actions/runs/49702804187",
+    "checksPassed": 6
+  },
+  "preflight": {
+    "mediaPassed": 32,
+    "readerPassed": 58,
+    "readerSkippedLocally": 36,
+    "postgresCI": "success",
+    "findings": [
+      "上一份回执的 CI 审计发现间接依赖风险。仅升级锁文件后，历史读取器校验未通过。保留原归档，限定可替换文件和校验值后复验通过。",
+      "首次本地媒体测试强制使用 SQLite 导致 5 项失败，恢复测试预设后 32 项通过。"
+    ]
+  },
+  "production": {
+    "origin": "https://study-agent.iepose.cn",
+    "build": "2r3xgmhuBmexUYIv5mqDB",
+    "stopped": "2026-12-16T11:05:55.6821848+08:00",
+    "ready": "2026-12-16T11:06:38.7135378+08:00",
+    "offlineVerified": "2026-12-16T11:06:23.6621744+08:00",
+    "matchedFiles": 1261,
+    "matchedReaderArchives": 9,
+    "dependencyAuditTotal": 0,
+    "semverFilesBefore": 53,
+    "semverFilesAfter": 54,
+    "sharpRoundTrip": {
+      "version": "7.8.6",
+      "sharp": "0.35.5",
+      "png": [
+        72,
+        80
+      ],
+      "jpeg": [
+        36,
+        40
+      ],
+      "roundTrip": true
+    }
+  },
+  "backupManifestSha256": {
+    "online": "5357de2ede9f27779bb1a455e7a77f7f59cd435e9e3715332c47eb888c4ac9a6",
+    "offline": "cf67947ffb95fc90bad642c4aaaab0fbb7d285b445985dfa339ee7e6836a94fd",
+    "package": "e69b72b71da3141120aacfac305a2977e1482ef38c73d35102590b3771ef6040"
+  },
+  "preserved": {
+    "schema": 38,
+    "integrity": "ok",
+    "backupIntegrity": "ok",
+    "original": 90039,
+    "current": 90039,
+    "missing": 0,
+    "changed": 0,
+    "envMatch": true
+  },
+  "observations": {
+    "seconds": 315.0,
+    "samples": 8,
+    "failed": 0,
+    "instanceCounts": [
+      1,
+      1,
+      1
+    ],
+    "restarts": 0,
+    "portConflicts": 0,
+    "newErrors": 0,
+    "sha256": "1b5173fcc45dc35b7a36b9731a3381acab0585dda6407753cf41d49043a47530",
+    "healthy": 22,
+    "warning": 0,
+    "teachingPaired": false,
+    "assistantPaired": false
+  },
+  "http": {
+    "checks": [
+      33,
+      33
+    ],
+    "anonymousRejected": [
+      18,
+      18
+    ],
+    "anonymousPages": 6
+  },
+  "xiaojiu": {
+    "models": 26,
+    "available": "gpt-6.3-astra",
+    "rereadSessions": 3,
+    "rereadTurns": 7,
+    "scope": "复查小九实时目录，按轮次回读同日隔离账号的既有桌面自检结果。未新增对话，未代配对正式账号，生产网页仅做匿名检查。"
+  }
+}
