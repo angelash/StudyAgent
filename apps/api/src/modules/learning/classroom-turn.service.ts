@@ -3,7 +3,7 @@ import { learnerAudience } from '../ai/learner-audience';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { classroomTurnStages, type ClassroomTurnStage, type ClassroomTurnView } from '@study-agent/contracts';
+import { classroomBoardAnchor, classroomTurnStages, type ClassroomQuickItem, type ClassroomTurnStage, type ClassroomTurnView } from '@study-agent/contracts';
 import { validate } from '../../common/validation';
 import { InMemoryStoreService, type InMemoryUserAccount } from '../../infrastructure/in-memory-store.service';
 import type { AuthenticatedRequest } from '../../common/auth.guard';
@@ -26,7 +26,17 @@ function canonical(value: unknown): unknown {
 }
 export const turnDigest = (value: unknown) => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 const key = z.string().min(8).max(180);
+const elapsed = z.number().int().nonnegative().max(3_600_000);
+const playback = z.union([
+  z.object({kind:z.literal('audio'),elapsedMs:elapsed,durationMs:elapsed.min(1)}).strict().refine(v=>v.elapsedMs<=v.durationMs),
+  z.object({kind:z.literal('boundary'),charIndex:z.number().int().nonnegative(),elapsedMs:elapsed.optional()}).strict()
+]);
+function attemptedCheck(item?:ClassroomQuickItem) {
+  if (!item?.answer) return;
+  return {prompt:item.prompt,options:item.options,selectedIndex:item.answer.selectedIndex,correct:item.answer.correct};
+}
 const commandSchema = z.object({ requestKey: key, message: z.string().trim().min(1).max(2000), modelId: z.string().min(1).max(180),
+  playback:playback.optional(), replyToMessageId:z.string().min(1).max(200).optional(),practiceFocus:z.enum(['reason','transfer']).optional(),
   desktopModelId: desktopModelSchema.optional(),
   intent: z.enum(['question', 'example', 'simplify', 'prerequisite', 'compare']), questionId: z.string().min(1).max(200).optional(),
   contentFingerprint: z.string().min(1).max(100), stepId: z.string().min(1).max(180), sentenceCursor: z.number().int().min(0),
@@ -78,6 +88,7 @@ export class ClassroomTurnService {
         () => assertTeachingVersion(turn.ownerUserId, project.version), () => status === 'completed' ? project.link : undefined)
       : {};
     return { id, sessionId, requestKey, message, intent, modelId, modelName, ...(questionId ? { questionId } : {}), position: structuredClone(position),
+      ...(turn.replyToMessageId ? {replyToMessageId:turn.replyToMessageId} : {}), ...(turn.practiceFocus ? {practiceFocus:turn.practiceFocus} : {}),
       revision, createdAt, updatedAt, userMessageId, assistantMessageId, status, ...desktop, ...(stage ? { stage } : {}), ...(draft ? { draft } : {}),
       task: task ? { state: task.state, version: task.version, generation: task.generation, errorCode: uncertain ? 'classroom_project_uncertain' : task.errorCode } : null };
   }
@@ -91,11 +102,14 @@ export class ClassroomTurnService {
     const { user, authSession } = req;
     const command = validate(commandSchema, input), session = visualSession(this.store, this.students, user, sessionId);
     const project = isTeachingPortalModel(command.modelId);
+    if (project && (command.replyToMessageId || command.practiceFocus)) throw new BadRequestException('教学项目不携带原回复或练习记录。');
     if (command.desktopModelId && !project) throw new BadRequestException('请先选用小九教学连接');
     const projectBinding = project ? confirmClassroomProject(this.store, req, session.studentId) : undefined;
     const hash = turnDigest([sessionId, command.message, command.modelId, command.intent, command.questionId ?? null,
       command.contentFingerprint, command.stepId, command.sentenceCursor, command.presentationVersion, command.unitId,
-      ...(command.desktopModelId ? [command.desktopModelId] : [])]);
+      ...(command.desktopModelId ? [command.desktopModelId] : []),
+      ...(command.playback || command.replyToMessageId || command.practiceFocus ? [{
+        playback:command.playback,replyToMessageId:command.replyToMessageId,practiceFocus:command.practiceFocus}] : [])]);
     const previous = this.store.find('classroomTurns', { ownerUserId: user.id, requestKey: command.requestKey });
     if (previous) {
       if (previous.sessionId !== sessionId || previous.inputHash !== hash) throw new ConflictException('请求标识已用于另一插问');
@@ -113,6 +127,17 @@ export class ClassroomTurnService {
       throw new ConflictException('讲解位置已变化，请读取当前课堂后重新发送');
     const question = command.questionId ? session.lesson.questions.find(question => question.id === command.questionId) : undefined;
     if (command.questionId && !question) throw new BadRequestException('课堂题目不存在');
+    if (command.playback?.kind==='boundary' && command.playback.charIndex>=unit.text.length)
+      throw new BadRequestException('朗读位置不在这一句内。');
+    const anchor = classroomBoardAnchor(step,command.sentenceCursor,presentation.tracks[step.id].units);
+    const reference = command.replyToMessageId && session.messages.find(message=>message.id===command.replyToMessageId &&
+      message.role==='assistant' && !isTeachingPortalModel(message.modelId));
+    if (command.replyToMessageId && !reference) throw new BadRequestException('只能引用本课堂中可继续追问的老师回复。');
+    const receipt=question && session.answers.find(answer=>answer.questionId===question.id);
+    if (command.practiceFocus && (!receipt || receipt.skipped || receipt.disposition && receipt.disposition!=='answered' ||
+      command.practiceFocus==='reason' && receipt.correct)) throw new BadRequestException('请先提交本题作答，错因提问仅针对实际答错的题目。');
+    const feedback=receipt ? {correct:receipt.correct,selectedIndex:receipt.selectedIndex,selectedIndices:receipt.selectedIndices,
+      disposition:receipt.disposition,hintUsed:receipt.hintUsed,answerExposure:receipt.answerExposure} : undefined;
     const authorization: ClassroomTurnRecord['authorization'] = { role: user.role };
     if (projectBinding) authorization.bindingId = projectBinding;
     else if (session.studentId && user.role === 'parent') {
@@ -142,12 +167,17 @@ export class ClassroomTurnService {
       narration: presentation.tracks[item.id].units.slice(0, index === session.cursor ? command.sentenceCursor + 1 : undefined).map(unit => unit.text).join(' ') }));
     const turn: ClassroomTurnRecord = { id: this.store.nextId('classroom_turn'), sessionId, ownerUserId: user.id, studentId: session.studentId,
       requestKey: command.requestKey, inputHash: hash, message: command.message, intent: command.intent, modelId: model.id, modelName: model.label,
+      ...(reference ? {replyToMessageId:reference.id} : {}), ...(command.practiceFocus ? {practiceFocus:command.practiceFocus} : {}),
       ...(question ? { questionId: question.id } : {}), taskId: this.store.nextId('task'), lessonHash: turnDigest(session.lesson), authorization,
       position: { contentFingerprint: command.contentFingerprint, stepId: step.id, stepTitle: step.title, cursor: session.cursor,
+        ...anchor, ...(command.playback ? {playback:command.playback} : {}),
         sentenceCursor: command.sentenceCursor, presentationVersion: command.presentationVersion, unitId: unit.id, sentenceText: unit.text },
       context: project ? projectText(Boolean(session.studentId), command.intent, unit.text, command.message)
         : JSON.stringify({ title: session.lesson.title, objective: session.lesson.objective, teaching, intent: command.intent,
-        ...(question ? { practiceQuestion: { id: question.id, prompt: question.prompt, options: question.options, selectionMode: question.selectionMode ?? 'single', table: question.table, diagram: question.diagram }, submitted: session.answers.some(answer => answer.questionId === question.id),feedback:session.answers.find(answer=>answer.questionId===question.id) } : {}) }),
+        ...(reference ? {priorReply:{reply:reference.content,quickCheck:attemptedCheck(reference.quickCheck),
+          transfer:attemptedCheck(reference.quickCheck?.answer?.transfer)}} : {}),
+        ...(question ? { practiceQuestion:{id:question.id,prompt:question.prompt,options:question.options,selectionMode:question.selectionMode ?? 'single',
+          table:question.table,diagram:question.diagram}, submitted:Boolean(receipt),feedback,practiceFocus:command.practiceFocus } : {}) }),
       history: project ? [] : ordinaryHistory(session).slice(-10), status: 'queued', revision: 0, createdAt: now, updatedAt: now };
     this.retention.prepareClassroom(session,now);
     if (question) { session.hintedQuestionIds = [...new Set([...(session.hintedQuestionIds ?? []), question.id])]; session.revision++; session.updatedAt = now; }

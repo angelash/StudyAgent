@@ -57,6 +57,11 @@ describe('durable classroom turns, original position and explicit teaching modes
     presentationVersion: row.presentation.version, unitId: row.presentation.tracks[row.lesson.steps[row.cursor].id].units[row.sentenceCursor ?? 0].id, ...extra });
   const structuredReply = () => ({ ...require('../../../dist/apps/api/src/modules/ai/classroom-reply-board.js').parseClassroomReplyBoard(require('../../../../../scripts/qa/classroom-board-fixture.cjs').classroomBoardFixture('[board-table]')), modelId: 'deepseek-v4-flash', modelName: 'Synthetic classroom model' });
   const reply = () => vi.spyOn(chat, 'reply').mockResolvedValue(structuredReply());
+  function feedbackReply() {
+    const {parseClassroomFeedback}=require('../../../dist/apps/api/src/modules/ai/classroom-feedback.js');
+    const {classroomQuickCheckFixture,classroomBoardFixture}=require('../../../../../scripts/qa/classroom-board-fixture.cjs');
+    return {...structuredReply(),...parseClassroomFeedback({...classroomBoardFixture(),quickCheck:classroomQuickCheckFixture()})};
+  }
   const create = (row: any, input = command(row), actor = parent) => call('post', base(row.id) + '/turns', input, actor);
   const read = (row: any, turn: any, actor = parent) => call('get', base(row.id) + '/turns/' + turn.id, undefined, actor);
   const control = (row: any, turn: any, action: string, actor = parent) => call('post', base(row.id) + '/turns/' + turn.id + '/' + action, { generation: turn.task.generation, version: turn.task.version }, actor);
@@ -261,6 +266,83 @@ describe('durable classroom turns, original position and explicit teaching modes
     expect(ordinary).not.toHaveBeenCalled();
   });
 
+  // Keep the feedback scenarios on a separate real account so this suite respects per-user AI quotas.
+  it('freezes an observed playback anchor, hides both keys, then restores assisted practice without changing the lesson', async()=>{
+    const row=await fixture(other), path=base(row.id), endpoint=path+'/quick-checks';
+    const playback={kind:'audio',elapsedMs:890,durationMs:3000};
+    const input=command(row,{playback}),output=feedbackReply();
+    vi.spyOn(chat,'reply').mockResolvedValue(output);
+    await call('post',path+'/turns',command(row,{playback:{...playback,elapsedMs:9000}}),other,400);
+    await call('post',path+'/turns',command(row,{playback:{kind:'boundary',charIndex:50000}}),other,400);
+    const turn=await create(row,input,other);
+    await call('post',path+'/turns',{...input,playback:{...playback,elapsedMs:999}},other,409);
+    await worker.runNext();
+    const saved=await call('get',path,undefined,other),message=saved.messages[1],first=message.quickCheck;
+    expect(message.anchor).toMatchObject({page:0,cursor:0,unitId:input.unitId,stepId:input.stepId,playback});
+    expect(first).toEqual({id:expect.any(String),prompt:output.quickCheck.prompt,options:output.quickCheck.options});
+    expect(JSON.stringify(saved)).not.toContain(output.quickCheck.transfer.prompt);
+    expect(JSON.stringify(saved)).not.toContain(output.quickCheck.explanation);
+    for (const note of [...output.quickCheck.optionFeedback,...output.quickCheck.transfer.optionFeedback])
+      expect(JSON.stringify(saved)).not.toContain(note);
+    expect((await read(row,turn,other)).assistantMessageId).toBe(message.id);
+    const answer={messageId:message.id,questionId:first.id,selectedIndex:0,requestKey:randomUUID()};
+    await call('post',endpoint,answer,parent,403);
+    await call('post',endpoint,{...answer,questionId:first.id+':transfer'},other,404);
+    await call('post',path+'/answers',{questionId:first.id,selectedIndex:0,requestKey:randomUUID()},other,404);
+    const wrong=await call('post',endpoint,answer,other);
+    const receipt=wrong.messages[1].quickCheck.answer;
+    expect(receipt).toMatchObject({selectedIndex:0,correct:false,correctIndex:1,explanation:output.quickCheck.explanation});
+    expect(receipt.optionFeedback).toBe(output.quickCheck.optionFeedback[0]);
+    for (const note of [...output.quickCheck.optionFeedback.slice(1),...output.quickCheck.transfer.optionFeedback])
+      expect(JSON.stringify(wrong)).not.toContain(note);
+    expect(receipt.transfer).toEqual({id:expect.any(String),prompt:output.quickCheck.transfer.prompt,options:output.quickCheck.transfer.options});
+    expect((await call('post',endpoint,answer,other)).revision).toBe(wrong.revision);
+    await call('post',endpoint,{...answer,selectedIndex:1},other,409);
+    await call('post',endpoint,{...answer,selectedIndex:1,requestKey:randomUUID()},other,409);
+    const follow=await create(row,command(row,{replyToMessageId:message.id,playback:{kind:'boundary',charIndex:0}}),other);
+    expect(follow.replyToMessageId).toBe(message.id);
+    await store.requestContext(()=>{
+      const raw=store.find('classroomTurns',{id:follow.id});
+      expect(JSON.parse(raw.context).priorReply.quickCheck).toMatchObject({selectedIndex:0,correct:false});
+      expect(raw.context).not.toContain('correctIndex');
+      expect(raw.context).not.toContain(output.quickCheck.transfer.prompt);
+    });
+    await control(row,follow,'cancel',other);
+    await app.close();await boot();
+    const restored=await call('get',path,undefined,other);
+    expect(restored.messages[1].quickCheck.answer).toEqual(receipt);
+    const moved=await call('post',endpoint,{...answer,questionId:receipt.transfer.id,requestKey:randomUUID()},other);
+    expect(moved.messages[1].quickCheck.answer.transfer.answer).toMatchObject({correct:true,correctIndex:0});
+    expect(moved.messages[1].quickCheck.answer.transfer.answer.optionFeedback).toBe(output.quickCheck.transfer.optionFeedback[0]);
+    for (const note of output.quickCheck.transfer.optionFeedback.slice(1)) expect(JSON.stringify(moved)).not.toContain(note);
+    expect(moved.answers).toEqual([]);
+    expect(moved.hintReceipts).toEqual(saved.hintReceipts);
+    expect(moved.lesson).toEqual(row.lesson);
+    expect(moved.contentFingerprint).toBe(row.contentFingerprint);
+    expect(moved.cursor).toBe(row.cursor);
+  });
+  it('grounds error follow-up in a real first answer and excludes answer keys, explanations and hints',async()=>{
+    const row=await fixture(other),path=base(row.id),question=row.lesson.questions.find((item:any)=>item.selectionMode!=='multiple');
+    const questionId=question.id,selectedIndex=(seed.answerKeys[questionId].answer+1)%question.options.length;
+    const input=command(row,{questionId,practiceFocus:'reason'});
+    await call('post',path+'/turns',input,other,400);
+    await call('post',path+'/turns',command(row,{replyToMessageId:'not-in-this-session'}),other,400);
+    const first=await call('post',path+'/answers',{questionId,selectedIndex,requestKey:randomUUID()},other);
+    expect(first.answers[0].correct).toBe(false);
+    const turn=await create(row,input,other);
+    const mock=vi.spyOn(chat,'reply').mockResolvedValue(feedbackReply());
+    await worker.runNext();
+    const request=mock.mock.calls[0][0] as any,context=JSON.parse(request.context);
+    expect(request.classroomFeedback).toBe(true);
+    expect(context).toMatchObject({practiceFocus:'reason',feedback:{selectedIndex,correct:false}});
+    expect(request.context).not.toMatch(/correctIndices|optionExplanations|hintKeys|answerKeys/);
+    expect(context.feedback).not.toHaveProperty('explanation');
+    expect((await read(row,turn,other)).practiceFocus).toBe('reason');
+    const after=await call('get',path,undefined,other);
+    expect(after.answers).toEqual(first.answers);
+    expect(after.messages[1]).toMatchObject({practiceFocus:'reason',questionId});
+    expect(after.messages[1].anchor).not.toHaveProperty('playback');
+  });
   it('commits one independent task and replays lost acknowledgments without repeated messages or board notes', async () => {
     const row = await fixture(), input = command(row), mock = reply(), turn = await create(row, input);
     expect(turn.status).toBe('queued'); expect(turn).not.toHaveProperty('authorization'); expect(turn).not.toHaveProperty('context');
@@ -390,9 +472,30 @@ describe('durable classroom turns, original position and explicit teaching modes
     await call('get', base(guardian.id), undefined, learner, 403);
     await call('get', base(guardian.id) + '/turns', undefined, learner, 403);
     await call('get', base(guardian.id) + '/turns/' + privateTurn.id, undefined, learner, 403);
+    const practiceId=await store.transaction(()=>{
+      const copy=structuredClone(store.find('classroomSessions',{id:row.id}));
+      copy.id='classroom_'+randomUUID();
+      store.append('classroomSessions',copy);
+      return copy.id;
+    });
+    const practice=await call('get',base(practiceId),undefined,learner);
+    const local=vi.spyOn(chat,'reply').mockResolvedValueOnce(feedbackReply());
+    await create(practice,command(practice),learner);
+    await worker.runNext();
+    local.mockRestore();
+    const message=(await call('get',base(practiceId),undefined,learner)).messages[1];
+    const endpoint=base(practiceId)+'/quick-checks';
+    const attempt={messageId:message.id,questionId:message.quickCheck.id,requestKey:randomUUID(),selectedIndex:1};
+    await call('post',endpoint,attempt,parent,403);
+    await call('post',base(guardian.id)+'/quick-checks',attempt,learner,403);
+    const receipt=await call('post',endpoint,attempt,learner);
+    expect(receipt.messages[1].quickCheck.answer.correct).toBe(true);
+    expect(receipt.messages[1].quickCheck.answer.transfer).toBeUndefined();
+    expect(receipt.answers).toHaveLength(0);
     const turn = await create(row, command(row), learner); expect((await read(row, turn, learner)).status).toBe('queued');
     await call('get', base(row.id) + '/turns', undefined, parent, 403);
     await store.transaction(() => { store.find('studentLearningAccess', { studentId }).version++; }); const mock = reply();
+    await call('post',endpoint,attempt,learner,401);
     await worker.runNext(); expect(mock).not.toHaveBeenCalled();
     await store.requestContext(async () => { expect(store.find('classroomSessions', { id: row.id }).messages).toHaveLength(0); expect((await store.tasks.get(store.find('classroomTurns', { id: turn.id }).taskId)).state).toBe('failed'); });
   });
@@ -435,6 +538,13 @@ describe('durable classroom turns, original position and explicit teaching modes
     await worker.runNext(); const withheld = await read(child, childTurn);
     // The internal reason stays in the server log; learners see the generic retryable failure.
     expect(withheld.status).toBe('failed'); expect(withheld.task.errorCode).toBe('classroom_turn_failed');
+    const unsafe=feedbackReply();
+    unsafe.quickCheck.transfer.optionFeedback[1]=contact.reply;
+    vi.mocked(chat.reply).mockResolvedValueOnce(unsafe);
+    const unsafeTurn=await create(child);
+    await worker.runNext();
+    expect((await read(child,unsafeTurn)).status).toBe('failed');
+    expect((await call('get',base(child.id))).messages).toHaveLength(0);
     await store.requestContext(() => expect(store.find('classroomSessions', { id: child.id }).messages.some((message: any) => message.content.includes('微信号'))).toBe(false));
   });
   it('shows the guarded reply while it is written and never keeps the draft after the turn ends', async () => {

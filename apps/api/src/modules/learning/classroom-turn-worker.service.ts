@@ -11,6 +11,8 @@ import { learnerAudience } from '../ai/learner-audience';
 import { freezeSpeechTrack } from './classroom-presentation';
 import { classroomTurnKind, turnAuthority } from './classroom-turn.service';
 import { ClassroomTurnDrafts } from './classroom-turn-drafts';
+import { freezeQuickCheck } from './classroom-quick-check';
+import { quickCheckSchema } from '../ai/classroom-feedback';
 
 const teachingModes = {
   question: '回答当前疑问，先明确困惑，再给一个可验证的小步骤。',
@@ -97,17 +99,28 @@ export class ClassroomTurnWorkerService implements OnApplicationBootstrap, OnMod
         },
       }) : undefined;
       if (project && (!result?.portalLink || !result.reply.trim() || result.reply.length > 4000)) throw Error('invalid_project_reply');
-      const response = result ? { reply: result.reply, modelName: snapshot.modelName, board: undefined } :
+      // Do not generate a keyed practice item while helping with a still-unanswered question.
+      const feedback = !project && (!snapshot.questionId || JSON.parse(snapshot.context).submitted === true);
+      const response = result ? { reply: result.reply, modelName: snapshot.modelName, board: undefined, quickCheck:undefined } :
         await this.chat.reply({ modelId: snapshot.modelId, signal: abort.signal, classroomBoard: true, classroomPresentation: true,
+        classroomFeedback:feedback,
         onText: raw => this.drafts.update(id, raw, audience),
         system: '你是课堂陪伴老师。仅根据提供的已展示讲解解释概念。' + teachingModes[snapshot.intent] +
+          (snapshot.practiceFocus==='reason'?'结合这次选择和可观察的条件解释可能的误区，不把推测当成学生的想法。':
+            snapshot.practiceFocus==='transfer'?'换一个新场景，保持原知识目标与关键条件，让学习者独立比较。':'') +
+          (feedback ? '依据本次解释设计独立的理解检查 quickCheck，不能照抄课堂原题，证据不足时填 null。' +
+            '包含 prompt、三个不同的 options、唯一正确项 correctIndex（0至2）、explanation 和一个换情境同目标的 transfer。' +
+            'transfer 同样有这四个字段，不再嵌套。两道题都按选项顺序提供 optionFeedback 三条不同反馈，分别点明错数可能的来源、漏查的条件或正确理由。' +
+            '不要推断学习者心理，答案和解释只放在相应字段，不在讲解、板书或题面中提示选项。' : '') +
           '不替学生选择选项，不泄露或推断标准答案。题目只用于引导思路。不声称已掌握、已发现深层问题或已完成测量。板书提炼要点。不要HTML、脚本或工具调用。',
         context: snapshot.context, history: snapshot.history, message: snapshot.message });
       if (abort.signal.aborted) throw new Error('turn_stopped');
       await this.store.tasks.heartbeat(task.id, task.leaseToken!, { stage: 'checking' });
       // Learner-facing replies pass the same teaching output checks as assistant replies, stricter for a minor profile;
       // a withheld reply is never stored and the turn fails for an explicit retry.
-      const inspection = guardTeachingOutput({ reply: response.reply, board: response.board ?? null }, audience);
+      const check = feedback && response.quickCheck ? quickCheckSchema.parse(response.quickCheck) : undefined;
+      const output = {reply:response.reply,board:response.board??null,quickCheck:check};
+      const inspection = guardTeachingOutput(output, audience);
       if (!inspection.allowed) {
         this.logger.warn(`Classroom reply withheld by teaching output guard ${inspection.version}: ${inspection.reason}`);
         throw new Error('turn_policy_withheld');
@@ -118,7 +131,7 @@ export class ClassroomTurnWorkerService implements OnApplicationBootstrap, OnMod
         if (!turn || turn.status !== 'running' || turn.inputHash !== snapshot.inputHash) throw new Error('turn_unavailable');
         const session = turnAuthority(this.store, this.students, turn), now = new Date().toISOString();
         if (audience === 'adult' && learnerAudience(this.store, turn.studentId) === 'minor' &&
-            !guardTeachingOutput({ reply: response.reply, board: response.board }, 'minor').allowed) throw Error('turn_policy_withheld');
+            !guardTeachingOutput(output, 'minor').allowed) throw Error('turn_policy_withheld');
         if (session.messages.length >= 100) throw new Error('turn_message_limit');
         if (result) {
           const current = turn.authorization.project;
@@ -129,8 +142,12 @@ export class ClassroomTurnWorkerService implements OnApplicationBootstrap, OnMod
         this.retention.prepareClassroom(session,now);
         const userMessageId = this.store.nextId('classroom_message'), assistantMessageId = this.store.nextId('classroom_message');
         const privateModel = result ? { modelId: turn.modelId } : {};
-        session.messages.push({ id: userMessageId, role: 'user', content: turn.message, at: now, ...privateModel },
+        const reference = {...(turn.questionId ? {questionId:turn.questionId} : {}),...(turn.practiceFocus ? {practiceFocus:turn.practiceFocus} : {}),
+          ...(turn.replyToMessageId ? {replyToMessageId:turn.replyToMessageId} : {})};
+        const anchor = {...structuredClone(turn.position),page:Math.floor(turn.position.cursor/3)};
+        session.messages.push({ id: userMessageId, role: 'user', content: turn.message, at: now, ...privateModel,...reference },
           { id: assistantMessageId, role: 'assistant', content: response.reply, modelName: response.modelName, at: now, ...privateModel,
+            ...reference,anchor,...(check ? {quickCheck:freezeQuickCheck(session,assistantMessageId,check)} : {}),
             speech: freezeSpeechTrack(response.reply), ...(response.board ? { board: { ...response.board, page: Math.floor(turn.position.cursor / 3) } } : {}) });
         session.requests.push({ key: turn.requestKey, hash: turn.inputHash, kind: 'turn', messageId: assistantMessageId });
         this.retention.captureClassroomHelp(session,'classroom-message:'+assistantMessageId);

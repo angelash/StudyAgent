@@ -1,5 +1,6 @@
 import type { ClassroomReplyBoard } from '@study-agent/contracts';
 import { classroomReplyPresentationSchema, parseClassroomReplyBoard } from './classroom-reply-board';
+import { classroomFeedbackSchema, parseClassroomFeedback, type GeneratedQuickCheck } from './classroom-feedback';
 import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { loadApiEnv } from '@study-agent/config';
 import { spawn } from 'node:child_process';
@@ -62,6 +63,7 @@ export type XiaojiuChatRequest = {
   onText?: (raw: string) => void;
   classroomBoard?: boolean;
   classroomPresentation?: boolean;
+  classroomFeedback?: boolean;
   courseSources?: boolean;
 };
 
@@ -69,6 +71,7 @@ export type XiaojiuChatReply = z.infer<typeof chatResultSchema> & {
   modelId: string;
   modelName: string;
   board?: ClassroomReplyBoard;
+  quickCheck?: GeneratedQuickCheck;
   sourceKeys?: string[];
 };
 
@@ -96,6 +99,10 @@ export class XiaojiuChatService {
   }
 
   async reply(input: XiaojiuChatRequest): Promise<XiaojiuChatReply> {
+    if (input.classroomFeedback) {
+      if (!input.classroomPresentation || input.courseSources) throw new BadRequestException('理解题仅可用于当前课堂的讲解。');
+      return this.structured(input,classroomFeedbackSchema,parseClassroomFeedback,false);
+    }
     if (input.courseSources && (input.classroomBoard || input.classroomPresentation)) throw new BadRequestException('课程出处与课堂板书使用不同的响应协议');
     if (input.courseSources) return this.structured(input, courseChatSchema, value => courseChatResultSchema.parse(value), false);
     if (input.classroomPresentation) return this.structured(input, classroomReplyPresentationSchema, parseClassroomReplyBoard, false);

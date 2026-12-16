@@ -1,4 +1,5 @@
 import type { ClassroomReplyBoard } from './classroom-board';
+import type { ClassroomTurnPosition, ClassroomTurnReference } from './classroom-turn';
 import type { StudioSpeechCapabilities } from './studio';
 import type { ClassroomPresentation, ClassroomPresentationRevision, ClassroomSpeechTrack } from './classroom-speech';
 import type { CourseLessonActivity,CourseProjectActivity } from './course-journey';
@@ -36,7 +37,20 @@ export type ClassroomAnswerReceipt = { questionId: string; selectedIndex: number
   selectedIndices?: number[]; correctIndices?: number[]; optionExplanations?: string[];
   explanation: string; hintUsed: boolean; at: string; disposition?: 'answered' | 'skip' | 'dont_know'; hintLevel?: number; answerExposure?: 'authorship' };
 export type ClassroomHintReceipt = { questionId: string; level: number; text: string; at: string };
-export type ClassroomChatMessage = { id: string; role: 'user' | 'assistant'; content: string; at: string; modelName?: string; modelId?: string;
+export type ClassroomQuickReceipt = {
+  selectedIndex:number; correctIndex:number; correct:boolean; explanation:string; at:string;
+  optionFeedback?:string;
+};
+export type ClassroomQuickItem = { id:string; prompt:string; options:string[]; answer?:ClassroomQuickReceipt };
+/** Practice inside a reply is always assisted. It never contributes to the frozen lesson's question set. */
+export type ClassroomQuickCheck = Omit<ClassroomQuickItem,'answer'> & {
+  answer?:ClassroomQuickReceipt & {transfer?:ClassroomQuickItem};
+};
+export type ClassroomReplyAnchor = ClassroomTurnPosition & {
+  cursor:number; page:number; stepTitle:string; sentenceText:string; blockId?:string; itemIndex?:number;
+};
+export type ClassroomChatMessage = ClassroomTurnReference & { id: string; role: 'user' | 'assistant'; content: string; at: string; modelName?: string; modelId?: string;
+  anchor?:ClassroomReplyAnchor; questionId?:string; quickCheck?:ClassroomQuickCheck;
   speech?: ClassroomSpeechTrack;
   board?: ClassroomReplyBoard & { page: number } };
 export type ClassroomSession = { id: string; ownerUserId: string; studentId: string | null; courseId: string;

@@ -8,14 +8,19 @@ export const classroomTurnIntents = [
   { id: 'compare', label: '比较讲法', prompt: '请按相同维度对照当前概念的两种表达或情境，说明共同点、差别和适用条件。' },
 ] as const;
 export type ClassroomTurnIntent = typeof classroomTurnIntents[number]['id'];
+/** Optional player observation within this exact speech unit. Never derived from the estimated step duration. */
+export type ClassroomPlaybackAnchor = {kind:'audio';elapsedMs:number;durationMs:number}
+  | {kind:'boundary';charIndex:number;elapsedMs?:number};
+export type ClassroomTurnReference = {replyToMessageId?:string; practiceFocus?:'reason'|'transfer'};
 export type ClassroomTurnPosition = { contentFingerprint: string; stepId: string; sentenceCursor: number;
+  playback?:ClassroomPlaybackAnchor;
   presentationVersion: 'legacy-v1' | 'speech-v2'; unitId: string };
-export type ClassroomTurnCommand = ClassroomTurnPosition & { requestKey: string; message: string; modelId: string;
+export type ClassroomTurnCommand = ClassroomTurnPosition & ClassroomTurnReference & { requestKey: string; message: string; modelId: string;
   desktopModelId?: string;
   intent: ClassroomTurnIntent; questionId?: string };
-export type ClassroomTurnView = DesktopProjectView & { id: string; sessionId: string; requestKey: string; message: string;
+export type ClassroomTurnView = DesktopProjectView & ClassroomTurnReference & { id: string; sessionId: string; requestKey: string; message: string;
   intent: ClassroomTurnIntent; modelId: string; modelName: string; questionId?: string;
-  position: ClassroomTurnPosition & { cursor: number; stepTitle: string; sentenceText: string };
+  position: ClassroomTurnPosition & { cursor: number; stepTitle: string; sentenceText: string; blockId?:string; itemIndex?:number };
   status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled' | 'cancelling';
   /** 232 §5.1: the worker's current step while running, so the learner sees progress instead of a blank wait. */
   stage?: ClassroomTurnStage;

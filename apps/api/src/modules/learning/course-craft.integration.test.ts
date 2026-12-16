@@ -249,6 +249,34 @@ describe('model course crafting with real SQLite transactions and source-course 
     expect(recovered.blueprint.remainingAdjustments).toBe(4);
     expect(recovered.blueprint.lessons).toHaveLength(1);
   });
+  it('keeps first-lesson commands on the learner’s own course and refuses revoked learning access', async()=>{
+    const profile=await call('post','/students',{nickname:'按课授权',grade:4,preferredSessionMinutes:15,defaultVersionMap:{math:'',chinese:'',english:''}});
+    const childId=profile.profile.id,grant='/students/'+childId+'/learning-access';
+    const access=await call('post',grant,{enabled:true,expectedVersion:0,requestKey:randomUUID(),reason:'验证本人先行课堂'});
+    const code=await call('post',grant+'/codes',{expectedVersion:access.version,requestKey:randomUUID()});
+    const learner=await call('post','/auth/learning-code',{code:code.code},null);
+    const start=await call('post',base,{prompt:'观察与解释的比较',studentId:childId,subject:'math',modelId:'auto',requestKey:randomUUID()},learner);
+    const path=base+'/'+start.id,get=()=>call('get',path,undefined,learner);
+    await worker.runNext();
+    await call('post',path+'/answers',answer(await get()),learner);
+    await sourceWorker.runNext();
+    const plan=await get();
+    await call('post',path+'/outline',{expectedRevision:plan.revision,requestKey:randomUUID(),fingerprint:plan.blueprint.fingerprint,delivery:'first'},learner);
+    await sourceWorker.runNext();
+    const parked=await get(),accept=actionFor(parked);
+    await call('post',path+'/adopt-lesson',accept,parent,404);
+    const accepted=await call('post',path+'/adopt-lesson',accept,learner);
+    expect(accepted.preview.sessionId).toBeTruthy();
+    await call('get','/learning/classroom/sessions/'+accepted.preview.sessionId,undefined,parent,403);
+    const resume={...actionFor(accepted),scope:'next'};
+    await call('post',path+'/continue',resume,parent,404);
+    await call('post',path+'/continue',resume,learner);
+    await sourceWorker.runNext();
+    expect((await get()).status).toBe('completed');
+    await call('post',grant,{enabled:false,expectedVersion:access.version,requestKey:randomUUID(),reason:'结束个人学习授权'});
+    await call('post',path+'/adopt-lesson',accept,learner,401);
+    await call('post',path+'/continue',resume,learner,401);
+  });
   it('projects a confirmed topic blueprint to list, course and classroom without claiming an upload',async()=>{
     const run=await prepared('核对主题课程分组');
     const saved=await call('post',base+'/'+run.id+'/answers',answer(run));

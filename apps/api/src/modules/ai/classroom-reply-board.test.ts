@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { classroomBoardProgress } from '@study-agent/contracts';
 import { freezeSpeechTrack } from '../learning/classroom-presentation';
+import { parseClassroomFeedback } from './classroom-feedback';
 import { parseClassroomReplyBoard, classroomReplyPresentationSchema } from './classroom-reply-board';
 
 const reply = '先固定总量再观察份数。第一种情境有十二颗珠子和三个小组。第二种情境有十二颗珠子和四个小组。平均每份等于总量除以份数。最后用新的总量验证。';
@@ -10,6 +11,20 @@ const fixture = () => ({ reply, evidenceIds: [], board: { title: '总量、份�
   anchors: { points: ['固定总量','观察份数'], tableRows: ['三个小组','四个小组'], formulas: ['平均每份'] } } });
 
 describe('structured reply boards bound to actual frozen speech units', () => {
+  it('accepts old replies and rejects invalid or repeated feedback questions',()=>{
+    const quickCheck=require('../../../../../scripts/qa/classroom-board-fixture.cjs').classroomQuickCheckFixture();
+    const parse=(value:unknown)=>parseClassroomFeedback({...fixture(),quickCheck:value});
+    expect(parse(null)).toEqual(parseClassroomReplyBoard(fixture()));
+    expect(parseClassroomFeedback(fixture())).toEqual(parseClassroomReplyBoard(fixture()));
+    expect(parse(quickCheck).quickCheck).toEqual(quickCheck);
+    const old=structuredClone(quickCheck);
+    delete old.optionFeedback;delete old.transfer.optionFeedback;
+    expect(parse(old).quickCheck).toEqual(old);
+    expect(()=>parse({...quickCheck,optionFeedback:['缺少两项']})).toThrow();
+    expect(()=>parse({...quickCheck,correctIndex:3})).toThrow();
+    expect(()=>parse({...quickCheck,options:['A','Ｂ','b']})).toThrow();
+    expect(()=>parse({...quickCheck,transfer:{...quickCheck.transfer,prompt:quickCheck.prompt}})).toThrow();
+  });
   it('freezes only exact unit identities and reveals entire points, rows and formulas at their anchors', () => {
     const value = parseClassroomReplyBoard(fixture()), speech = freezeSpeechTrack(value.reply);
     expect(classroomBoardProgress(value.board, speech, null)).toEqual({ mode: 'verified', points: 0, tableRows: 0, formulas: 0 });

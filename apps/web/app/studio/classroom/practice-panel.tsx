@@ -11,7 +11,8 @@ import './practice-review.css';
 
 export function PracticePanel({ questions, answers, questionIndex, selected, hinted, hintReceipts = [], busy, standalone, lessonId, assessment, verificationHref,
   contentStatus, notice, recovery, onDismiss, onCurrent, onLearn, onIndex, onSelect, onHint, onAnswer, onClose, onAssistant,onSource,
-  assistantOpen = false, assistantButtonRef, inactive = false }: {
+  assistantOpen = false, assistantButtonRef, inactive = false, onDiscuss }: {
+  onDiscuss?: (id: string, focus: 'reason' | 'transfer') => void;
   questions: ClassroomQuestion[]; answers: ClassroomAnswerReceipt[]; questionIndex: number;
   selected: Record<string, number[]>; hinted: string[]; busy: boolean; standalone: boolean; lessonId: string;
   hintReceipts?: ClassroomHintReceipt[];
@@ -99,6 +100,11 @@ export function PracticePanel({ questions, answers, questionIndex, selected, hin
       <div className="cl-practice-support">{receipt ? <div className="cl-answer-feedback" data-correct={receipt.correct} role="status">
         <b>{receipt.disposition === 'dont_know' ? '已记录不会，回到概念再核查' : receipt.skipped ? '已跳过，保留待复习' : receipt.correct ? '回答正确' : '还没答对，看看解题思路'}</b>
         <p>{receipt.explanation}</p>
+        {onDiscuss && !receipt.skipped && (!receipt.disposition || receipt.disposition === 'answered') &&
+          <div className="cl-discuss">
+            {!receipt.correct && <button type="button" disabled={busy} onClick={() => onDiscuss(item.id, 'reason')}>分析我的错因</button>}
+            <button type="button" disabled={busy} onClick={() => onDiscuss(item.id, 'transfer')}>换一道迁移题</button>
+          </div>}
         <small>{receipt.answerExposure==='authorship'?
           '你曾打开这份教学稿的答案，作答保留为已接触答案的学习记录，不计独立成功。'
           :receipt.hintUsed ? receipt.hintLevel ? `本题使用过提示，已读${receipt.hintLevel}级提示，记为辅助作答。` : '本题使用过帮助，记为辅助作答。' : '已保留首次作答。'}</small>

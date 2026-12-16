@@ -14,6 +14,7 @@ import { classroomAnswerKey, classroomCourse, classroomFingerprint, classroomHin
 import { classroomMaterialNotice } from './course-origin';
 import { sourceCourseLesson, sourceCourseAnswerKeys } from './source-course-content';
 import { adoptedIndex } from './course-craft-preview';
+import { submitQuickCheck, type QuickKey } from './classroom-quick-check';
 import { chemistryTutorialKeys } from './chemistry-tutorial';
 import { assertSourceCourseAccess } from './source-course.service';
 import { freezeClassroomPresentation, freezeSpeechTrack, sessionPresentation, verifySpeechTrack } from './classroom-presentation';
@@ -32,10 +33,10 @@ import { learnerAudience } from '../ai/learner-audience';
 export type ClassroomSessionRecord = ClassroomSession & {
   retentionDisplays?:ClassroomRetentionDisplay[];
   retentionLegacyGap?:ClassroomLegacyGap;
-  answerKeys: Record<string, { answer: number | number[]; explanation: string; optionExplanations?: string[];sourceReferences?:Array<{sourceKey:string;quote:string}> }>;
+  answerKeys: Record<string, { answer: number | number[]; explanation: string; optionExplanations?: string[];sourceReferences?:Array<{sourceKey:string;quote:string}>;quick?:QuickKey }>;
   hintKeys?: Record<string, string[]>;
   sourceCheckSources?: CourseSourceSnapshot[];
-  requests: Array<{ key: string; hash: string; kind: 'answer' | 'chat' | 'turn' | 'hint' | 'presentation'; messageId?: string; questionId?: string }>;
+  requests: Array<{ key: string; hash: string; kind: 'answer' | 'chat' | 'turn' | 'hint' | 'presentation' | 'quick-check'; messageId?: string; questionId?: string }>;
 };
 
 @Injectable()
@@ -132,6 +133,11 @@ export class ClassroomService {
   }
 
   get(user: InMemoryUserAccount, id: string) { return this.view(this.record(user, id)); }
+  quickCheck(user:InMemoryUserAccount,id:string,input:unknown) {
+    const row=this.record(user,id);
+    submitQuickCheck(row,input);
+    return this.view(row);
+  }
   source(user:InMemoryUserAccount,id:string,key:string){const row=this.record(user,id),source=row.sourceCheckSources?.find(source=>source.key===key);if(!source)throw new NotFoundException('课堂冻结原文不存在');return structuredClone(source);}
 
   private hintLevels(row: ClassroomSessionRecord, questionId: string) {

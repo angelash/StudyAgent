@@ -1,0 +1,54 @@
+.cl-followup, .cl-follow-target, .cl-quick {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.cl-followup, .cl-discuss { margin-top: 10px; }
+.cl-followup:empty { display: none; }
+.cl-discuss, .cl-follow-target { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cl-room :is(.cl-followup, .cl-discuss, .cl-follow-target) button {
+  border: 1px solid #d2dfd7;
+  color: #22563e;
+  background: #fff;
+  border-radius: 9px;
+  padding: 7px 11px;
+  min-height: 34px;
+  height: auto;
+  width: auto;
+  max-width: 100%;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  white-space: normal;
+}
+.cl-room :is(.cl-followup, .cl-discuss, .cl-follow-target) button:enabled:hover { background: #eef7ef; }
+.cl-room .cl-followup button:disabled { opacity: .58; cursor: not-allowed; }
+.cl-room .cl-followup .cl-follow-anchor {
+  text-align: left;
+  display: block;
+  margin-bottom: 7px;
+  border: 0;
+  border-left: 2px solid #75a182;
+  border-radius: 0 6px 6px 0;
+  background: #f3f6f3;
+}
+.cl-follow-anchor span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 3px; color: #4a6154; }
+.cl-quick-group summary { display: list-item; cursor: pointer; color: #22563e; padding: 8px 0; margin-bottom: 4px; }
+.cl-quick { padding: 12px 13px; margin: 10px 0; border: 1px solid #dee6e1; border-radius: 12px; background: #fcfdfc; color: #233f32; }
+.cl-quick fieldset { min-width: 0; margin: 6px 0; border: 0; padding: 0; }
+.cl-quick legend { max-width: 100%; margin: 0 0 5px; font-weight: 600; }
+.cl-quick label { display: flex; align-items: flex-start; gap: 7px; padding: 7px 4px; cursor: pointer; border-radius: 6px; }
+.cl-quick label:has(:checked), .cl-quick label[data-correct=true] { background: #e5f1e6; }
+.cl-quick input { flex: none; accent-color: #245c3b; margin: 3px 0; }
+.cl-quick [role=status] { border-top: 1px solid #dce8de; padding-top: 8px; }
+.cl-quick [role=status] p { color: #294d34; margin: 4px 0; }
+.cl-quick small { display: block; margin: 4px 0; font-size: 12px; }
+.cl-follow-target { padding: 4px; background: #f3f7f3; color: #375442; border-radius: 8px; }
+.cl-follow-target span { flex: 1; min-width: 70px; }
+@media (max-width: 650px) {
+  .cl-quick label { padding: 10px 4px; }
+  .cl-room :is(.cl-followup, .cl-discuss, .cl-follow-target) button { min-height: 38px; }
+}

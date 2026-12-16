@@ -1,4 +1,7 @@
 'use client';
+import type { ClassroomChatMessage, ClassroomPlaybackAnchor } from '@study-agent/contracts';
+import { lessonTimeline, stepLabel } from './lesson-timeline';
+import { LessonReplay } from './lesson-replay';
 import { courseCraftHref } from '../../../lib/course-craft-navigation';
 import { RoundingExperiment } from './rounding-experiment';
 import { classroomMathMarkdown } from '@study-agent/contracts';
@@ -6,7 +9,7 @@ import { LoginLink } from '../../../components/login-link';
 import {commitWorkspaceNavigation} from '../../../lib/workspace-exit-guard';
 import * as React from 'react';
 import Link from 'next/link';
-import type { AssistantLectureDescriptor, ClassroomTurnIntent, ClassroomTurnView, ClassroomCatalog, ClassroomLesson, ClassroomSessionView, ClassroomUnit } from '@study-agent/contracts';
+import type { AssistantLectureDescriptor, ClassroomTurnView, ClassroomCatalog, ClassroomLesson, ClassroomSessionView, ClassroomUnit } from '@study-agent/contracts';
 import { classroomStepUnits,classroomReplyUnits,classroomReadingMs, classroomPracticeSummary } from '@study-agent/contracts';
 import { apiBaseUrl, apiRequest,getAuthToken } from '../../../lib/api';
 import { sharedRequest } from '../../../lib/shared-resource';
@@ -19,6 +22,8 @@ import { CourseCover } from './diagram';
 import { BoardStep } from './board-step';
 import { useClassroomVisuals,VisualPanel,VisualImage,downloadVisualNotes,waitForVisualPrint } from './visuals';
 import { PracticePanel } from './practice-panel';
+import { TurnFollowup } from './quick-check';
+import { useTurnDraft, type TurnContext } from './turn-draft';
 import { ClassroomIcon } from './icons';
 import './classroom.css';
 import './practice-reference.generated.css';
@@ -250,7 +255,9 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
   const [previewMode,setPreviewMode]=React.useState<'neutral'|'current'>('neutral');
   const [dots, setDots] = React.useState(true), [handwriting, setHandwriting] = React.useState(true), [zoom, setZoom] = React.useState(100);
   const [page, setPage] = React.useState(0), [chatWidth, setChatWidth] = React.useState(360), [mobile, setMobile] = React.useState<'board' | 'chat'>('board');
-  const [boardLocation, setBoardLocation] = React.useState<{id:string;page:number}|null>(null);
+  type BoardTarget = { blockId?: string; itemIndex?: number };
+  const [boardLocation, setBoardLocation] = React.useState<{id:string;page:number;anchor?:BoardTarget}|null>(null);
+  const boardScroll = React.useRef<HTMLDivElement>(null);
   const explicitBoard = React.useRef(false);
   const [settings, setSettings] = React.useState(false), [exit, setExit] = React.useState(false), [tourOpen, setTourOpen] = React.useState(false);
   const exitAction=React.useRef<(()=>void)|null>(null),exitFocus=React.useRef<HTMLElement|null>(null),navigationAllowed=React.useRef(false);
@@ -261,7 +268,10 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
   const checkpointHeading = React.useRef<HTMLHeadingElement>(null);
   const checkpointButton = React.useRef<HTMLButtonElement>(null);
   const restoreCheckpointFocus = React.useRef(false);
-  const [tab, setTab] = React.useState<'history' | 'practice' | 'project'>(initialTab === 'practice' ? 'history' : initialTab), [question, setQuestion] = React.useState(assistance ? '我正在学习“' + initial.lesson.title + '”，请围绕“' + initial.lesson.objective + '”帮我梳理，并用一个新情境检查我的理解。' : ''), [operationBusy, setBusy] = React.useState(false), [notice, setNotice] = React.useState('');
+  const [tab, setTab] = React.useState<'history' | 'practice' | 'project'>(initialTab === 'practice' ? 'history' : initialTab);
+  const turnDraft = useTurnDraft(initial, assistance ? '我正在学习“' + initial.lesson.title + '”，请围绕“' + initial.lesson.objective + '”帮我梳理，并用一个新情境检查我的理解。' : '');
+  const { question, setQuestion, intent, setIntent, context: related } = turnDraft;
+  const [operationBusy, setBusy] = React.useState(false), [notice, setNotice] = React.useState('');
   const [projectDraft, setProjectDraft] = React.useState(initial.projectDraft), [projectSaved, setProjectSaved] = React.useState(false);
   const [hinted, setHinted] = React.useState<string[]>(initial.hintedQuestionIds ?? []), [questionIndex, setQuestionIndex] = React.useState(() => classroomPracticeSummary(initial.lesson.questions, initial.answers).nextQuestionIndex);
   const [audioState, setAudioState] = React.useState(''), [listening, setListening] = React.useState(false);
@@ -302,6 +312,24 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
   }, pause);
   const { row, queue: revisionQueue, receive, save } = progress;
   const cloudAudio = React.useRef<HTMLAudioElement | null>(null), cache = React.useRef(new Map<string, Blob>());
+  const pausedAt = React.useRef<{unit:string;offset:ClassroomPlaybackAnchor} | null>(null);
+  const resumeAt = React.useRef<{unit:string;offset:ClassroomPlaybackAnchor} | null>(null);
+  function playbackUnit() {
+    const step = session.lesson.steps[session.cursor];
+    const unit = classroomStepUnits(session,step)[session.sentenceCursor??0];
+    return unit && JSON.stringify([session.contentFingerprint,session.presentation?.version,step.id,unit.id,voice]);
+  }
+  function readPlayback(): ClassroomPlaybackAnchor | undefined {
+    const unit = playbackUnit();
+    if (!unit) return;
+    const audio = cloudAudio.current;
+    if (audio && !audio.ended && Number.isFinite(audio.duration) && audio.duration>0 && audio.duration<3600 && audio.currentTime>0) {
+      return {kind:'audio',durationMs:Math.round(audio.duration*1000),
+        elapsedMs:Math.round(Math.min(audio.currentTime,audio.duration)*1000)};
+    }
+    if (pausedAt.current?.unit===unit) return pausedAt.current.offset;
+  }
+  const timeline = React.useMemo(()=>lessonTimeline(session),[session]);
   const playEpoch=React.useRef(0),narrationAbort=React.useRef<AbortController|null>(null);
   const historyElement = React.useRef<HTMLDivElement | null>(null), following = React.useRef(true);
   const tourLayout = React.useRef<{ mobile: 'board'|'chat'; showChat: boolean; trigger: HTMLElement | null } | null>(null);
@@ -313,10 +341,17 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
   const captions=useCaptionUpgrade({session,visible:settings,getSession:()=>row.current,
     beforeChange:async()=>{pause();await revisionQueue.current;},
     onSession:value=>{cache.current.clear();return receive(value);},onNotice:setNotice,onClose:()=>setSettings(false)});
-  const [intent,setIntent]=React.useState<ClassroomTurnIntent>('question');
   const turns = useClassroomTurns({ session, onSession: receive, onNotice: setNotice,
     authorize: teaching.authorize, verifyProjectModel: teaching.verifyProjectModel });
   const practiceDraft = usePracticeDraft(session, receive);
+  React.useEffect(() => {
+    // A lost receipt can be recovered by the existing turn poll after a reload.
+    const accepted = turns.turn;
+    if (!accepted || accepted.requestKey !== turnDraft.requestKey) return;
+    turnDraft.submitted(undefined);
+    if (question.trim() !== accepted.message.trim()) return;
+    setQuestion(''); turnDraft.setContext({});
+  }, [turns.turn?.requestKey, turnDraft.requestKey]);
   const busy=operationBusy||captions.busy||turns.working||turns.active||practiceDraft.working||progress.blocked;
   const unprotectedPractice=Boolean(practiceDraft.storageNotice&&(Object.values(practiceDraft.choices).some(value=>value.length)||practiceDraft.pending||practiceDraft.rejected));
   React.useEffect(()=>{setPracticeProtected(false);navigationAllowed.current=false;},[practiceDraft.choices,practiceDraft.pending,practiceDraft.rejected,projectDraft]);
@@ -439,16 +474,35 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
     if (!boardLocation || boardLocation.page !== page) return;
     const target = document.getElementById('board-' + boardLocation.id);
     if (!target) return;
-    target.scrollIntoView({block:'start',behavior:'instant'});
+    const anchor = boardLocation.anchor;
+    const item = anchor?.blockId && Array.from(target.querySelectorAll<HTMLElement>('[data-board-block]')).find(element =>
+      element.dataset.boardBlock === anchor.blockId && (anchor.itemIndex === undefined || element.dataset.boardItem === String(anchor.itemIndex)));
+    if (item) {
+      item.dataset.boardLocated = 'true';
+      item.scrollIntoView({ block:'center', inline:'nearest', behavior:'instant' });
+    } else target.scrollIntoView({block:'start',behavior:'instant'});
     setBoardLocation(null);
   }, [boardLocation, page, mobile, session.messages]);
+  React.useLayoutEffect(() => {
+    if (boardLocation) return;
+    const item = boardScroll.current?.querySelector<HTMLElement>('[data-board-located]');
+    if (!item) return;
+    const clear = () => { delete item.dataset.boardLocated; };
+    const timeout = setTimeout(clear, 2500);
+    return () => { clearTimeout(timeout); clear(); };
+  }, [boardLocation, page, playing]);
+  React.useLayoutEffect(() => {
+    if (!replyUnit?.unitId || expandedReply === replyUnit.messageId) return;
+    const section = document.getElementById('board-' + replyUnit.messageId);
+    section?.querySelector('[data-board-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  }, [replyUnit, expandedReply, page, mobile]);
   React.useEffect(() => {
     if (explicitBoard.current || page !== Math.floor(session.cursor / 3) || session.revealed <= session.cursor || standalonePractice) return;
     const frame = requestAnimationFrame(() => {
       if (explicitBoard.current) return;
       const section = document.getElementById('board-' + session.lesson.steps[session.cursor].id);
-      const target = playing ? section?.lastElementChild : section;
-      target?.scrollIntoView({ block: playing ? 'nearest' : 'start' });
+      const target = playing ? section?.querySelector('[data-board-active]') ?? section?.lastElementChild : section;
+      target?.scrollIntoView({ block: playing ? 'nearest' : 'start', inline: 'nearest', behavior:'instant' });
     });
     return () => cancelAnimationFrame(frame);
   }, [session.cursor, session.revealed, session.sentenceCursor, page, standalonePractice]);
@@ -503,6 +557,17 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
         if (!mutedRef.current && sentenceIndex + 1 < sentences.length) void loadSentence(sentenceIndex + 1).catch(() => undefined);
         url = URL.createObjectURL(blob); audio = new Audio(url); cloudAudio.current = audio; audio.playbackRate = speedRef.current;
         audio.muted = mutedRef.current;
+        const resume = resumeAt.current, player = audio;
+        resumeAt.current = null;
+        pausedAt.current = null;
+        if (resume?.unit===units[sentenceIndex].id && resume.offset.kind==='audio') {
+          const {durationMs,elapsedMs} = resume.offset;
+          // Another voice can have different timing. Never seek across unlike tracks.
+          player.addEventListener('loadedmetadata',()=>{
+            if (!stopped() && Math.abs(player.duration*1000-durationMs)<50 && elapsedMs<durationMs-100)
+              player.currentTime = elapsedMs/1000;
+          },{once:true});
+        }
         progress.showSentence(sentenceIndex);
         if (stopped()) return;
         setAudioState('老师正在讲解');
@@ -553,7 +618,13 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
       setNotice('语音提问已取消，可以继续讲解。');
     }
   }
-  function pause() { explicitBoard.current=false;setBoardLocation(null);playEpoch.current++;narrationAbort.current?.abort();cloudAudio.current?.pause();setPlaying(false); cancelVoice();
+  function pause() {
+    const offset = readPlayback();
+    const unit = playbackUnit();
+    if (unit && offset) pausedAt.current = {unit,offset};
+    else pausedAt.current = null;
+    resumeAt.current = null;
+    explicitBoard.current=false;setBoardLocation(null);playEpoch.current++;narrationAbort.current?.abort();cloudAudio.current?.pause();setPlaying(false); cancelVoice();
     replyAudio.current?.abort.abort(); releaseClassroomAudio(replyAudio.current?.audio ?? null); if (replyAudio.current?.url) URL.revokeObjectURL(replyAudio.current.url); replyAudio.current = null; setReadingReply(''); setReplySubtitle(''); setReplyUnit(null); }
   function openCheckpoint() {
     pause();
@@ -571,12 +642,19 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
     setTab('history');
     setMobile('board');
   }
-  function locateBoard(id:string, targetPage:number) { explicitBoard.current=true;setPage(targetPage);setMobile('board');setBoardLocation({id,page:targetPage}); }
-  async function selectBoard(id:string,targetPage:number) {
+  function locateBoard(id:string, targetPage:number, anchor?:BoardTarget) {
+    explicitBoard.current=true;setPage(targetPage);setMobile('board');setBoardLocation({id,page:targetPage,anchor});
+  }
+  function turnBoardPage(targetPage: number) {
+    pause();
+    const step = lesson.steps[targetPage * 3];
+    if (step) locateBoard(step.id, targetPage);
+  }
+  async function selectBoard(id:string,targetPage:number,anchor?:BoardTarget) {
     pause();const epoch=playEpoch.current;
     await revisionQueue.current.catch(()=>undefined);
     if (!mounted.current || epoch!==playEpoch.current) return;
-    locateBoard(id,targetPage);
+    locateBoard(id,targetPage,anchor);
   }
   async function readReply(messageId: string, mode: 'audio'|'text' = 'audio') {
     voicePreview.stop(); if (mode === 'audio' && mutedRef.current) { setNotice('当前已静音，请先取消静音，或按句阅读回答。'); return; }
@@ -635,25 +713,44 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
       if (last && value.status !== 'completed') setAward(true);
     } catch (error) { setNotice((error as Error).message); } finally { setBusy(false); }
   }
+  function capturePlayback() { turnDraft.playback(row.current, readPlayback()); }
+  function discuss(context: TurnContext, text = '') {
+    if (busy || teaching.selected || turns.uncertain) return;
+    capturePlayback(); pause();
+    if (question.trim() && text && text !== question && !window.confirm('要用本题追问替换当前未发送的文字吗？')) return;
+    turnDraft.setContext(context);
+    if (text) { setQuestion(text); setTypedQuestion(''); }
+    setIntent('question'); setShowChat(true); setTab('history'); setMobile('chat');
+    requestAnimationFrame(() => questionInput.current?.focus());
+  }
   async function ask(event: React.FormEvent) { event.preventDefault(); await askQuestion(shownQuestion); }
   async function askQuestion(text: string) {
     if (!text.trim() || busy || !turns.loaded || turns.uncertain || !teaching.canSend) return;
-    pause(); following.current = true; setBusy(true); setNotice('');
+    capturePlayback(); pause(); following.current = true; setBusy(true); setNotice('');
     try {
       await revisionQueue.current;
       if (row.current.revealed <= row.current.cursor) await save({ revealed: row.current.cursor + 1 });
       const latest = row.current, step = latest.lesson.steps[latest.cursor], unit = classroomStepUnits(latest, step)[latest.sentenceCursor ?? 0];
       const previous = turns.editing;
       // The local classroom needs the question ID to record help. Only the typed text reaches a linked project.
+      const context: TurnContext = teaching.selected ? {} : related;
       const command = { message: text.trim(), modelId, intent: linkedTeaching ? 'question' as const : intent,
         desktopModelId: teaching.desktopModelId,
-        ...(standalonePractice && questionItem ? { questionId: questionItem.id } : {}),
+        ...(standalonePractice && questionItem && !context.replyToMessageId ? { questionId: questionItem.id } : {}),
+        ...context, playback: turnDraft.playback(latest),
         contentFingerprint: latest.contentFingerprint, stepId: step.id, sentenceCursor: latest.sentenceCursor ?? 0,
         presentationVersion: latest.presentation!.version, unitId: unit.id };
-      const same = previous && Object.entries(command).every(([key,value]) => previous[key as keyof typeof previous] === value) && previous.questionId === command.questionId;
-      const value = await turns.send({ ...command, requestKey: same ? previous.requestKey : crypto.randomUUID() });
+      const same = previous && Object.entries(command).every(([key,value]) =>
+        key === 'playback' ? JSON.stringify(previous.playback) === JSON.stringify(value) : previous[key as keyof typeof previous] === value) &&
+        previous.questionId === command.questionId && previous.replyToMessageId === command.replyToMessageId && previous.practiceFocus === command.practiceFocus;
+      const requestKey = same ? previous.requestKey : crypto.randomUUID();
+      if (question.trim() === text.trim()) turnDraft.submitted(requestKey);
+      const value = await turns.send({ ...command, requestKey });
       if (value) {
-        setQuestion(current => current.trim() === text.trim() ? '' : current);
+        if (!question.trim() || question.trim() === text.trim()) {
+          turnDraft.setContext({});
+          setQuestion(current => current.trim() === text.trim() ? '' : current);
+        }
         setTab('history'); setMobile('chat');
       }
     } catch (error) { setNotice((error as Error).message); } finally { setBusy(false); }
@@ -663,10 +760,11 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
     try {
       await revisionQueue.current;
       const latest = row.current;
-      if (latest.contentFingerprint !== turn.position.contentFingerprint || latest.presentation?.version !== turn.position.presentationVersion ||
+      if (latest.contentFingerprint !== turn.position.contentFingerprint || (latest.presentation?.version??'legacy-v1') !== turn.position.presentationVersion ||
         classroomStepUnits(latest, latest.lesson.steps[turn.position.cursor])[turn.position.sentenceCursor]?.id !== turn.position.unitId)
         throw new Error('原字幕版本已变化，请在当前课堂选择继续位置。');
       await save({ cursor: turn.position.cursor, sentenceCursor: turn.position.sentenceCursor });
+      resumeAt.current = turn.position.playback ? {unit:turn.position.unitId,offset:turn.position.playback} : null;
       setPage(Math.floor(turn.position.cursor / 3)); setTab('history'); setStandalonePractice(false); setPlaying(true);
     } catch (error) { setNotice((error as Error).message); } finally { setBusy(false); }
   }
@@ -698,7 +796,7 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
       return;
     }
     if (busy || !turns.loaded || turns.uncertain) return;
-    pause(); voicePreview.stop();
+    capturePlayback(); pause(); voicePreview.stop();
     function fallback(message: string) {
       if (!mounted.current) return;
       setListening(false); setNotice(message);
@@ -798,8 +896,32 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
     assessment={lesson.assessment} verificationHref={lesson.verificationHref} contentStatus={session.contentStatus} notice={standalone ? notice : undefined}
     onDismiss={() => setNotice('')} onCurrent={() => openAnother(lesson.id, 'practice', true)} onLearn={id => openAnother(id)}
     onHint={(id,level) => void hint(id,level)} onAnswer={disposition => void answer(disposition)}
+    onDiscuss={teaching.selected ? undefined : (questionId, practiceFocus) => discuss({ questionId, practiceFocus },
+      practiceFocus === 'reason' ? '请结合我的第一次选择分析错因，并告诉我下一步该核对什么。' : '请换一个新情境，让我用同样的方法再做一道题。')}
     assistantOpen={showChat} assistantButtonRef={practiceAssistantButton} inactive={standalone && showChat && practiceNarrow}
     onClose={() => requestExit()} onAssistant={() => { if (showChat) closePracticeAssistant(); else { setShowChat(true); setTab('history'); } }}/>; }
+  function renderMessage(message: ClassroomChatMessage) {
+    return <article className="cl-chat-turn" key={message.id} data-role={message.role}><small>{message.role === 'user' ? '我' : '老师'} · {time(message.at)}</small><p>{message.content}</p>{message.modelName && <small>{message.modelName}</small>}
+              {message.board && <button className="cl-board-link" onClick={() => void selectBoard(message.id,message.board!.page)}>♧ {message.board.title}</button>}
+              {message.role === 'assistant' && message.modelName !== teachingProjectName &&
+                <TurnFollowup message={message} session={session} busy={busy} canReply={!teaching.selected && !turns.uncertain}
+                  onReply={() => discuss({ replyToMessageId: message.id })}
+                  onLocate={() => {
+                    const anchor = message.anchor;
+                    if (!anchor || anchor.contentFingerprint !== session.contentFingerprint ||
+                      lesson.steps[anchor.cursor]?.id !== anchor.stepId || anchor.cursor >= session.revealed) {
+                      setNotice('原白板位置暂时无法定位，请在当前讲解中查看。'); return;
+                    }
+                    if (standalonePractice) { setStandalonePractice(false); setShowChat(true); }
+                    void selectBoard(anchor.stepId, Math.floor(anchor.cursor / 3), anchor);
+                  }}
+                  onBusy={setBusy} pause={pause} beforeAnswer={() => revisionQueue.current} onSession={receive}/>}
+              {message.role === 'assistant' && <div className="cl-reply-reading-controls">{readingReply===message.id
+                ? <button className="cl-read-reply" onClick={pause}>{replyReadingMode==='audio'?'■ 停止朗读':'■ 停止阅读'}</button>
+                : <><button className="cl-read-reply" onClick={()=>void readReply(message.id,'text')}>按句阅读这段回答</button>
+                  {session.speech.available && message.modelId !== teachingProject && message.modelName !== teachingProjectName &&
+                    <button className="cl-read-reply" onClick={()=>void readReply(message.id,'audio')}>♪ 朗读这段回答</button>}</>}</div>}</article>;
+  }
   const subtitle = replySubtitle || (session.revealed ? classroomStepUnits(session,current)[session.sentenceCursor ?? 0]?.text : '准备好后，点击 ▶ 开始。');
   return <main className="cl-room ws-activity-shell" data-dots={dots} data-mobile={mobile} data-practice={standalonePractice} data-assistant={showChat} style={{ '--cl-chat-width': showChat ? chatWidth + 'px' : '0px' } as React.CSSProperties}>
     <ActivityWorkspaceNavigation context={session.navigationContext} activityId={session.id} onRequestNavigate={(href,proceed,kind)=>{
@@ -821,16 +943,23 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
         </span>
       </button></div>
       <div className="cl-board-tools"><button aria-label="缩小白板" onClick={() => setZoom(Math.max(50, zoom - 10))}>−</button><button aria-label="重置缩放" onClick={() => setZoom(100)}>{zoom}%</button><button aria-label="放大白板" onClick={() => setZoom(Math.min(180, zoom + 10))}>＋</button><i/>
-        <button aria-label="上一页白板" onClick={() => {pause();setPage(Math.max(0, page - 1));}} disabled={page === 0}>‹</button><span>{Math.min(page + 1, pageCount)} / {pageCount}</span><button aria-label="下一页白板" onClick={() => {pause();setPage(Math.min(pageCount - 1, page + 1));}} disabled={page + 1 >= pageCount}>›</button><i/>
+        <button aria-label="上一页白板" onClick={() => turnBoardPage(page - 1)} disabled={page === 0}>‹</button>
+        <span role="status" aria-label="白板页码">{Math.min(page + 1, pageCount)} / {pageCount}</span>
+        <button aria-label="下一页白板" onClick={() => turnBoardPage(page + 1)} disabled={page + 1 >= pageCount}>›</button><i/>
         <button className="cl-visual-tool" aria-label="补一张讲解图" title="为当前讲解补一张参考图" disabled={!session.revealed||standalonePractice} onClick={()=>{pause();setVisualOpen(true);}}><span aria-hidden="true">▧</span>配图</button><button data-classroom-tour="notes" aria-label="导出课堂笔记" onClick={()=>void exportNotes()}><ClassroomIcon name="share"/></button><button data-classroom-tour="settings" aria-label="课堂设置" onClick={() => setSettings(true)}><ClassroomIcon name="settings"/></button><button aria-label="切换对话面板" onClick={() => setShowChat(!showChat)}><ClassroomIcon name="panel"/></button></div>
       <div className="cl-mobile-tabs"><button onClick={() => { cancelVoice(); setMobile('board'); }} data-active={mobile === 'board'}>白板</button>
         <button onClick={() => { following.current = true; setMobile('chat'); }} data-active={mobile === 'chat'}>对话与练习</button></div>
-      <div className="cl-board-scroll"><div className="cl-board-paper" data-handwriting={handwriting} style={{ zoom: zoom / 100 }}>
+      <div className="cl-board-scroll" ref={boardScroll}><div className="cl-board-paper" data-handwriting={handwriting} style={{ zoom: zoom / 100 }}>
         {session.revealed === 0 && <div className="cl-board-welcome"><span>欢迎来到课堂白板</span><h1>{lesson.title}</h1><p>{lesson.objective}</p>
-          <button disabled={busy} onClick={() => { pause(); setPlaying(true); }}>▶ 开始学习</button><small>概念 · 生活案例 · 误区辨析 · 新情境检查</small></div>}
+          <button disabled={busy} onClick={() => { pause(); setPlaying(true); }}>▶ 开始学习</button><small>{lesson.steps.slice(0,4).map(step=>step.title).join(' · ')}</small></div>}
         {lesson.steps.slice(page * 3, Math.min(session.revealed, (page + 1) * 3)).map((step, index) => <section className="cl-board-step" id={'board-' + step.id} key={step.id} data-current={step.id === current.id}>
-          <span className="cl-step-phase">{String(page * 3 + index + 1).padStart(2, '0')} / {step.phase}</span>
-          <BoardStep step={step} sentence={session.sentenceCursor ?? 0} full={step.id !== current.id} unitCount={classroomStepUnits(session,step).length} codeContext={{ownerUserId:session.ownerUserId,sessionId:session.id}} onExperiment={pause}/>
+          <span className="cl-step-phase">{String(page * 3 + index + 1).padStart(2, '0')} / {stepLabel(step)}</span>
+          {step.phase==='orient' && session.courseId==='sociology-foundations' && <p className="cl-orient-objective">
+            {lesson.title} · {lesson.objective}
+          </p>}
+          <BoardStep step={step} sentence={session.sentenceCursor ?? 0} full={step.id !== current.id}
+            units={classroomStepUnits(session,step)} active={!replyUnit}
+            codeContext={{ownerUserId:session.ownerUserId,sessionId:session.id}} onExperiment={pause}/>
           {lesson.roundingExperiment && step.phase === 'orient' && <RoundingExperiment key={lesson.id} onInteract={pause}/>}
           {visuals.rows.filter(row=>row.selected&&row.stepId===step.id).map(row=><VisualImage key={row.id} row={row}/>)}
           {step.id === current.id && step.phase === 'check' && !!lesson.questions.length && !standalonePractice &&
@@ -845,7 +974,9 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
       </div></div>
       <footer className="cl-board-footer"><button data-classroom-tour="sound" aria-label={muted ? '开启讲解声音' : '静音讲解'}
         onClick={toggleMute} disabled={!session.speech.available}><ClassroomIcon name={muted ? "muted" : "volume"}/></button>
-        <p className="cl-subtitle" aria-live="off" data-sentence={session.sentenceCursor ?? 0}>{subtitle}</p></footer>
+        <p className="cl-subtitle" aria-live="off" data-sentence={session.sentenceCursor ?? 0}>{subtitle}</p>
+        {!standalonePractice && <LessonReplay session={session} moments={timeline.moments} pause={pause}/>}
+      </footer>
     </section>
     {showChat && <><div className="cl-divider" role="separator" aria-label="调整对话面板宽度" aria-orientation="vertical" aria-valuenow={chatWidth} aria-valuemin={320} aria-valuemax={650} tabIndex={0}
       onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={event => { if (event.buttons === 1) setChatWidth(Math.max(320, Math.min(650, window.innerWidth - event.clientX - 20))); }}
@@ -864,15 +995,15 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
             {lesson.sourceReferences?.length&&<details className="cl-source-references"><summary>核对本课来源（{lesson.sourceReferences.length}）</summary>{lesson.sourceReferences.map((reference,index)=><article key={index}>{session.sourceCheckId?<button onClick={()=>{pause();setCheckSource(reference.sourceKey);}}>{reference.title} · 来源 {reference.page} ↗</button>:<Link href={reference.href}>{reference.title} · {reference.locator ?? `来源 ${reference.page}`} ↗</Link>}<p>{reference.quote}</p></article>)}</details>}
             {standalonePractice && <p className="cl-practice-assistant-note">需要提示或解释时可以问我。我会帮你分析概念和条件，请先保留自己的判断。</p>}
             {!standalonePractice && !session.revealed && <div className="cl-history-empty"><small>课堂提纲</small><h2>{lesson.title}</h2><p>{lesson.objective}</p><ol>{lesson.steps.map(step => <li key={step.id}>{step.title}</li>)}</ol></div>}
-            {!standalonePractice && lesson.steps.slice(0, session.revealed).map((step, index) => <article className="cl-teacher-turn" key={step.id} data-current={step.id === current.id}><small>{index === 0 ? time(session.createdAt) : 'TEACHER'}</small>{classroomStepUnits(session,step).slice(0, step.id === current.id ? (session.sentenceCursor ?? 0) + 1 : undefined).map((unit, line) => <p key={unit.id} className="cl-transcript-line">{unit.text}</p>)}
-              <button className="cl-board-link" onClick={() => void selectBoard(step.id,Math.floor(index / 3))}>♧ {step.title}</button></article>)}
-            {session.messages.map(message => <article className="cl-chat-turn" key={message.id} data-role={message.role}><small>{message.role === 'user' ? '我' : '老师'} · {time(message.at)}</small><p>{message.content}</p>{message.modelName && <small>{message.modelName}</small>}
-              {message.board && <button className="cl-board-link" onClick={() => void selectBoard(message.id,message.board!.page)}>♧ {message.board.title}</button>}
-              {message.role === 'assistant' && <div className="cl-reply-reading-controls">{readingReply===message.id
-                ? <button className="cl-read-reply" onClick={pause}>{replyReadingMode==='audio'?'■ 停止朗读':'■ 停止阅读'}</button>
-                : <><button className="cl-read-reply" onClick={()=>void readReply(message.id,'text')}>按句阅读这段回答</button>
-                  {session.speech.available && message.modelId !== teachingProject && message.modelName !== teachingProjectName &&
-                    <button className="cl-read-reply" onClick={()=>void readReply(message.id,'audio')}>♪ 朗读这段回答</button>}</>}</div>}</article>)}
+            {standalonePractice ? session.messages.map(renderMessage) : timeline.turns.map((turn,i)=>{
+              if (turn.kind==='message') return renderMessage(turn.message);
+              const {step,index} = turn.frames[0];
+              return <article className="cl-teacher-turn" key={'lesson-'+i+'-'+step.id} data-current={step.id===current.id}>
+                <small>{turn.revisit ? '回看原句' : i===0 ? time(session.createdAt) : stepLabel(step)}</small>
+                {turn.frames.map(unit=><p key={unit.unitId} data-unit-id={unit.unitId} className="cl-transcript-line">{unit.text}</p>)}
+                <button className="cl-board-link" onClick={()=>void selectBoard(step.id,Math.floor(index/3))}>♧ {step.title}</button>
+              </article>;
+            })}
             <div className="cl-speaking" role="status">{busy ? '● 正在思考你的问题…' : readingReply ? replyReadingMode==='audio'?'● 正在朗读回答…':'● 正在按句阅读…' : playing ? '● ' + audioState : '••• Paused'}{session.status === 'completed' ? ' · 讲解已读' : ''}</div>
           </>}
           {tab === 'practice' && <>
@@ -917,16 +1048,25 @@ function ClassroomSession({ initial, initialTab, assistance = false, unit, onClo
             teaching.restoreProjectModel(command.desktopModelId ?? '');
           } else setModelId(command.modelId);
           setQuestion(command.message); setIntent(command.intent);
+          turnDraft.setContext(command.practiceFocus ? { questionId: command.questionId, practiceFocus: command.practiceFocus }
+            : command.replyToMessageId ? { replyToMessageId: command.replyToMessageId } : {});
+          if (command.unitId === classroomStepUnits(session, current)[session.sentenceCursor ?? 0]?.id) turnDraft.playback(session, command.playback);
           setNotice('已保留原提问和模型。修改后发送将另建一次提问，请先核对原回答。');
           questionInput.current?.focus();
         }}/>
         <form className="cl-input" onSubmit={event => void ask(event)}>
           {linkedTeaching ? <small>{teachingDisclosure['linked-classroom']}</small> :
-            <ClassroomIntentPicker value={intent} disabled={busy} onChange={(value,prompt)=>{pause();setIntent(value);if(prompt)setQuestion(prompt);}}/>}
+            <ClassroomIntentPicker value={intent} disabled={busy} onChange={(value,prompt)=>{capturePlayback();pause();setIntent(value);if(prompt)setQuestion(prompt);}}/>}
+          {!teaching.selected && (related.replyToMessageId || related.questionId) && <div className="cl-follow-target">
+            <span>{related.replyToMessageId ? '追问 · ' + (session.messages.find(m => m.id === related.replyToMessageId)?.content.slice(0, 36) ?? '原回答')
+              : '第 ' + (lesson.questions.findIndex(q => q.id === related.questionId) + 1) + ' 题 · ' + (related.practiceFocus === 'reason' ? '分析错因' : '迁移练习')}</span>
+            <button type="button" onClick={() => turnDraft.setContext({})}>取消关联</button>
+          </div>}
+          {turnDraft.volatile && shownQuestion.trim() && <small>本标签页暂时无法保存草稿，请先复制文字。</small>}
           <div className="cl-compose-row">
           <textarea ref={questionInput} aria-label="向课堂老师提问" value={shownQuestion} placeholder="输入问题，Ctrl + 回车发送" maxLength={2000}
             aria-keyshortcuts="Control+Enter Meta+Enter" onChange={event => {
-              if (playing || readingReply || listening) pause();
+              if (playing || readingReply || listening) { capturePlayback(); pause(); }
               setTypedQuestion(event.target.value); setQuestion(event.target.value);
             }} onKeyDown={event => {
               if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.nativeEvent.isComposing) return;

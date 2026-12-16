@@ -45,6 +45,11 @@ const averageFixture=require('./course-craft-average-fixture.cjs');
       const timer=setTimeout(resolve,8000);input.signal?.addEventListener('abort',()=>{clearTimeout(timer);reject(new Error('Synthetic turn cancellation'));},{once:true});
     });
     const fixture=require('./classroom-board-fixture.cjs').classroomBoardFixture(input.message);
+    if(input.classroomFeedback){
+      const quickCheck=require('./classroom-board-fixture.cjs').classroomQuickCheckFixture();
+      const {parseClassroomFeedback}=require('../../apps/api/dist/apps/api/src/modules/ai/classroom-feedback.js');
+      return {...parseClassroomFeedback({...fixture,quickCheck}),modelId:input.modelId,modelName:'Synthetic classroom fixture'};
+    }
     const payload=input.classroomPresentation?require('../../apps/api/dist/apps/api/src/modules/ai/classroom-reply-board.js').parseClassroomReplyBoard(fixture):{...fixture,board:{title:fixture.board.title,points:fixture.board.points,diagram:fixture.board.diagram}};
     return{...payload,modelId:input.modelId,modelName:'Synthetic classroom fixture'};
   };
